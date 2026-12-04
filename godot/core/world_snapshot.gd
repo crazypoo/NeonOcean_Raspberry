@@ -866,7 +866,7 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		if not sim.ecology.habitat.column.restore_shared_boundary(regional.get("sharedBoundaryBudget") if regional is Dictionary else null):
 			diagnostic["reason"]="shared_boundary_budget"
 			return false
-	elif data.get("regionalEnvironment",{}).has("sharedBoundaryBudget"):
+	elif data.get("regionalEnvironment") is Dictionary and data.regionalEnvironment.has("sharedBoundaryBudget"):
 		diagnostic["reason"]="shared_boundary_inactive"
 		return false
 	sim.ecology.sync_region(sim)
