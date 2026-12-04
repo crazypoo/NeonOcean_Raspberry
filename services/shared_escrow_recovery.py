@@ -142,6 +142,118 @@ def fetch(identity_root,trust,network,address,port,kind,*,target_scope=None):
     return read_payload(payload,kind,remote,owner,pins,target_scope=target_scope)
 
 
+RECEIPT_ALPN="neonocean-resident-receipt-v1"
+RECEIPT_LIMIT=4096
+
+
+def receipt_reply(master,scope,key,owner,remote,pins,sock,guard):
+    """Return only an already committed target import receipt.
+
+    This independent read-only route does not require an active migration
+    lane or compatible current simulation descriptor. No source capsule,
+    refusal, snapshot, new invitation or mutation can be returned.
+    """
+    if not guard(): raise ValueError("receipt recovery policy")
+    request=tls.receive(sock,RECEIPT_LIMIT)
+    if (set(request)!={"kind","id","digest","targetScope","nonce"}
+            or request["kind"]!="resident_receipt_query"
+            or any(not wire.hex64(request[k]) for k in ("id","digest","targetScope","nonce"))
+            or set(pins)!={owner,remote}):
+        raise ValueError("receipt recovery query")
+    worlds=Worlds(master)
+    if worlds.transitioning() or worlds.context()!=scope: raise ValueError("receipt recovery scope")
+    store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,scope,key)
+        if auth["owner"]!=owner or auth["scope"]!=request["targetScope"]:
+            raise ValueError("receipt recovery target scope")
+        receipt=None
+        if v2.retained_kind(store.db,request["id"])=="import":
+            event=v2.existing(store.db,request["id"],"import")
+            capsule=event["capsule"];body,o=cap.read_capsule(capsule,pins)
+            if ((o["source"],o["target"],o["targetScope"])!=(remote,owner,auth["scope"])
+                    or cap.hash_value(body["offer"])!=request["digest"]):
+                raise ValueError("receipt recovery exact import binding")
+            from .shared_v2_link import verify_receipt
+            receipt=verify_receipt(event["receipt"],capsule,o,pins)
+    finally: store.close()
+    if not guard() or worlds.context()!=scope or worlds.transitioning():
+        raise ValueError("receipt recovery activation changed")
+    tls.send(sock,{"kind":"resident_receipt_result","id":request["id"],"nonce":request["nonce"],"receipt":receipt},RECEIPT_LIMIT)
+
+
+def retain_receipt(master,scope,key,pins,capsule,receipt,policy,guard):
+    """Local owner persists a verified terminal receipt, not a world edit.
+
+    Serialize against pause, trust revocation and frame commits; recheck
+    the anchored export and refund absence after network I/O.
+    """
+    from . import shared_control as control, shared_settlement as settlement
+    from .shared_v2_link import verify_receipt
+    body,o=cap.read_capsule(capsule,pins)
+    verify_receipt(receipt,capsule,o,pins)
+    worlds=Worlds(master)
+    with control.transaction_admission(master,policy) as admitted:
+        if not admitted or not guard() or worlds.context()!=scope or worlds.transitioning():
+            raise ValueError("receipt recovery local admission")
+        root=worlds.world_root(scope["worldId"])
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,scope,key)
+            event=v2.existing(store.db,o["id"],"export")
+            if (auth["owner"]!=o["source"] or auth["scope"]!=body["sourceScope"]
+                    or event is None or event["capsule"]!=capsule
+                    or v2.existing(store.db,v2.refund_id(capsule),"refund") is not None):
+                raise ValueError("receipt recovery source export changed")
+            if not guard() or worlds.context()!=scope or worlds.transitioning():
+                raise ValueError("receipt recovery source activation changed")
+            path=v2.directory(root)
+            settlement.put_once(path,"v2-delivery-"+o["id"]+".json",receipt)
+        finally: store.close()
+    return True
+
+
+def recover_receipt(master,scope,identity_root,trust,network,address,port,policy,guard):
+    """One bounded authenticated query, using a discovered endpoint as a hint.
+
+    Only send the request after the exact TLS certificate identifies an
+    already approved peer with a pending local export. No remote result
+    (including absence) can authorize a refund or a new transfer.
+    """
+    if not guard(): return False
+    ctx,local=tls.context(identity_root,trust,False)
+    key,owner,pub=local
+    candidates={}
+    for remote,pin in trust.pins.items():
+        if not guard(): return False
+        pins={owner:pub,remote:bytes.fromhex(pin)}
+        capsule=pending(master,key,pins,remote,"resident",scope=scope)
+        if capsule is not None: candidates[remote]=(pins,capsule)
+    if not candidates: return False
+    if type(port) is not int or not 1<=port<=65535: raise ValueError("receipt recovery port")
+    ctx.set_alpn_protocols([RECEIPT_ALPN])
+    with socket.create_connection((peer.private_endpoint(address,network),port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if sock.selected_alpn_protocol()!=RECEIPT_ALPN or remote not in candidates or not guard():
+                return False
+            pins,capsule=candidates[remote]
+            if pins[remote]!=remote_pub: raise ValueError("receipt recovery pin")
+            body,o=cap.read_capsule(capsule,pins)
+            nonce=secrets.token_hex(32)
+            request={"kind":"resident_receipt_query","id":o["id"],"digest":cap.hash_value(body["offer"]),
+                     "targetScope":o["targetScope"],"nonce":nonce}
+            tls.send(sock,request,RECEIPT_LIMIT)
+            reply=tls.receive(sock,RECEIPT_LIMIT)
+    if (set(reply)!={"kind","id","nonce","receipt"} or reply["kind"]!="resident_receipt_result"
+            or reply["id"]!=o["id"] or reply["nonce"]!=nonce):
+        raise ValueError("receipt recovery response binding")
+    if reply["receipt"] is None: return False
+    return retain_receipt(master,scope,key,pins,capsule,reply["receipt"],policy,guard)
+
+
 RESIDENT_QUERIES={"escrow_query_v2","escrow_refused_v2","escrow_refunded_v2","escrow_delivered_v2","escrow_cancelled_v2"}
 RESOURCE_QUERIES={"resource_query_v2","resource_refunded_v2","resource_settled_v2","resource_cancelled_v2"}
 
