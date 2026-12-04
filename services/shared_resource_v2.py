@@ -70,6 +70,13 @@ def payload(kind,rows,source_index):
     return result,mass
 
 
+def automatic_organic_budget(rows,mass):
+    # Native death can retain one whole carcass up to 25 mass units.
+    # Never split a particle or increase the ordinary feces/detritus budget.
+    return (len(rows)<=AUTO_ORGANIC_COUNT and mass<=AUTO_ORGANIC_MASS
+            or len(rows)==1 and rows[0]["kind"]=="carcass" and mass<=25.0)
+
+
 def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","kind","source","target","sourceScope","targetScope","sourceIndex","rows","mass","descriptor","targetActivation","issuedAt","expiresAt"}
@@ -84,7 +91,7 @@ def read_offer(proof,pins):
     if "autoBoundary" in b:
         if b["autoBoundary"] is not True or b["kind"] not in ("organic","mineral"):
             raise ValueError("resource automatic boundary policy")
-        if b["kind"]=="organic" and (len(rows)>AUTO_ORGANIC_COUNT or mass>AUTO_ORGANIC_MASS):
+        if b["kind"]=="organic" and not automatic_organic_budget(rows,mass):
             raise ValueError("resource automatic organic budget")
         if b["kind"]=="mineral" and (mass<AUTO_MINERAL_MIN or math.fsum(r["amount"] for r in rows)>100*min(flux.MAX_FRACTION,4.5*AUTO_MINERAL_STEP/flux.CELL_STEP)+1e-10):
             raise ValueError("resource automatic mineral budget")
