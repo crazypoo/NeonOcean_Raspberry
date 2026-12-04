@@ -1733,7 +1733,7 @@ func tick(dt: float = STEP) -> void:
 				c.action=local_goal.action
 				observe_reason="local_ecology_goal"
 		# Renewable owner-local group coordination; never override survival.
-		if c.has("sharedGroup") or c.has("sharedGroupProposal"):
+		if c.has("sharedGroup") or c.has("sharedGroupProposal") or c.has("sharedGroupLinks"):
 			var group_goal:Dictionary=preload("res://core/shared_school.gd").group_goal(c,life.mode=="natural" and ecology.environment_enabled and ecology.balance.boundary_mode(ecology)=="open")
 			if not group_goal.is_empty() and not anchored and not offscreen and not fleeing and not air_due and (c.action=="cruise" or (c.action=="follow" and observe_reason=="local_ecology_goal")):
 				desired=(Vector2(group_goal.pos)-p).limit_length(speed)

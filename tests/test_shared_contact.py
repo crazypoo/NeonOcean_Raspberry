@@ -434,3 +434,32 @@ class IndependentContactTests(unittest.TestCase):
         e["sharedCooperation"]["members"]=[OTHER,OTHER]
         e["sharedCooperation"]["teamSize"]=3
         with self.assertRaises(ValueError): capture.validate_execution(opening,after,None)
+
+    def test_group_multiple_owner_edges_and_expiry(self):
+        from services import shared_group as group
+        value=deepcopy(self.load(self.src)["data"])
+        row=value["world"]["creatures"][0]
+        row["genome"]={"boldness":0.5}
+        b={"purpose":"group","id":"a"*64,"source":self.a,"sourceScope":self.source["scope"],"target":self.b,
+           "targetScope":self.target["scope"],"actor":UID,"victim":OTHER,"actorSpecies":"atlantic_herring","targetRank":200.0,"schoolDirection":1}
+        peers=[self.b,"c"*64,"d"*64]
+        for i,owner in enumerate(peers):
+            peer=OTHER if i==0 else "00000000-0000-4000-8000-00000000099"+str(i)
+            offer={**b,"id":str(i+1)*64,"target":owner,"victim":peer}
+            now=1002.0+i
+            self.assertTrue(group.permits(row,peer,owner,offer["targetScope"],now))
+            group.propose(value,row,offer,now)
+            d={"at":now,"sourceRank":group.rank(row)}
+            value=group.acknowledge(value,offer,d,{"outcome":"hit","at":now+0.1})
+            row=value["world"]["creatures"][0]
+        self.assertEqual(set(group.live_links(row,1006)),set(peers))
+        self.assertFalse(group.compatible_actor(row,"e"*64,None,1006))
+        self.assertTrue(group.compatible_actor(row,"e"*64,None,1063))
+        self.assertEqual(set(group.live_links(row,1063)),{"d"*64})
+        self.assertFalse(group.permits(row,OTHER,self.b,"0"*64,1040))
+        after=deepcopy(value)
+        after["world"]["creatures"][0]["sharedGroupLinks"][self.b]["peerRank"]=1
+        with self.assertRaises(ValueError): group.validate_change(value,after,None)
+        after=deepcopy(value)
+        after["world"]["creatures"][0]["sharedGroupLinks"].pop(self.b)
+        group.validate_change(value,after,None)

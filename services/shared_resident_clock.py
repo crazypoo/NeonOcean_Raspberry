@@ -41,4 +41,5 @@ def rebase(resident,source,target):
     resident.pop("sharedCapture",None)
     resident.pop("sharedGroup",None)
     resident.pop("sharedGroupProposal",None)
+    resident.pop("sharedGroupLinks",None)
     return resident

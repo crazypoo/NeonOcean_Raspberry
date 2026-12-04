@@ -194,8 +194,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                         if school and species in contact.SCHOOL_SPECIES: purpose="group" if persistent_group else "school"
                         if purpose=="group":
                             # A local active pair can only renew with the same owner.
-                            old=row.get("sharedGroup",{})
-                            if not contact.group.compatible_actor(row,remote,old.get("peerScope"),time.time()): continue
+                            if not contact.group.compatible_actor(row,remote,None,time.time()): continue
                         if territorial and species in contact.territory.SPECIES: purpose="territory"
                         if purpose is None or not contact.compatible(current["data"],purpose): continue
                         try:

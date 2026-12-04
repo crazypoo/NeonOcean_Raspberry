@@ -1,9 +1,9 @@
-"""Renewable bilateral school memberships; no remote resident copies.
+"""Bounded owner-local school graph of renewable bilateral memberships.
 
-The receiver's signed offer binds its rank, the source attempt binds its
-rank, and the source activates only on an exact committed hit receipt.
-Renewals preserve the stable pair identity. A different partner requires
-expiry or native local departure; this is not a transitive multi-peer pack.
+Each edge retains its original signed offer/attempt/result identity.
+Only the local resident is changed; remote identities remain references.
+Multiple direct neighbors are allowed, not a globally agreed roster or
+transitive ecological authority. Legacy single-edge snapshots still load.
 """
 from copy import deepcopy
 from . import shared_v2_capsule as cap
@@ -11,6 +11,7 @@ from . import shared_contract as wire
 
 LEASE=60.0
 RENEW=25.0
+MAX_NEIGHBORS=3
 
 def rank(c):
     from .shared_contact import numeric
@@ -23,22 +24,32 @@ def identity(b):
     members=sorted([[b["source"],b["sourceScope"],b["actor"]],[b["target"],b["targetScope"],b["victim"]]])
     return cap.hash_value({"domain":"shared-school-pair-v1","species":b["actorSpecies"],"members":members})
 
+def live_links(row,now):
+    links=row.get("sharedGroupLinks")
+    if links is None:
+        old=row.get("sharedGroup")
+        return {old["peerOwner"]:old} if isinstance(old,dict) and old.get("expiresAt",0)>now else {}
+    if not isinstance(links,dict) or len(links)>MAX_NEIGHBORS:
+        raise ValueError("shared group neighbor budget")
+    return {owner:edge for owner,edge in links.items() if edge["expiresAt"]>now}
+
 def permits(row,peer,owner,scope,now):
     pending=row.get("sharedGroupProposal")
     if isinstance(pending,dict) and pending.get("expiresAt",0)>now: return False
-    old=row.get("sharedGroup")
-    if not isinstance(old,dict) or old.get("expiresAt",0)<=now: return True
-    return (old.get("peer"),old.get("peerOwner"),old.get("peerScope"))==(peer,owner,scope) and old["expiresAt"]-now<=RENEW
+    links=live_links(row,now);old=links.get(owner)
+    if old is not None:
+        return (old["peer"],old["peerScope"])==(peer,scope) and old["expiresAt"]-now<=RENEW
+    # Legacy one-edge snapshots must renew their existing pair first.
+    if links and "sharedGroupLinks" not in row: return False
+    return len(links)<MAX_NEIGHBORS
 
 def compatible_actor(row,owner,scope,now):
-    # Source scheduler can renew only with its already paired owner, and
-    # should not poll for replacement while a live lease has time remaining.
     pending=row.get("sharedGroupProposal")
     if isinstance(pending,dict) and pending.get("expiresAt",0)>now: return False
-    old=row.get("sharedGroup")
-    return (not isinstance(old,dict) or old.get("expiresAt",0)<=now
-            or (old.get("peerOwner"),old.get("peerScope"))==(owner,scope)
-            and old["expiresAt"]-now<=RENEW)
+    links=live_links(row,now);old=links.get(owner)
+    if old is not None:
+        return (scope is None or old["peerScope"]==scope) and old["expiresAt"]-now<=RENEW
+    return len(links)<MAX_NEIGHBORS and (not links or "sharedGroupLinks" in row)
 
 def membership(b,d,source):
     a,t=d["sourceRank"],b["targetRank"]
@@ -56,8 +67,21 @@ def membership(b,d,source):
 def propose(after,row,b,now):
     row["sharedGroupProposal"]=membership(b,{"sourceRank":rank(row),"at":now},True)
 
-def accept(after,row,b,d):
-    row["sharedGroup"]=membership(b,d,False)
+def install(row,b,d,source,now):
+    member=membership(b,d,source)
+    owner=member["peerOwner"]
+    # A legacy edge is superseded only by its signed renewal.
+    links=live_links(row,now) if "sharedGroupLinks" in row else {}
+    if owner not in links and len(links)>=MAX_NEIGHBORS:
+        raise ValueError("shared group neighbor capacity")
+    links[owner]={**member,"localRank":d["sourceRank"] if source else b["targetRank"],
+                  "peerRank":b["targetRank"] if source else d["sourceRank"]}
+    row["sharedGroupLinks"]=links
+    # Retain the legacy pair projection for existing consumers.
+    row["sharedGroup"]=member
+
+def accept(after,row,b,d,now=None):
+    install(row,b,d,False,d["at"] if now is None else now)
     row.pop("sharedGroupProposal",None)
 
 def acknowledge(data,b,d,r):
@@ -71,7 +95,7 @@ def acknowledge(data,b,d,r):
     c=next(c for c in after["world"]["creatures"] if c["uuid"]==uid)
     c.pop("sharedGroupProposal",None)
     if r["outcome"]=="hit":
-        c["sharedGroup"]=candidate
+        install(c,b,d,True,r.get("at",d["at"]))
     after["world"].get("lifeSummaries",{}).pop(uid,None)
     return after
 
@@ -87,3 +111,23 @@ def validate_change(current,after,event):
             b=event["attempt"]["body"]["offer"]["body"]
             if b.get("purpose")!="group" or row["uuid"] not in (b["actor"],b["victim"]) or value.get("request")!=b["id"]:
                 raise ValueError("shared group signed identity")
+
+        links=row.get("sharedGroupLinks",{})
+        if not isinstance(links,dict) or len(links)>MAX_NEIGHBORS:
+            raise ValueError("shared group neighbor budget")
+        seen=set()
+        for owner,edge in links.items():
+            if (not wire.hex64(owner) or not isinstance(edge,dict) or edge.get("peerOwner")!=owner
+                    or not wire.hex64(edge.get("group")) or edge["group"] in seen):
+                raise ValueError("shared group neighbor identity")
+            seen.add(edge["group"])
+            from .shared_contact import numeric
+            if not numeric(edge.get("peerRank"),0,210) or not numeric(edge.get("localRank"),0,210):
+                raise ValueError("shared group neighbor rank")
+            if old.get("sharedGroupLinks",{}).get(owner)==edge: continue
+            if not event or event.get("kind") not in ("contact_result","contact_ack"):
+                raise ValueError("shared group neighbor requires signed acceptance")
+            b=event["attempt"]["body"]["offer"]["body"]
+            source=event["kind"]=="contact_ack"
+            if b.get("purpose")!="group" or row["uuid"]!=b["actor" if source else "victim"] or owner!=b["target" if source else "source"] or edge.get("request")!=b["id"]:
+                raise ValueError("shared group neighbor acceptance binding")

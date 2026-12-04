@@ -303,7 +303,7 @@ def target_candidate(data,d,b,now,activation):
     result=deepcopy(data);result.pop("commitJournal",None)
     row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
     if b["purpose"]=="group":
-        group.accept(result,row,b,d)
+        group.accept(result,row,b,d,now)
         result["world"].get("lifeSummaries",{}).pop(row["uuid"],None)
         return result,"hit"
     if b["purpose"]=="school":
