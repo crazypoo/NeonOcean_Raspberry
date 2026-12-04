@@ -44,6 +44,9 @@ def blocked_loss(data,plan):
     """
     mother=plan["mother"]["uuid"];father=plan["father"]["uuid"]
     life=data["life"]
+    lineage=life["lineage"].get(mother)
+    if not isinstance(lineage,dict) or lineage.get("death_at") is not None or lineage.get("removed_at") is not None:
+        return None
     if not any(c["uuid"]==mother and c.get("brooding") is False and c.get("health",0)>0 for c in data["world"]["creatures"]):
         return None
     for event in reversed(life.get("events",[])):
