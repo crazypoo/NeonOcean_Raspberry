@@ -153,7 +153,7 @@ def accept(master,request,key,pins,outcome,*,confirm):
     return fence.with_stopped_active(master,run)
 
 
-def advance_and_export(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300,confirm):
+def advance_and_export(master,request,key,pins,repo,godot_bin,*,max_steps=8,ticks=300,confirm,require_policy=None):
     """Drive a bounded maternal gestation batch and publish its terminal outcome.
 
     Restarting after a completed native checkpoint or an interrupted outcome
@@ -163,7 +163,9 @@ def advance_and_export(master,request,key,pins,repo,godot_bin,*,max_steps=8,tick
     """
     offline.require_confirmation(confirm)
     receipt=progress.advance_batch(master,request,key,pins,repo,godot_bin,
-        max_steps=max_steps,ticks=ticks,confirm=confirm)
+        max_steps=max_steps,ticks=ticks,confirm=confirm,
+        **({"require_policy":require_policy} if require_policy is not None else {}))
+    if require_policy is not None: require_policy()
     state=receipt["body"]["state"]
     if state in ("born","lost"):
         terminal=export(master,request,key,pins,confirm=confirm)
