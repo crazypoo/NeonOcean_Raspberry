@@ -40,10 +40,11 @@ def generation(offer):
     if "forwardOf" in offer:
         ref=offer["forwardOf"]
         if ("returnOf" in offer or not isinstance(ref,dict)
-                or set(ref)!={"id","capsuleDigest","generation","previousSource","sourceScope","receiptDigest"}
+                or set(ref) not in ({"id","capsuleDigest","generation","previousSource","sourceScope","receiptDigest"},{"id","capsuleDigest","generation","previousSource","sourceScope","receiptDigest","refunded"})
+                or ("refunded" in ref and ref["refunded"] is not True)
                 or not all(wire.hex64(ref[k]) for k in ("id","capsuleDigest","previousSource","sourceScope","receiptDigest"))
                 or ref["id"]==offer["id"] or ref["previousSource"] in (offer["source"],offer["target"])
-                or type(ref["generation"]) is not int or not 1<=ref["generation"]<=MAX_GENERATION):
+                or type(ref["generation"]) is not int or not (2 if ref.get("refunded") else 1)<=ref["generation"]<=MAX_GENERATION):
             raise ValueError("v2 forward generation")
         return ref["generation"]
     prior=offer.get("returnOf")
