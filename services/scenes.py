@@ -194,6 +194,13 @@ class Scenes:
             context=self.worlds.context()
             from .shared_owner_lifecycle import command
             return command(self.worlds.root,cmd,context,owner,os.environ)
+        if op=="shared_layout_v1":
+            if self.worlds is None or not isinstance(owner,str) or not owner:
+                raise ValueError("shared display owner required")
+            from .shared_display_owner import command
+            with self.worlds.locked():
+                self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+                return command(self.worlds.root,cmd,self.worlds.context(),owner,os.environ)
         if op=="shared_control_v1":
             # The authenticated owner scene lane is the only caller.
             if self.worlds is None or not isinstance(owner,str) or not owner:

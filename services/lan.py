@@ -25,8 +25,8 @@ from .world_delta import validate as validate_world_delta
 from .liveview_wire import validate as validate_live, LiveWireError, candidate, resolve_mdns
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","bootstrap_status","world_list","background_summary_v1","background_events_v1","observe_history_v1","world_delta","scale_roster_v1","observe_roster_v1","shared_status_v1"))
-SCENE_OPS=frozenset(("shared_activity_v1","shared_history_v1","shared_lifecycle_v1","shared_control_v1","observe_camera_status_v1","list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
-SCENE_WRITE_OPS=frozenset(("shared_control_v1","observe_camera_v1","save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","population_companion","population_expand","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore","world_background","world_setting"))
+SCENE_OPS=frozenset(("shared_layout_v1","shared_activity_v1","shared_history_v1","shared_lifecycle_v1","shared_control_v1","observe_camera_status_v1","list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting"))
+SCENE_WRITE_OPS=frozenset(("shared_layout_v1","shared_control_v1","observe_camera_v1","save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","population_companion","population_expand","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore","world_background","world_setting"))
 MAX_BODY=16384
 MAX_WIRE=MAX_BODY+256
 MAX_CHUNK=65536
@@ -82,6 +82,8 @@ def validate_request(endpoint,raw):
         payload=command["command"]
         if not isinstance(payload,dict) or not isinstance(payload.get("op"),str) or payload["op"] not in SCENE_WRITE_OPS:
             raise ValueError("write operation")
+        if payload["op"]=="shared_layout_v1" and set(payload)!={"op","worldId","worldEpoch","revision","rosterRevision","screens"}:
+            raise ValueError("shared layout write envelope")
         if payload["op"]=="shared_control_v1" and set(payload)!={"op","worldId","worldEpoch","paused","revision"}:
             raise ValueError("shared control write envelope")
         if payload["op"]=="world_setting" and set(payload)!={"op","kind","frame","worldId","worldEpoch"}:
@@ -102,6 +104,8 @@ def validate_request(endpoint,raw):
         raise ValueError("shared history read envelope")
     if command["op"]=="shared_lifecycle_v1" and set(command)!={"op","worldId","worldEpoch","id"}:
         raise ValueError("shared lifecycle read envelope")
+    if command["op"]=="shared_layout_v1" and set(command)!={"op","worldId","worldEpoch"}:
+        raise ValueError("shared layout read envelope")
     if command["op"]=="shared_control_v1" and set(command)!={"op","worldId","worldEpoch"}:
         raise ValueError("shared control read envelope")
     if command["op"]=="world_setting" and set(command)!={"op","kind"}:

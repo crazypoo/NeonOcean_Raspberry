@@ -133,6 +133,16 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 env.pop("NEONOCEAN_SHARED_V2_FRAME_CONFIG",None)
                 env.pop("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG",None)
         configure_runtime(env,released)
+        from services.shared_control import configured as sharing_configured
+        if sharing_configured(env):
+            from services.shared_identity import private_dir
+            try:
+                env.setdefault("NEONOCEAN_SHARED_ROOT",str(base/"shared-identity"))
+                if not env.get("NEONOCEAN_SHARED_LAYOUT"):
+                    env["NEONOCEAN_SHARED_LAYOUT"]=str(private_dir(base/"shared-display")/"layout.json")
+            except (OSError,ValueError):
+                # Display calibration must never block independent ecology.
+                env.pop("NEONOCEAN_SHARED_LAYOUT",None)
     except BaseException:
         lock.close();raise
     try:
