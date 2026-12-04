@@ -1727,6 +1727,7 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(rows[OTHER],prey)
         self.assertEqual(rows[UID]["pos"]["$vec2"],[24,300])
         self.assertEqual(rows[UID]["action"],"cruise")
+        self.assertNotIn("sharedRendezvous",rows[UID])
         for path in (source,target): require_inventory(self.read(path)["data"])
         self.assertEqual(plan.totals(arrived["data"]),{"digest":4,"gut":6,"body":25})
 
