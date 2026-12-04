@@ -703,11 +703,14 @@ def require_migration_isolation(current,data,event):
         resident=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
         expected=None
         if event["kind"]=="import":
-            for field,kind,domain in (("pursuitTarget","pursuit","ecology"),("breedingTarget","breeding","life")):
-                if field in offer and any(c["uuid"]==offer[field] for c in current["world"]["creatures"]):
-                    expected={"version":1,"kind":kind,"target":offer[field],"request":offer["id"],
-                              "until":float(current[domain]["clock"])+30.0}
-                    break
+            from .shared_boundary_encounter import arrival_rendezvous
+            from .shared_resident_clock import rebase,snapshot_clocks
+            actor=deepcopy(capsule["creature"])
+            rebase(actor,capsule["clocks"],snapshot_clocks(current))
+            if "entrySide" in offer:
+                actor["pos"]=cap.entry_position(actor,offer["entrySide"])
+            actor["action"]="cruise"
+            expected=arrival_rendezvous(current,offer,actor)
         if resident.get("sharedRendezvous")!=expected:
             raise ValueError("v2 migration rendezvous binding")
     moved=capsule["mass"]
