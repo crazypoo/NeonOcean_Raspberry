@@ -2006,3 +2006,46 @@ class SharedV2StoreTests(unittest.TestCase):
             finally: listener.close();worker.join(7)
         self.assertEqual(self.read(self.src),self.before[0])
         self.assertEqual(self.read(self.dst),self.before[1])
+
+
+    def test_refused_historical_return_retries_against_original_departure(self):
+        out=self.export(self.offer());self.arrival(out)
+        target=self.read(self.src)
+        original=v2.return_offer(self.src,self.ak,self.b,UID,"5"*64,REPO,confirmation=self.confirm,now=1004)
+        back=v2.export(self.dst,self.bk,self.pins,original,target,REPO,confirmation=self.confirm,now=1004)
+        refusal=v2.refuse_resident(self.src,self.ak,self.pins,back,confirmation=self.confirm,now=1005)
+        v2.refund_resident(self.dst,self.bk,self.pins,back,refusal,REPO,confirmation=self.confirm,now=1006)
+        self.save(self.dst,lambda d:d["world"]["creatures"][0].update(pos={"$vec2":[1250,220]}),1007)
+        store=WorldStore(self.dst,readonly=True)
+        try: hints=v2.retry_candidates(store,v2.guard(self.dst,store.db),self.a)
+        finally: store.close()
+        self.assertEqual(hints[UID]["returnOf"],original["body"]["returnOf"])
+        snap={**self.read(self.dst),"retryCandidates":hints}
+        bundle=v2.select_offer(self.src,self.ak,self.b,snap,"6"*64,REPO,confirmation=self.confirm,
+                               now=1008,entry_side="left",allow_forwards=True)
+        self.assertIsNotNone(bundle)
+        offered=bundle["offer"];self.assertTrue(cap.is_return(offered["body"]))
+        self.assertEqual(cap.generation(offered["body"]),3)
+        from services import shared_v2_frame as frame
+        store=WorldStore(self.dst,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            _,event=frame.prepare(store,{"kind":"export","offer":offered,"targetSnapshot":bundle["targetSnapshot"]},
+                                  self.bk,self.pins,REPO,snap["snapshotId"],1008)
+        finally: store.close()
+        capsule=v2.export(self.dst,self.bk,self.pins,offered,bundle["targetSnapshot"],REPO,
+                          confirmation=self.confirm,now=1008)
+        self.assertEqual(capsule,event["capsule"])
+        receipt=v2.import_resident(self.src,self.ak,self.pins,capsule,REPO,confirmation=self.confirm,now=1009)
+        self.assertEqual(v2.import_resident(self.src,self.ak,self.pins,capsule,REPO,confirmation=self.confirm,now=1010),receipt)
+        with self.assertRaises(ValueError):
+            v2.import_resident(self.src,self.ak,self.pins,back,REPO,confirmation=self.confirm,now=1010)
+        self.assertEqual([c["uuid"] for c in self.read(self.src)["data"]["world"]["creatures"]],[UID])
+        self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"],[])
+        self.assertEqual(plan.totals(self.read(self.src)["data"]),{"digest":2,"gut":3,"body":12.5})
+        for path,role in ((self.src,"import"),(self.dst,"export")):
+            store=WorldStore(path,readonly=True)
+            try:
+                self.assertTrue(v2.guard(path,store.db))
+                self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(3,role))
+            finally: store.close()
