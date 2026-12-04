@@ -132,7 +132,7 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
     if not guard(): raise ValueError("combined resident policy")
     if "selectedBundlePath" in cfg:
         fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
-            net,cfg["peerAddress"],cfg["peerPort"])) if cfg.get("fetchSourceSnapshot") else None
+            net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")))) if cfg.get("fetchSourceSnapshot") else None
         recovered=delivery.recover_receiver_offer(cfg,net,fc,guard,"resident")
         if recovered is not None:
             offered=recovered;cfg={**cfg,"_recoveredCommittedOffer":True}
@@ -146,6 +146,7 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
         offered,net,repo,confirmation=fc["confirmation"])
     endpoint.policy_guard=guard
     endpoint.publish_source_snapshot=bool(cfg.get("publishSourceSnapshot"))
+    endpoint.publish_forward_candidates=bool(cfg.get("allowForwardHandoff"))
     if cfg.get("publishTargetSnapshot") and not cfg.get("_recoveredCommittedOffer"):
         if endpoint.role!="target": raise ValueError("combined resident publisher role")
         def approved_bundle():
