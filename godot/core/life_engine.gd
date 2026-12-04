@@ -1537,7 +1537,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	# Rotate species order per second, and reserve space for rarer sexual species.
 	var Rendezvous=preload("res://core/shared_rendezvous.gd")
 	for resident in sim.creatures:
-		Rendezvous.target(resident,"breeding",clock,by_id,mode=="natural" and breeding_enabled)
+		Rendezvous.target(resident,"breeding",clock,by_id,mode=="natural" and breeding_enabled and sim.ecology.environment_enabled)
 	var species_order: Array=groups.keys()
 	if species_order.is_empty():
 		return
@@ -1545,7 +1545,28 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 	for k in range(species_order.size()):
 		var sid: String=species_order[(offset+k)%species_order.size()]
 		var members: Array=groups[sid]
-		for a in members:
+		# First consider valid imported rendezvous using the ordinary local
+		# pairing gates. This does not reserve a mate or bypass native checks.
+		var preferred_females:Dictionary={}
+		var search_radius:float=[420.0,1500.0,2400.0][activity]
+		for male in members:
+			var intended:String=Rendezvous.target(male,"breeding",clock,by_id,mode=="natural" and breeding_enabled and sim.ecology.environment_enabled)
+			if intended.is_empty() or male.sex!="male" or not eligible(male):
+				continue
+			var female:Dictionary=by_id.get(intended,{})
+			if female.is_empty() or female.sex!="female" or not compatible_mates(female,male) or not eligible(female) or not unrelated(female,male):
+				continue
+			if female.pos.distance_to(male.pos)>=search_radius or not breeding_habitat(female,sim.ecology) or not breeding_habitat(male,sim.ecology) or not seasonal_conception(female,sim.ecology,mode) or not seasonal_conception(male,sim.ecology,mode):
+				continue
+			preferred_females[intended]=true
+		var ordered_members:Array=[]
+		for member in members:
+			if preferred_females.has(member.uuid):
+				ordered_members.append(member)
+		for member in members:
+			if not preferred_females.has(member.uuid):
+				ordered_members.append(member)
+		for a in ordered_members:
 			if available(sim)<=0:
 				return
 			if not eligible(a) or not breeding_habitat(a,sim.ecology) or not seasonal_conception(a,sim.ecology,mode):
@@ -1560,19 +1581,21 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			if a.sex!="female":
 				continue
 			var best: Dictionary = {}
-			var distance: float=[420.0,1500.0,2400.0][activity]
+			var distance: float=search_radius
+			var best_is_intended:bool=false
 			for b in members:
 				if b.sex!="male" or not compatible_mates(a,b) or not eligible(b) or not breeding_habitat(b,sim.ecology) or not seasonal_conception(b,sim.ecology,mode) or not unrelated(a,b):
 					continue
 				var d: float = a.pos.distance_to(b.pos)
 				# Keep the existing physical search radius; preference
 				# cannot admit a distant or biologically unready mate.
-				if d>=[420.0,1500.0,2400.0][activity]:
+				if d>=search_radius:
 					continue
-				d*=Rendezvous.prefer(b,"breeding",a.uuid)
-				if d<distance:
+				var intended:bool=Rendezvous.target(b,"breeding",clock,by_id,mode=="natural" and breeding_enabled and sim.ecology.environment_enabled)==a.uuid
+				if (intended and not best_is_intended) or (intended==best_is_intended and d<distance):
 					distance = d
 					best = b
+					best_is_intended=intended
 			if not best.is_empty():
 				var count: int = mini(room,rng.randi_range(int(p[5]),int(p[6])))
 				if sim.scale_region_budget_enabled:
@@ -1584,7 +1607,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 				a.partner_uuid = best.uuid
 				best.partner_uuid = a.uuid
 				var details:Dictionary={"partner_uuid":best.uuid}
-				details.merge(Rendezvous.complete(best,"breeding",str(a.uuid),clock,by_id,mode=="natural" and breeding_enabled))
+				details.merge(Rendezvous.complete(best,"breeding",str(a.uuid),clock,by_id,mode=="natural" and breeding_enabled and sim.ecology.environment_enabled))
 				emit(sim,"creature.life.courtship",a,"<3 <3",details)
 
 # Shared quota for automatic courtship and direct natural conception.
