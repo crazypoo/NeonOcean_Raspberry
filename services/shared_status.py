@@ -63,7 +63,30 @@ def load(root,scope,now=None):
     if len(fresh)!=len(frames):
         status={**status,"projections":fresh}
         status.pop("displayLayout",None)
+    endpoints=status.get("authenticatedEndpoints",{})
+    if not isinstance(endpoints,dict) or len(endpoints)>w.MAX_PEERS:
+        raise ValueError("shared authenticated endpoint budget")
+    filtered={}
+    for identity,row in endpoints.items():
+        if not w.hex64(identity) or not isinstance(row,dict) or set(row)!={"address","remainingMs"} or not isinstance(row["address"],str):
+            raise ValueError("shared authenticated endpoint shape")
+        remaining=row["remainingMs"]
+        if type(remaining) is not int or not 0<remaining<=5000:
+            raise ValueError("shared authenticated endpoint lease")
+        if age_ms<remaining: filtered[identity]=row
+    if "authenticatedEndpoints" in status:
+        status={**status,"authenticatedEndpoints":filtered}
     return status
+
+
+def authenticated_addresses(root,scope,revision,network,now=None):
+    """Return current local TLS-derived addresses, never public status data."""
+    from .shared_peer import private_endpoint
+    status=load(root,scope,now)
+    if status.get("controlRevision")!=revision or status.get("ecologyWrites") is not False:
+        raise ValueError("shared authenticated address activation")
+    return {identity:private_endpoint(row["address"],network)
+            for identity,row in status.get("authenticatedEndpoints",{}).items()}
 
 def summary(status):
     if not isinstance(status,dict) or status.get("ecologyWrites") is not False: raise ValueError("shared status")
