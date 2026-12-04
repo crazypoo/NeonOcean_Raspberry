@@ -63,6 +63,7 @@ def load(root,scope,now=None):
     if len(fresh)!=len(frames):
         status={**status,"projections":fresh}
         status.pop("displayLayout",None)
+        status.pop("displaySeams",None)
     endpoints=status.get("authenticatedEndpoints",{})
     if not isinstance(endpoints,dict) or len(endpoints)>w.MAX_PEERS:
         raise ValueError("shared authenticated endpoint budget")
