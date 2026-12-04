@@ -45,7 +45,7 @@ def transcript(value):
     return b"NeonOcean-membership-vote-v1\n"+digest(value).encode("ascii")
 
 
-def verify_certificate(value):
+def verify_votes(value):
     if not isinstance(value,dict) or set(value)!={"proposal","votes"}:
         raise ValueError("shared membership certificate")
     body=proposal(value["proposal"]);votes=value["votes"]
@@ -60,10 +60,18 @@ def verify_certificate(value):
         pub=bytes.fromhex(row["public"])
         if wire.identity(pub)!=owner or not keys.verify(pub,transcript(body),bytes.fromhex(row["signature"])):
             raise ValueError("shared membership signature")
-    signers=set(votes)
-    if not (wire.has_quorum(body["old"],signers&set(body["old"]))
-            and wire.has_quorum(body["new"],signers&set(body["new"]))):
-        raise ValueError("shared membership joint majority required")
+    return body
+
+
+def joint_majority(value):
+    body=value["proposal"];signers=set(value["votes"])
+    return (wire.has_quorum(body["old"],signers&set(body["old"]))
+            and wire.has_quorum(body["new"],signers&set(body["new"])))
+
+
+def verify_certificate(value):
+    body=verify_votes(value)
+    if not joint_majority(value): raise ValueError("shared membership joint majority required")
     return body
 
 
@@ -172,6 +180,17 @@ def matching_policy(owner,body,approved):
         raise ValueError("shared membership local policy mismatch")
 
 
+def unused_join_genesis(root,owner,state,body,approved):
+    """A fresh new-only identity may have initialized an observation epoch
+    before receiving the predecessor proof. Never replace a voted genesis."""
+    from . import shared_term_journal as journal
+    return (state is not None and owner not in body["old"] and owner in body["new"]
+            and sorted(approved)==body["new"] and state["members"]==body["new"]
+            and state["epoch"]==genesis(body["new"]) and state["pending"] is None
+            and not list(Path(root).glob("topology-term-*.json"))
+            and journal.read_hold(root,owner) is None)
+
+
 def promise(root,key,owner,pub,body,approved):
     """Persist irrevocable local transition intent before producing a signature.
     Old members may sign only their exact active parent. New-only members
@@ -190,6 +209,8 @@ def promise(root,key,owner,pub,body,approved):
                 if owner not in body["new"] or sorted(approved)!=body["new"] or list(Path(root).glob("topology-term-*.json")) or journal.read_hold(root,owner) is not None:
                     raise ValueError("shared membership join history")
                 state={"version":1,"owner":owner,"members":body["old"],"epoch":body["parent"],"pending":body}
+        if unused_join_genesis(root,owner,state,body,approved):
+            state={"version":1,"owner":owner,"members":body["old"],"epoch":body["parent"],"pending":body}
         if state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body):
             raise ValueError("shared membership conflicting transition")
         drained(root,owner)
@@ -213,7 +234,7 @@ def activate(root,owner,certificate,approved):
         if state is None:
             if owner in body["old"] or sorted(approved)!=body["new"] or list(Path(root).glob("topology-term-*.json")) or journal.read_hold(root,owner) is not None:
                 raise ValueError("shared membership join history")
-        elif state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body):
+        elif not unused_join_genesis(root,owner,state,body,approved) and (state["members"]!=body["old"] or state["epoch"]!=body["parent"] or state["pending"] not in (None,body)):
             raise ValueError("shared membership parent conflict")
         drained(root,owner)
         state={"version":1,"owner":owner,"members":body["new"],"epoch":epoch,"pending":None}

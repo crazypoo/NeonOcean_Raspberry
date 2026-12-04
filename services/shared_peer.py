@@ -79,9 +79,10 @@ def exchange_mesh(sock,digest,limit,initiator):
 
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None,membership_scope=None):
         self.policy_guard=policy_guard
         self.receipt_scope=receipt_scope
+        self.membership_scope=membership_scope
         if tile_revision is not None and (not roster_enabled or not w.hex64(tile_revision)): raise ValueError("display tile revision")
         self.tile_revision=tile_revision
         if mesh_digest is not None and (not roster_enabled or not w.hex64(mesh_digest)): raise ValueError("shared mesh generation")
@@ -89,12 +90,17 @@ class Server:
         self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
         self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
+        protocols=[]
         if receipt_scope is not None:
             from .shared_escrow_recovery import RECEIPT_ALPN
-            self.context.set_alpn_protocols([RECEIPT_ALPN])
+            protocols.append(RECEIPT_ALPN)
+        if membership_scope is not None:
+            from .shared_membership_exchange import ALPN
+            protocols.append(ALPN)
+        if protocols: self.context.set_alpn_protocols(protocols)
         self.roster=w.roster_digest({self.identity[1],*trust.pins}) if roster_enabled else None
         self.gate=LockedAdmission();self.sessions=session.Sessions();self.lock=threading.Lock()
-        self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS+(1 if receipt_scope is not None else 0))
+        self.stop=threading.Event();self.slots=threading.BoundedSemaphore(w.MAX_PEERS+(1 if receipt_scope is not None else 0)+(1 if membership_scope is not None else 0))
         self.sockets=set();self.workers=set()
         self.listener=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
         self.listener.bind((private_endpoint(address,network),port));self.listener.listen(w.MAX_PEERS)
@@ -214,6 +220,14 @@ class Server:
             # Drop reverse-direction and already-connected peers before
             # spending single-use application challenge/rate-limit capacity.
             identified,remote_pub=self.trust.identify(secured.getpeercert(binary_form=True))
+            if self.membership_scope is not None:
+                from . import shared_membership_exchange as membership_exchange
+                if secured.selected_alpn_protocol()==membership_exchange.ALPN:
+                    if identified==self.identity[1]: raise ValueError("shared membership self peer")
+                    master,policy=self.membership_scope
+                    membership_exchange.reply(secured,master,policy,self.identity,{self.identity[1],*self.trust.pins},
+                        lambda:not self.stop.is_set() and (self.policy_guard is None or self.policy_guard()))
+                    return
             if self.receipt_scope is not None:
                 from . import shared_escrow_recovery as recovery
                 if secured.selected_alpn_protocol()==recovery.RECEIPT_ALPN:
