@@ -114,6 +114,28 @@ def shared_budget(data,source_index,geometry):
     return amounts if direction==source_index else [0.0]*len(geometry)
 
 
+def validate_snapshot_budget(data):
+    """Check persisted opportunity before the snapshot can become authority.
+
+    This does not call cells()/validate(), avoiding a recursive validation
+    path. The existing native restore still validates the full water column.
+    """
+    regional=data.get("regionalEnvironment")
+    if not isinstance(regional,dict) or "sharedBoundaryBudget" not in regional: return
+    rows=regional.get("waterColumn")
+    if not isinstance(rows,list) or not 1<=len(rows)<=8:
+        raise ValueError("shared boundary persisted water geometry")
+    geometry=[];seen=set()
+    for row in rows:
+        if not isinstance(row,dict) or not isinstance(row.get("id"),str) or row["id"] in seen:
+            raise ValueError("shared boundary persisted band identity")
+        top=number(row.get("minDepth"),0,12000);bottom=number(row.get("maxDepth"),0,12000)
+        if bottom<=top or (geometry and top!=geometry[-1][2]):
+            raise ValueError("shared boundary persisted band geometry")
+        seen.add(row["id"]);geometry.append((row["id"],top,bottom))
+    shared_budget(data,0,geometry)
+
+
 def consume_shared_budget(before,after,bands,source_index):
     geometry,_=cells({"data":before})
     amounts=shared_budget(before,source_index,geometry)
