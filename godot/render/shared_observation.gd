@@ -224,7 +224,7 @@ static func parse_layout(value:Variant,peer_frames:Dictionary) -> Dictionary:
 		rects[screen.peer]=rect
 	if not rects.has(value.localPeer):
 		return {}
-	return {"extent":bounds,"rects":rects,"localPeer":value.localPeer}
+	return {"extent":bounds,"rects":rects,"localPeer":value.localPeer,"revision":value.revision}
 
 static func parse_seams(value:Variant,layout:Dictionary,revision:String) -> Array:
 	var result:Array=[]
