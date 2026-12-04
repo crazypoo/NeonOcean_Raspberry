@@ -146,7 +146,10 @@ class BootstrapEndpoint:
             # Both sides must retain the pair before commitment queries. A
             # temporary absent peer is not a failed pregnancy.
             state=self.terminal.state()
-            if state["released"] or state["outcome"] is not None:
+            if state["released"] or state["outcome"] is not None or self.terminal.can_continue_locally():
+                # Durable dual commitment and retained maternal candidate
+                # already carry the paternal authority. A network partition
+                # cannot freeze the detached native maternal countdown.
                 return self.terminal.tick(address,port,repo,godot_bin,ticks=ticks,max_steps=max_steps)
             try: remote=self.pull(address,port)
             except (OSError,EOFError): return waiting
