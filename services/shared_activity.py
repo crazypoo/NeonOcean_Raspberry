@@ -63,7 +63,7 @@ def encounter_after_arrival(db,actor,event_sid,arrival):
     return movement is not None and movement[0]<event_sid and tuple(movement)==(binding[0],"arrival","shared_v2")
 
 
-def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,interactions=False):
+def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,interactions=False,contacts=False):
     """A consistent local page; no network calls or writer lock."""
     store=WorldStore(root,readonly=True)
     try:
@@ -88,8 +88,15 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
             event=json.loads(raw)
             from . import shared_contact as contact
             if kind in contact.KINDS:
-                # Older activity clients must not receive new journal kinds.
-                contact.verify(event,auth)
+                attempt,offer,result,historic=contact.verify(event,auth)
+                if not contacts or any(pins.get(peer)!=pub for peer,pub in historic.items()): continue
+                peer=offer["target"] if offer["source"]==owner else offer["source"]
+                outcome="attempted" if result is None else result["outcome"]
+                add({"id":event_id,"request":offer["id"],"kind":"contact_"+outcome,"peer":peer,
+                     "issuedAt":attempt["at"] if result is None else result["at"],
+                     "resident":{"subject":offer["actor"],"species":contact.species_pair(offer["purpose"])[0],"generation":0},
+                     "encounterTarget":offer["victim"],"contactPurpose":offer["purpose"],
+                     "contactRole":"target" if kind=="contact_result" else "source"})
                 continue
             if kind in resource.KINDS:
                 b,_,historic=resource.verify(event)
@@ -181,13 +188,15 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
 
 def command(master,cmd,scope,owner,env=os.environ):
     base={"op","worldId","worldEpoch"}
-    if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd)-base-{"before","includeBreeding","includeInteractions"} or not base<=set(cmd)
+    if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd)-base-{"before","includeBreeding","includeInteractions","includeContacts"} or not base<=set(cmd)
             or cmd["op"] not in (OP,"shared_encounter_history_v1") or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items())):
         raise ValueError("shared activity owner request")
     if "includeBreeding" in cmd and (cmd["op"]!="shared_encounter_history_v1" or cmd["includeBreeding"] is not True):
         raise ValueError("shared breeding history opt-in")
     if "includeInteractions" in cmd and (cmd["op"]!="shared_encounter_history_v1" or cmd["includeInteractions"] is not True):
         raise ValueError("shared interaction history opt-in")
+    if "includeContacts" in cmd and (cmd["op"]!="shared_encounter_history_v1" or cmd["includeContacts"] is not True):
+        raise ValueError("shared contact history opt-in")
     before=cursor(cmd["before"]) if "before" in cmd else None
     result={"version":1,**scope,"ecologyWrites":False}
     from .shared_owner_lifecycle import configured
@@ -197,7 +206,7 @@ def command(master,cmd,scope,owner,env=os.environ):
         if worlds.transitioning() or worlds.context()!=scope: raise ValueError("shared activity activation")
         root=worlds.world_root(scope["worldId"])
         opening=control.read(master);trusted=leave._trusted_pins(root,env)
-        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1",breeding=cmd.get("includeBreeding") is True,interactions=cmd.get("includeInteractions") is True)
+        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1",breeding=cmd.get("includeBreeding") is True,interactions=cmd.get("includeInteractions") is True,contacts=cmd.get("includeContacts") is True)
         if worlds.transitioning() or worlds.context()!=scope or control.read(master)!=opening or leave._trusted_pins(root,env)!=trusted:
             raise ValueError("shared activity authority changed")
         return {**result,"available":True,**value}

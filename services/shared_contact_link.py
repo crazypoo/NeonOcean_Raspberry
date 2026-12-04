@@ -62,6 +62,7 @@ def reply(context,sock,local,remote,pins,guard):
             try:
                 store.db.execute("BEGIN")
                 auth=v2.owner_scope(store,context.scope,key);current=store.load()
+                contact.capacity(store.db,"contact_result")
                 offered=contact.make_offer(current,context.repo,key,pins,auth,v2.target_activation(context.master,context.scope),
                     remote,request["sourceScope"],request["actor"],request["purpose"],request["position"],nonce,time.time())
             finally: store.close()
@@ -125,6 +126,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 else:
                     attempt=None
                     if (context.runtime/"v2-frame-request.json").exists() or not contact.compatible(current["data"]): return False
+                    contact.capacity(store.db,"contact_attempt")
                     side=contact.seam(owner,remote);options=[]
                     for row in current["data"]["world"]["creatures"]:
                         purpose={"orca":"pursuit","humpback_whale":"defense"}.get(row["spec"]["id"])

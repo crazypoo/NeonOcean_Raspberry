@@ -150,6 +150,11 @@ def source_candidate(data,b,now):
     c=next(r for r in after["world"]["creatures"] if r["uuid"]==b["actor"])
     c["energy"]=float(c["energy"])-ENERGY_COST
     c["combat_strike_until"]=float(data["ecology"]["clock"])+10.0
+    if b["purpose"]=="pursuit":
+        after["ecology"]["hunt_cooldown"][c["uuid"]]=c["combat_strike_until"]
+        for k in ("hunt_targets","pack_targets"):
+            after["ecology"].get(k,{}).pop(c["uuid"],None)
+    after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
     return after,p
 
 def transition(head,before,after):
@@ -166,6 +171,7 @@ def read_attempt(proof,pins):
             or not numeric(d["at"],b["issuedAt"],b["expiresAt"]) or d["at"]>=b["expiresAt"]):
         raise ValueError("contact attempt fields")
     check_transition(d["transition"])
+    if d["transition"]["before"]==d["transition"]["after"]: raise ValueError("contact attempt must pay local energy")
     p=point(d["position"]);side=seam(b["source"],b["target"])
     if not edge(p,side,True) or distance(p,b["targetPosition"],side)>REACH: raise ValueError("contact attempt seam")
     return cap.verify("contact-attempt-v1",proof,b["source"],pins),b
@@ -196,6 +202,7 @@ def target_candidate(data,d,b,now,activation):
     if b["purpose"]=="defense":
         for k in ("hunt_targets","pack_targets"): result["ecology"].get(k,{}).pop(row["uuid"],None)
         result["ecology"]["hunt_cooldown"][row["uuid"]]=float(data["ecology"]["clock"])+10.0
+    result["world"].get("lifeSummaries",{}).pop(row["uuid"],None)
     return result,"hit"
 
 def read_result(proof,attempt,pins):
@@ -290,8 +297,10 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
             if prior["attempt"]["body"]["offer"]!=offered: raise ValueError("contact attempt conflict")
             verify(prior,auth);return None,prior
         if auth["owner"]!=b["source"] or auth["scope"]!=b["sourceScope"]: raise ValueError("contact source scope")
-        if any(row["attempt"]["body"]["offer"]["body"]["actor"]==b["actor"] or row["attempt"]["body"]["offer"]["body"]["target"]==b["target"] for row in unresolved(store.db)):
-            raise ValueError("contact actor or peer already pending")
+        for pending in unresolved(store.db):
+            old,previous,_,_=verify(pending,auth)
+            if previous["target"]==b["target"] or (previous["actor"]==b["actor"] and now<min(previous["expiresAt"],old["at"]+CONTACT_TTL)):
+                raise ValueError("contact actor or peer already pending")
         local_descriptor(current,repo,b,now)
         after,p=source_candidate(data,b,now)
         body={"version":1,"offer":offered,"position":p,"at":now,"transition":transition(current["snapshotId"],data,after)}

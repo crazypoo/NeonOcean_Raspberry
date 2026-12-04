@@ -1,0 +1,125 @@
+import tempfile
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from services import shared_contact as contact, shared_v2_store as v2, shared_identity as keys
+from services.world_store import WorldStore
+from services.shared_transfer_plan import totals
+from test_shared_transfer_lab import data,REPO,UID
+from test_shared_boundary_encounter import OTHER
+
+
+class IndependentContactTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name);self.src=self.root/"source";self.dst=self.root/"target"
+        self.ak,self.a,ap=keys.device(self.root/"a");self.bk,self.b,bp=keys.device(self.root/"b")
+        self.pins={self.a:ap,self.b:bp}
+        self.side=contact.seam(self.a,self.b)
+        self.activation={"worldId":"legacy","worldEpoch":1,"controlRevision":0}
+        x,y=1245 if self.side=="left" else 35,20 if self.side=="left" else 1260
+        for root,key,species,shape,id,pos in ((self.src,self.ak,"orca","orca",UID,x),(self.dst,self.bk,"seal","seal",OTHER,y)):
+            value=data(True)
+            row=value["world"]["creatures"][0]
+            row.update(uuid=id,pos={"$vec2":[pos,300]},health=90.0,energy=80.0,stress=10.0,satiety=70.0,
+                       stage="adult",protected=False,favorite=False,companion_name="",brooding=False,partner_uuid="",
+                       action="cruise",combat_recover_until=0,combat_strike_until=0,
+                       health_history={"damage":{},"burden":{},"recovery":0.0,"last":""})
+            row["spec"].update(id=species,shape=shape,min_y=45,max_y=490)
+            lineage=value["life"]["lineage"].pop(UID);lineage.update(uuid=id,species_id=species)
+            value["life"]["lineage"][id]=lineage
+            value["balance"]["bodyShadowMasses"][id]=value["balance"]["bodyShadowMasses"].pop(UID)
+            value["ecology"].update(predation_enabled=True,quality=90.0,oxygen=90.0)
+            store=WorldStore(root)
+            try: store.save(value,now=1000)
+            finally: store.close()
+            v2.enroll(root,key,confirmation=v2.CONFIRM)
+        self.source=self.auth(self.src);self.target=self.auth(self.dst)
+
+    def auth(self,root):
+        store=WorldStore(root,readonly=True)
+        try: return v2.guard(root,store.db)
+        finally: store.close()
+
+    def load(self,root):
+        store=WorldStore(root,readonly=True)
+        try: return store.load()
+        finally: store.close()
+
+    def offer(self):
+        snap=self.load(self.dst)
+        pos=self.load(self.src)["data"]["world"]["creatures"][0]["pos"]["$vec2"]
+        value=contact.make_offer(snap,REPO,self.bk,self.pins,self.target,self.activation,self.a,
+            self.source["scope"],UID,"pursuit",pos,"a"*64,1001)
+        self.assertIsNotNone(value)
+        return value
+
+    def frame(self,root,key,auth,request,now):
+        store=WorldStore(root)
+        try:
+            before=store.load()
+            after,event=contact.prepare(store,request,key,self.pins,REPO,auth,now,self.activation)
+            if after is not None:
+                store.save(after,now=now,expected_head=before["snapshotId"],_v2_event=event)
+            return event
+        finally: store.close()
+
+    def test_contact_hit_and_durable_replay_without_migration_or_mass(self):
+        opening=[self.load(p)["data"] for p in (self.src,self.dst)]
+        offer=self.offer()
+        req={"kind":"contact_attempt","offer":offer}
+        attempt=self.frame(self.src,self.ak,self.source,req,1002)
+        self.assertEqual(self.frame(self.src,self.ak,self.source,req,1003),attempt)
+        source=self.load(self.src)["data"]
+        self.assertEqual(source["world"]["creatures"][0]["energy"],75.0)
+        self.assertEqual(self.load(self.dst)["data"],opening[1])
+        req={"kind":"contact_result","attempt":attempt["attempt"]}
+        result=self.frame(self.dst,self.bk,self.target,req,1004)
+        self.assertEqual(result["result"]["body"]["outcome"],"hit")
+        after=self.load(self.dst)
+        self.assertEqual(after["data"]["world"]["creatures"][0]["health"],84.0)
+        self.assertEqual(self.frame(self.dst,self.bk,self.target,req,1005),result)
+        self.assertEqual(self.load(self.dst),after)
+        req={"kind":"contact_ack","attempt":attempt["attempt"],"result":result["result"]}
+        receipt=self.frame(self.src,self.ak,self.source,req,1006)
+        self.assertEqual(self.frame(self.src,self.ak,self.source,req,1007),receipt)
+        for i,root in enumerate((self.src,self.dst)):
+            final=self.load(root)["data"]
+            self.assertEqual(totals(final),totals(opening[i]))
+            self.assertEqual(final["balance"],opening[i]["balance"])
+            self.assertEqual(final["life"],opening[i]["life"])
+            self.assertEqual(final["world"]["creatures"][0]["uuid"],opening[i]["world"]["creatures"][0]["uuid"])
+            store=WorldStore(root,readonly=True)
+            try:
+                v2.guard(root,store.db);v2.events(store.db)
+                self.assertEqual(list(contact.unresolved(store.db)),[])
+            finally: store.close()
+
+    def test_expired_and_protected_targets_never_take_damage(self):
+        offer=self.offer()
+        attempted=self.frame(self.src,self.ak,self.source,{"kind":"contact_attempt","offer":offer},1002)
+        before=self.load(self.dst)
+        for altered in ("protected","escaped","expired"):
+            d=deepcopy(before["data"])
+            row=d["world"]["creatures"][0]
+            if altered=="protected": row["protected"]=True
+            if altered=="escaped": row["pos"]={"$vec2":[640,300]}
+            now=1023 if altered=="expired" else 1004
+            body=attempted["attempt"]["body"]
+            result,outcome=contact.target_candidate(d,body,offer["body"],now,self.activation)
+            self.assertEqual(outcome,"miss");self.assertEqual(result,d)
+        result=self.frame(self.dst,self.bk,self.target,{"kind":"contact_result","attempt":attempted["attempt"]},1023)
+        self.assertEqual(result["result"]["body"]["outcome"],"miss")
+        self.assertEqual(self.load(self.dst)["data"],before["data"])
+
+    def test_forged_attempt_and_unrelated_mutation_are_rejected(self):
+        offer=self.offer();store=WorldStore(self.src)
+        try:
+            before=store.load()
+            candidate,event=contact.prepare(store,{"kind":"contact_attempt","offer":offer},self.ak,self.pins,REPO,self.source,1002,self.activation)
+            changed=deepcopy(candidate);changed["world"]["creatures"][0]["health"]-=1
+            with self.assertRaises(ValueError): v2.validate_save(store.db,changed,event)
+            self.assertEqual(store.load(),before)
+            forged=deepcopy(event["attempt"]);forged["body"]["position"][1]+=1
+            with self.assertRaises(ValueError): contact.read_attempt(forged,self.pins)
+        finally: store.close()

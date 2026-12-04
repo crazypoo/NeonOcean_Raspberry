@@ -45,8 +45,9 @@ class SharedLifecycle:
             child_env["NEONOCEAN_SHARED_V2_OBSERVATION"]="1"
         if self.env.get("NEONOCEAN_SHARED_SETTLED_OBSERVATION")=="1" and managed_runtime_allowed(self.env):
             child_env["NEONOCEAN_SHARED_SETTLED_OBSERVATION"]="1"
-        # Explicitly scope the observation worker's terminal-only queue
-        # producer to the active frame config. It cannot execute the frame.
+        # Scope receipt/contact mailbox producers to the exact active frame.
+        # They cannot execute the frame; independent contact additionally
+        # needs managed mesh and membership epoch, with commit-time gates.
         if (self.env.get("NEONOCEAN_SHARED_V2_FRAME")=="1"
                 and self.env.get("NEONOCEAN_SHARED_RESOURCE_FRAME")=="1"
                 and self.env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
