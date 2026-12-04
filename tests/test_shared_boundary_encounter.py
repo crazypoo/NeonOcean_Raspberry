@@ -18,6 +18,9 @@ class BoundaryEncounterTests(unittest.TestCase):
             c["spec"]["id"]=s
             c["spec"]["shape"]="octopus" if kind=="territory" else "orca" if s=="orca" else "humpback"
             c["pos"]={"$vec2":p}
+            # Match the production snapshot's explicit reproductive and
+            # combat readiness state; absence is not an affirmative permit.
+            c.update(brooding=False,partner_uuid="",combat_recover_until=0)
             d["life"]["lineage"][c["uuid"]]["species_id"]=s
             d["ecology"]["predation_enabled"]=True
         if kind=="territory":
