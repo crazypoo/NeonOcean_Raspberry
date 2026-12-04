@@ -463,7 +463,7 @@ def retire_resource_offer(path,offered,proof,replacement=None):
         atomic_private(path,tx.canonical(replacement))
 
 
-def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
+def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard,*,new_offer_guard=None):
     from services import shared_resource_link, shared_resource_auto
     path=Path(cfg["resourceAutoTargetPath"])
     if not policy_guard(): raise ValueError("resource auto target paused")
@@ -471,10 +471,12 @@ def resolve_auto_target(master,cfg,net,fc,key,pins,repo,policy_guard):
     except FileNotFoundError: pass
     recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resource",master=master)
     if recovered is not None: return cache_resource_offer(path,recovered)
+    if new_offer_guard is not None and not new_offer_guard(): return None
     inventory=shared_resource_link.fetch_inventory(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"])
     offered=shared_resource_auto.select(master,key,pins,repo,inventory,source_index=cfg["resourceSourceIndex"],boundary=bool(cfg.get("resourceBoundary")))
     if offered is None: return None
     if not policy_guard(): raise ValueError("resource auto target policy changed")
+    if new_offer_guard is not None and not new_offer_guard(): return None
     return cache_resource_offer(path,offered)
 
 
