@@ -92,7 +92,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                 if not contacts or any(pins.get(peer)!=pub for peer,pub in historic.items()): continue
                 # School negotiation is not a strike or a completed school.
                 # Legacy history contract only understands combat contacts.
-                if offer["purpose"] in ("school","territory"): continue
+                if offer["purpose"] in ("school","territory","capture"): continue
                 actor_species,target_species=contact.offer_pair(offer)
                 if not contact_species and actor_species!=contact.species_pair(offer["purpose"])[0]: continue
                 peer=offer["target"] if offer["source"]==owner else offer["source"]

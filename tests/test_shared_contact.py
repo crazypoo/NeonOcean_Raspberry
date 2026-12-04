@@ -313,3 +313,25 @@ class IndependentContactTests(unittest.TestCase):
         self.assertEqual(after["life"],value["life"])
         self.assertEqual(territory.resolve(value,row,{**d,"territoryStrength":0},b,1004),(value,"miss"))
         with self.assertRaises(ValueError): territory.validate_change(value,after,None)
+
+    def test_native_capture_admission_never_kills_or_creates_mass(self):
+        from services import shared_capture_intent as capture
+        value=deepcopy(self.load(self.dst)["data"])
+        row=value["world"]["creatures"][0]
+        row.update(health=5.0,environment_risk=False,air_risk=False)
+        value["life"]["natural_death"]=True
+        value["ecology"]["lethal_predation"]=True
+        b={"id":"c"*64,"source":self.a,"target":self.b,"actor":UID,"victim":OTHER,
+           "actorSpecies":"orca","targetSpecies":"seal","expiresAt":1046,"purpose":"capture"}
+        d={"at":1002,"strikePower":12.0,"position":[1245,300] if self.side=="left" else [35,300]}
+        opening=deepcopy(value)
+        after,outcome=capture.admit(value,row,d,b,1004)
+        self.assertEqual(outcome,"hit") # admission only, never terminal death
+        self.assertEqual(value,opening)
+        self.assertEqual(after["world"]["creatures"][0]["health"],5.0)
+        self.assertEqual(after["life"],value["life"])
+        self.assertEqual(after["balance"],value["balance"])
+        self.assertEqual(after["world"]["creatures"][0]["sharedCapture"]["expiresAt"],1022)
+        self.assertEqual(capture.admit(after,after["world"]["creatures"][0],d,b,1005),(after,"miss"))
+        with self.assertRaises(ValueError): capture.validate_change(value,after,None)
+        capture.validate_change(value,after,{"kind":"contact_result","attempt":{"body":{"offer":{"body":b}}}})

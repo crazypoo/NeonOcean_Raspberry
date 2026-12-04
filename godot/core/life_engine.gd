@@ -1006,7 +1006,7 @@ func tick(sim, dt: float) -> void:
 		else:
 			break
 
-func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capture_members:Array=[]) -> bool:
+func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capture_members:Array=[],shared_evidence:Dictionary={}) -> bool:
 	if not _lineage.has(c.uuid):
 		return false
 	if _lineage[c.uuid].death_at!=null:
@@ -1018,7 +1018,9 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 	row.companion_seconds=float(c.get("companion_seconds",0.0))
 	if c.has("health_history"):
 		row.health_history=c.health_history.duplicate(true)
-	var event:=prepare_event("creature.life.death",c,"RIP",{"cause":cause})
+	var details:Dictionary={"cause":cause}
+	details.merge(shared_evidence)
+	var event:=prepare_event("creature.life.death",c,"RIP",details)
 	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
 	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event,capture_members)
 	if not full and not capture_members.is_empty():

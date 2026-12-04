@@ -418,6 +418,13 @@ func step(sim, dt: float = STEP) -> void:
 	pack_targets.clear()
 	combat.clear_goals()
 	var combat_started:=Time.get_ticks_usec()
+	if not resolve_shared_captures(sim,live):
+		return
+	# A native capture can remove a resident before ordinary hunt planning.
+	positions.clear()
+	for resident in sim.creatures:
+		positions.append(resident.pos)
+	grid.rebuild(positions)
 	if predation_enabled and combat.intensity>0:
 		plan_hunts(sim,live)
 		combat.plan(live,self,sim)
@@ -690,6 +697,69 @@ static func school_defense_factor(predator:Dictionary,prey:Dictionary,live:Dicti
 		if ratio>=0.5 and ratio<=2.0:
 			companions+=1
 	return maxf(0.65,1.0-float(companions)*0.07)
+
+# Only a committed signed target frame can install sharedCapture. The
+# remote participant is never added to the native local entity table.
+func resolve_shared_captures(sim,live:Dictionary) -> bool:
+	var dead:Array[String]=[]
+	for c in sim.creatures:
+		if not c.has("sharedCapture"):
+			continue
+		var hint:Variant=c.get("sharedCapture")
+		c.erase("sharedCapture")
+		if not hint is Dictionary or hint.get("version")!=1:
+			continue
+		var expires:Variant=hint.get("expiresAt")
+		var power:Variant=hint.get("power")
+		var request:Variant=hint.get("request")
+		var side:Variant=hint.get("side")
+		var source:Variant=hint.get("source")
+		var remote:Variant=hint.get("actor")
+		var contact_y:Variant=hint.get("contactY")
+		if OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or not predation_enabled or not lethal_predation or combat.intensity<=0 or not environment_enabled or sim.life.mode!="natural" or not sim.life.natural_death or balance.boundary_mode(self)!="open":
+			continue
+		if not (expires is int or expires is float) or not is_finite(float(expires)) or float(expires)<=Time.get_unix_time_from_system() or float(expires)>Time.get_unix_time_from_system()+20.000001 or not (power is int or power is float) or not is_finite(float(power)) or float(power)<8.0 or float(power)>16.0 or not (contact_y is int or contact_y is float) or not is_finite(float(contact_y)):
+			continue
+		if not preload("res://core/shared_rendezvous.gd").valid_request(request) or not preload("res://core/shared_rendezvous.gd").valid_request(source) or not remote is String or remote.length()!=36 or remote==c.uuid or not side in ["left","right"]:
+			continue
+		if c.spec.id!=hint.get("species") or c.spec.shape!="seal" or not FoodWeb.DIET.get("orca",[]).has(c.spec.id) or not FoodWeb.region_allows(biome_id,"orca") or not FoodWeb.region_allows(biome_id,c.spec.id) or c.stage!="adult" or c.protected or c.get("favorite",false) or not str(c.get("companion_name","")).is_empty() or c.get("brooding",false) or not str(c.get("partner_uuid","")).is_empty() or c.get("environment_risk",false) or c.get("air_risk",false) or not Balance.proxy_stock(c.spec).is_empty() or not c.pos.is_finite() or float(c.health)<=0.0 or combat.recovering(c,clock):
+			continue
+		if (side=="left" and c.pos.x>65.0) or (side=="right" and c.pos.x<1215.0) or absf(c.pos.y-float(contact_y))>65.0:
+			continue
+		# Local native death graph is mandatory; do not emulate it in Python.
+		if not balance.native_lifecycle_available(sim,"death_graph_commit"):
+			continue
+		var count:int=0
+		for other in live.values():
+			if other.spec.id==c.spec.id:
+				count+=1
+		var amount:float=float(power)*scarcity_factor(count)
+		var before:float=float(c.health)
+		Health.injury(c,"predation",amount,0.0,sim.vitals_kernel)
+		if float(c.health)>=before:
+			continue
+		Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
+		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
+		if float(c.health)<=0.0:
+			# All captured tissue stays in the local carcass pool. No fictitious
+			# remote digestive credit; ordinary signed organic transport may
+			# move real carcass material afterwards.
+			if not sim.life.record_death(sim,c,"predation",0.0,[],evidence):
+				sim.lifecycle_fault=true
+				return false
+			dead.append(c.uuid)
+			live.erase(c.uuid)
+		else:
+			c.combat_recover_until=clock+10.0
+			c.combat_retreat_pos=Vector2(minf(1260.0,c.pos.x+220.0) if side=="left" else maxf(20.0,c.pos.x-220.0),c.pos.y)
+			sim.life.emit(sim,"creature.eco.shared_injury",c,"Ouch!",evidence)
+		captures+=1
+	if not dead.is_empty():
+		for uid in dead:
+			sim.cognition.forget_resident(uid)
+			sim.micro_runtime.objects.release(uid,sim.decision_tick)
+		sim.creatures=sim.creatures.filter(func(c:Dictionary)->bool:return not dead.has(c.uuid))
+	return not sim.lifecycle_fault
 
 func resolve_hunts(sim, live: Dictionary) -> void:
 	var dead: Array[String] = []

@@ -38,4 +38,5 @@ def rebase(resident,source,target):
     # permission that can be copied across another ownership transfer.
     resident.pop("sharedRendezvous",None)
     resident.pop("sharedSchool",None)
+    resident.pop("sharedCapture",None)
     return resident

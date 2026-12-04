@@ -18,7 +18,8 @@ ALPN="neonocean-contact-v1"
 ALPN_V2="neonocean-contact-v2"
 ALPN_V3="neonocean-contact-v3"
 ALPN_V4="neonocean-contact-v4"
-PROTOCOLS=(ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
+ALPN_CAPTURE="neonocean-contact-native-capture-v1"
+PROTOCOLS=(ALPN_CAPTURE,ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
 LIMIT=16384
 
 class Context:
@@ -59,9 +60,10 @@ def reply(context,sock,local,remote,pins,guard):
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
     if kind=="contact_offer":
-        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4)
-        if request.get("purpose")=="territory" and sock.selected_alpn_protocol()!=ALPN_V4: raise ValueError("contact territory negotiation")
-        if request.get("purpose")=="school" and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4): raise ValueError("contact school negotiation")
+        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE)
+        if request.get("purpose")=="capture" and sock.selected_alpn_protocol()!=ALPN_CAPTURE: raise ValueError("native capture negotiation")
+        if request.get("purpose")=="territory" and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE): raise ValueError("contact territory negotiation")
+        if request.get("purpose")=="school" and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE): raise ValueError("contact school negotiation")
         expected={"kind","nonce","sourceScope","actor","purpose","position"}
         if extended: expected.add("actorSpecies")
         if set(request)!=expected or extended and not isinstance(request["actorSpecies"],str):
@@ -82,7 +84,7 @@ def reply(context,sock,local,remote,pins,guard):
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
-    if b["version"]==4 and sock.selected_alpn_protocol()!=ALPN_V4 or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
+    if b["version"]==5 and sock.selected_alpn_protocol()!=ALPN_CAPTURE or b["version"]==4 and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE) or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
     store=WorldStore(root,readonly=True)
     try:
@@ -114,9 +116,10 @@ def exchange(context,identity_root,trust,network,address,port,guard):
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if remote==owner or sock.selected_alpn_protocol() not in PROTOCOLS or not guard(): return False
-            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4)
-            school=sock.selected_alpn_protocol() in (ALPN_V3,ALPN_V4)
-            territorial=sock.selected_alpn_protocol()==ALPN_V4
+            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3,ALPN_V4,ALPN_CAPTURE)
+            school=sock.selected_alpn_protocol() in (ALPN_V3,ALPN_V4,ALPN_CAPTURE)
+            territorial=sock.selected_alpn_protocol() in (ALPN_V4,ALPN_CAPTURE)
+            native_capture=sock.selected_alpn_protocol()==ALPN_CAPTURE
             pins={owner:pub,remote:remote_pub}
             root=context.root(key,remote,guard)
             store=WorldStore(root,readonly=True)
@@ -135,7 +138,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                     receipt_only=prior is not None
                 if prior is not None:
                     d,b,_,_=contact.verify(prior,auth)
-                    if b["version"]==4 and not territorial or b["version"]==3 and not school or b["version"]==2 and not extended: return False
+                    if b["version"]==5 and not native_capture or b["version"]==4 and not territorial or b["version"]==3 and not school or b["version"]==2 and not extended: return False
                     if not receipt_only and time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
                         # Do not deliver a live hit after the source has moved
                         # away or lost its resident. After expiry only miss.
@@ -155,6 +158,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                         species=row["spec"]["id"]
                         purpose={"orca":"pursuit","humpback_whale":"defense"}.get(species)
                         if extended and species in contact.SHARKS: purpose="pursuit"
+                        if native_capture and species=="orca" and contact.capture.enabled(current["data"]): purpose="capture"
                         if school and species in contact.SCHOOL_SPECIES: purpose="school"
                         if territorial and species in contact.territory.SPECIES: purpose="territory"
                         if purpose is None or not contact.compatible(current["data"],purpose): continue
@@ -196,7 +200,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 offered=response["offer"]
                 if offered is None: return False
                 b=contact.read_offer(offered,pins)
-                if b["version"]!=(4 if purpose=="territory" else 3 if purpose=="school" else 2 if extended else 1) or contact.offer_pair(b)[0]!=species:
+                if b["version"]!=(5 if purpose=="capture" else 4 if purpose=="territory" else 3 if purpose=="school" else 2 if extended else 1) or contact.offer_pair(b)[0]!=species:
                     raise ValueError("contact offer species/version binding")
                 if (b["source"],b["target"],b["sourceScope"],b["actor"],b["purpose"],b["sourcePosition"],b["nonce"])!=(owner,remote,auth["scope"],actor,purpose,position,nonce):
                     raise ValueError("contact offer request binding")

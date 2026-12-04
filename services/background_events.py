@@ -89,6 +89,10 @@ def encounter_payload(event):
         if uid!=actor or event.get("target")!=target: return None
         outcome=event.get("sharedOutcome","encounter")
         if outcome not in ("encounter","injured","killed"): return None
+    elif kind in ("creature.life.death","creature.eco.shared_injury"):
+        if uid!=target: return None
+        outcome="killed" if kind=="creature.life.death" else "injured"
+        if event.get("sharedOutcome")!=outcome: return None
     elif kind in ("creature.eco.defense","creature.social.school"):
         if uid!=actor or event.get("target")!=target: return None
         outcome="defended" if kind=="creature.eco.defense" else "school_joined"
