@@ -358,6 +358,10 @@ def event_generation(event):
 def retry_reference(previous):
     if previous["kind"] not in ("refund","refusal"): raise ValueError("v2 retry terminal required")
     body=previous["capsule"]["body"];old=body["offer"]["body"]
+    # A refusing destination that previously owned the subject has a
+    # departure tombstone. Reentry there still requires a separate proof
+    # of that historical departure; do not reinterpret it as a new UUID.
+    if "returnOf" in old: raise ValueError("v2 retry of historical return unsupported")
     n=cap.generation(old)+2
     if n>cap.MAX_GENERATION: raise ValueError("v2 retry generation capacity")
     proof=verify_terminal_event(previous)
@@ -448,7 +452,8 @@ def retry_candidates(store,auth,remote,*,limit=32):
         if event["kind"]!="refund": continue
         body=event["capsule"]["body"];old=body["offer"]["body"]
         if old["source"]!=auth["owner"] or body["sourceScope"]!=auth["scope"] or old["target"]!=remote or cap.generation(old)+2>cap.MAX_GENERATION: continue
-        result[uid]=retry_reference(event)
+        try: result[uid]=retry_reference(event)
+        except ValueError: continue
         if len(result)>=limit: break
     return result
 
