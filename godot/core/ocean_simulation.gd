@@ -1732,6 +1732,13 @@ func tick(dt: float = STEP) -> void:
 				desired=offset.limit_length(speed)
 				c.action=local_goal.action
 				observe_reason="local_ecology_goal"
+		# Temporary bilateral school steering is subordinate to local goals.
+		if c.has("sharedSchool"):
+			var school_goal:Dictionary=preload("res://core/shared_school.gd").goal(c,ecology.clock,life.mode=="natural" and ecology.environment_enabled and ecology.balance.boundary_mode(ecology)=="open")
+			if not school_goal.is_empty() and not anchored and not offscreen and not fleeing and not air_due and c.action=="cruise":
+				desired=(Vector2(school_goal.pos)-p).limit_length(speed)
+				c.action="follow"
+				observe_reason="shared_school_steering"
 		# A current parental guard outranks discretionary pursuit or courtship,
 		# but not feeding, retreat, respiratory or environmental emergencies.
 		if hunting and not anchored and not offscreen and not fleeing and not air_due and not habitat_refuges.has(c.uuid) and c.action in ["cruise","pursuit","courtship","follow","scavenge","territory","guard"]:

@@ -44,10 +44,10 @@ def distance(a,b,side):
 def uid(x):
     return isinstance(x,str) and UUID.fullmatch(x) is not None
 
-def compatible(data):
+def compatible(data,purpose="pursuit"):
     e=data["ecology"]
     return (data["life"]["mode"]=="natural" and data["balance"]["boundaryMode"]=="open"
-            and e.get("environment_enabled") is True and e.get("predation_enabled") is True
+            and e.get("environment_enabled") is True and (purpose=="school" or e.get("predation_enabled") is True)
             and numeric(e.get("quality"),50,100) and numeric(e.get("oxygen"),45,100))
 
 def resident(data,id,species):
@@ -60,7 +60,20 @@ def resident(data,id,species):
         raise ValueError("contact resident unavailable")
     return row
 
+def school_ready(data,row):
+    e=data["ecology"]
+    policy=row["spec"].get("social",{}).get("organization",{})
+    return (row["spec"]["id"] in SCHOOL_SPECIES and row["spec"].get("school") is True
+            and policy.get("groupStyle")!="family" and numeric(row.get("health"),55,100)
+            and numeric(row.get("energy"),30,100) and numeric(row.get("satiety"),60,100)
+            and row.get("action") in ("cruise","idle","follow") and not row.get("environment_risk")
+            and not row.get("air_risk") and not row.get("sharedRendezvous")
+            and row["uuid"] not in e.get("hunt_targets",{})
+            and not (isinstance(row.get("sharedSchool"),dict) and row["sharedSchool"].get("until",0)>e["clock"]))
+
+
 def actor_ready(data,row,kind):
+    if kind=="school": return school_ready(data,row)
     e=data["ecology"]
     return (numeric(row.get("energy"),50,100) and numeric(row.get("health"),75,100)
             and row.get("action") in ("cruise","idle","pursuit","defend","intervene")
@@ -69,6 +82,7 @@ def actor_ready(data,row,kind):
             and (kind!="pursuit" or numeric(row.get("satiety"),0,79.999)))
 
 def target_ready(data,row,kind,victim,actor_species=None):
+    if kind=="school": return row["spec"]["id"]==actor_species and school_ready(data,row)
     if kind=="pursuit":
         species=row["spec"]["id"]
         if actor_species is None:
@@ -92,8 +106,10 @@ def species_pair(kind):
 # requirements and group defense stay with the native co-located engine.
 SHARKS=frozenset(("shark","tiger_shark","greenland_shark"))
 TURTLES=frozenset(("sea_turtle","green_sea_turtle","hawksbill_turtle"))
+SCHOOL_SPECIES=frozenset(("neon_fish","pacific_sardine","atlantic_herring","atlantic_mackerel","indian_mackerel","arctic_cod","antarctic_silverfish","capelin"))
 
 def targets(kind,actor):
+    if kind=="school" and actor in SCHOOL_SPECIES: return frozenset((actor,))
     if kind=="pursuit" and actor=="orca":
         return boundary.PURSUIT_PREY|SHARKS|TURTLES
     if kind=="pursuit" and actor in SHARKS:
@@ -105,12 +121,14 @@ def targets(kind,actor):
 def offer_pair(b):
     if b["version"]==1:
         return species_pair(b["purpose"])
+    if (b["version"]==3)!=(b["purpose"]=="school"): raise ValueError("contact school version")
     a,t=b["actorSpecies"],b["targetSpecies"]
     if not isinstance(a,str) or not isinstance(t,str) or t not in targets(b["purpose"],a):
         raise ValueError("contact species pair")
     return a,t
 
 def catalog_pair(food,biome,kind,a,t):
+    if kind=="school": return a==t and a in SCHOOL_SPECIES and a in food["regions"].get(biome,[])
     return (a in food["regions"].get(biome,[]) and t in food["regions"].get(biome,[])
             and (food["feedingKind"].get(a)=="predation" and t in food["diet"].get(a,[])
                  if kind=="pursuit" else t in food.get("defense",{}).get(a,[])))
@@ -119,14 +137,17 @@ def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","source","target","sourceScope","targetScope","targetActivation","descriptor",
             "actor","victim","purpose","protectedVictim","sourcePosition","targetPosition","issuedAt","expiresAt","nonce"}
-    if b.get("version")==2: fields|={"actorSpecies","targetSpecies"}
-    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2)
+    if b.get("version") in (2,3): fields|={"actorSpecies","targetSpecies"}
+    if b.get("version")==3: fields.add("schoolDirection")
+    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2,3)
             or not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope","nonce"))
             or b["source"]==b["target"] or not uid(b["actor"]) or not uid(b["victim"]) or b["actor"]==b["victim"]
             or not numeric(b["issuedAt"],0,253402300799) or b["expiresAt"]!=b["issuedAt"]+TTL):
         raise ValueError("contact offer fields")
     if b["id"]!=cap.hash_value({"domain":"contact-offer-v1",**{k:v for k,v in b.items() if k!="id"}}): raise ValueError("contact offer id")
     offer_pair(b)
+    if b["version"]==3 and (type(b["schoolDirection"]) is not int or b["schoolDirection"] not in (-1,1)):
+        raise ValueError("contact school direction")
     if b["purpose"]=="defense":
         if not uid(b["protectedVictim"]) or b["protectedVictim"] in (b["actor"],b["victim"]): raise ValueError("contact defended resident")
     elif b["protectedVictim"] is not None: raise ValueError("contact unexpected defended resident")
@@ -141,20 +162,21 @@ def read_offer(proof,pins):
 
 def local_descriptor(snapshot,repo,b,now):
     _,desc=runtime.project(snapshot,repo,now)
-    if desc!=b["descriptor"] or not compatible(snapshot["data"]): raise ValueError("contact local ecology")
+    if desc!=b["descriptor"] or not compatible(snapshot["data"],b["purpose"]): raise ValueError("contact local ecology")
     food=boundary.food_web(repo,snapshot["data"])
     a,t=offer_pair(b)
     if not catalog_pair(food,desc["biome"],b["purpose"],a,t): raise ValueError("contact catalog pair")
 
 def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,purpose,position,nonce,now,*,actor_species=None):
-    a,t=species_pair(purpose)
-    allowed=frozenset((t,)) if actor_species is None else targets(purpose,actor_species)
-    a=a if actor_species is None else actor_species
+    if actor_species is None:
+        a,t=species_pair(purpose);allowed=frozenset((t,))
+    else:
+        a=actor_species;allowed=targets(purpose,a)
     if not allowed: raise ValueError("contact actor species")
     data=snapshot["data"]
     if not wire.hex64(source_scope) or not wire.hex64(nonce) or not uid(actor) or source==auth["owner"]: raise ValueError("contact proposal identity")
     side=seam(source,auth["owner"]);position=point(position)
-    if not edge(position,side,True) or not compatible(data): return None
+    if not edge(position,side,True) or not compatible(data,purpose): return None
     _,desc=runtime.project(snapshot,repo,now)
     food=boundary.food_web(repo,data)
     options=[]
@@ -174,19 +196,35 @@ def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,
        "targetActivation":activation,"descriptor":desc,"actor":actor,"victim":target,"purpose":purpose,"protectedVictim":victim,
        "sourcePosition":position,"targetPosition":pos,"issuedAt":now,"expiresAt":now+TTL,"nonce":nonce}
     if actor_species is not None:
-        b.update(version=2,actorSpecies=a,targetSpecies=t)
+        b.update(version=3 if purpose=="school" else 2,actorSpecies=a,targetSpecies=t)
+    if purpose=="school":
+        chosen=next(row for row in data["world"]["creatures"] if row["uuid"]==target)
+        vy=chosen.get("vel",{}).get("$vec2",[0,0])[1]
+        b["schoolDirection"]=1 if (pos[1]<100 or pos[1]<=620 and vy>=0) else -1
     b["id"]=cap.hash_value({"domain":"contact-offer-v1",**b})
     local_descriptor(snapshot,repo,b,now)
     return cap.signed("contact-offer-v1",b,key)
 
+def school_hint(row,b,clock,expiry,source):
+    # Same signed direction on either side. Only local steering, no graph edge.
+    side=seam(b["source"],b["target"])
+    row["sharedSchool"]={"version":1,"request":b["id"],"peer":b["victim"] if source else b["actor"],
+                         "edge":"right" if (side=="left")==source else "left",
+                         "direction":b["schoolDirection"],"until":float(clock)+10.0,"expiresAt":expiry}
+
+
 def source_candidate(data,b,now):
-    if not compatible(data) or not b["issuedAt"]<=now<b["expiresAt"]: raise ValueError("contact offer expired or disabled")
+    if not compatible(data,b["purpose"]) or not b["issuedAt"]<=now<b["expiresAt"]: raise ValueError("contact offer expired or disabled")
     row=resident(data,b["actor"],offer_pair(b)[0]);p=boundary.point(row["pos"])
     side=seam(b["source"],b["target"])
     if not actor_ready(data,row,b["purpose"]) or not edge(p,side,True) or distance(p,b["targetPosition"],side)>REACH:
         raise ValueError("contact actor moved or unavailable")
     after=deepcopy(data);after.pop("commitJournal",None)
     c=next(r for r in after["world"]["creatures"] if r["uuid"]==b["actor"])
+    if b["purpose"]=="school":
+        school_hint(c,b,data["ecology"]["clock"],min(b["expiresAt"],now+CONTACT_TTL),True)
+        after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
+        return after,p
     c["energy"]=float(c["energy"])-ENERGY_COST
     c["combat_strike_until"]=float(data["ecology"]["clock"])+10.0
     if b["purpose"]=="pursuit":
@@ -217,7 +255,7 @@ def read_attempt(proof,pins):
 
 def target_candidate(data,d,b,now,activation):
     # A stale or escaped target is a durable miss, never forced damage.
-    if (not compatible(data) or activation!=b["targetActivation"] or not d["at"]<=now<min(b["expiresAt"],d["at"]+CONTACT_TTL)):
+    if (not compatible(data,b["purpose"]) or activation!=b["targetActivation"] or not d["at"]<=now<min(b["expiresAt"],d["at"]+CONTACT_TTL)):
         return data,"miss"
     try:
         c=resident(data,b["victim"],offer_pair(b)[1]);p=boundary.point(c["pos"])
@@ -227,6 +265,10 @@ def target_candidate(data,d,b,now,activation):
     except (ValueError,KeyError,TypeError): return data,"miss"
     result=deepcopy(data);result.pop("commitJournal",None)
     row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
+    if b["purpose"]=="school":
+        school_hint(row,b,data["ecology"]["clock"],min(b["expiresAt"],d["at"]+CONTACT_TTL),False)
+        result["world"].get("lifeSummaries",{}).pop(row["uuid"],None)
+        return result,"hit"
     # Explicit conservative nonlethal gameplay contact, no nutritional gain.
     # Never fake native lethal capture by setting health to zero.
     amount=6.0 if b["purpose"]=="pursuit" else 4.0

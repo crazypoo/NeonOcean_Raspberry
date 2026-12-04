@@ -37,4 +37,5 @@ def rebase(resident,source,target):
     # A rendezvous refers to a local resident and local clock, never a
     # permission that can be copied across another ownership transfer.
     resident.pop("sharedRendezvous",None)
+    resident.pop("sharedSchool",None)
     return resident

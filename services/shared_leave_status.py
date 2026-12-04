@@ -33,6 +33,7 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
                 from . import shared_resource_archive as archive
                 value=json.loads(archive.lookup(store.db,v2.TABLE,id)[0])
                 d,b,_,_=contact.verify(value,auth)
+                if b["purpose"]=="school": continue
                 ack=contact.existing(store.db,"contact_ack",b["id"])
                 if ack is None:
                     if contact.cold_attempt(store.db,b["id"]):

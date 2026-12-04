@@ -16,7 +16,8 @@ from .world_store import WorldStore
 
 ALPN="neonocean-contact-v1"
 ALPN_V2="neonocean-contact-v2"
-PROTOCOLS=(ALPN_V2,ALPN)
+ALPN_V3="neonocean-contact-v3"
+PROTOCOLS=(ALPN_V3,ALPN_V2,ALPN)
 LIMIT=16384
 
 class Context:
@@ -57,7 +58,8 @@ def reply(context,sock,local,remote,pins,guard):
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
     if kind=="contact_offer":
-        extended=sock.selected_alpn_protocol()==ALPN_V2
+        extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3)
+        if request.get("purpose")=="school" and sock.selected_alpn_protocol()!=ALPN_V3: raise ValueError("contact school negotiation")
         expected={"kind","nonce","sourceScope","actor","purpose","position"}
         if extended: expected.add("actorSpecies")
         if set(request)!=expected or extended and not isinstance(request["actorSpecies"],str):
@@ -78,7 +80,7 @@ def reply(context,sock,local,remote,pins,guard):
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
-    if b["version"]==2 and sock.selected_alpn_protocol()!=ALPN_V2: raise ValueError("contact version negotiation")
+    if b["version"]==3 and sock.selected_alpn_protocol()!=ALPN_V3 or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
     store=WorldStore(root,readonly=True)
     try:
@@ -110,7 +112,8 @@ def exchange(context,identity_root,trust,network,address,port,guard):
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
             if remote==owner or sock.selected_alpn_protocol() not in PROTOCOLS or not guard(): return False
-            extended=sock.selected_alpn_protocol()==ALPN_V2
+            extended=sock.selected_alpn_protocol() in (ALPN_V2,ALPN_V3)
+            school=sock.selected_alpn_protocol()==ALPN_V3
             pins={owner:pub,remote:remote_pub}
             root=context.root(key,remote,guard)
             store=WorldStore(root,readonly=True)
@@ -129,7 +132,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                     receipt_only=prior is not None
                 if prior is not None:
                     d,b,_,_=contact.verify(prior,auth)
-                    if b["version"]==2 and not extended: return False
+                    if b["version"]==3 and not school or b["version"]==2 and not extended: return False
                     if not receipt_only and time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
                         # Do not deliver a live hit after the source has moved
                         # away or lost its resident. After expiry only miss.
@@ -142,14 +145,15 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                     attempt=prior["attempt"]
                 else:
                     attempt=None
-                    if (context.runtime/"v2-frame-request.json").exists() or not contact.compatible(current["data"]): return False
+                    if (context.runtime/"v2-frame-request.json").exists() or not contact.compatible(current["data"],"school" if school else "pursuit"): return False
                     contact.capacity(store.db,"contact_attempt")
                     side=contact.seam(owner,remote);options=[]
                     for row in current["data"]["world"]["creatures"]:
                         species=row["spec"]["id"]
                         purpose={"orca":"pursuit","humpback_whale":"defense"}.get(species)
                         if extended and species in contact.SHARKS: purpose="pursuit"
-                        if purpose is None: continue
+                        if school and species in contact.SCHOOL_SPECIES: purpose="school"
+                        if purpose is None or not contact.compatible(current["data"],purpose): continue
                         try:
                             row=contact.resident(current["data"],row["uuid"],row["spec"]["id"])
                             p=boundary.point(row["pos"])
@@ -188,7 +192,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 offered=response["offer"]
                 if offered is None: return False
                 b=contact.read_offer(offered,pins)
-                if b["version"]!=(2 if extended else 1) or contact.offer_pair(b)[0]!=species:
+                if b["version"]!=(3 if purpose=="school" else 2 if extended else 1) or contact.offer_pair(b)[0]!=species:
                     raise ValueError("contact offer species/version binding")
                 if (b["source"],b["target"],b["sourceScope"],b["actor"],b["purpose"],b["sourcePosition"],b["nonce"])!=(owner,remote,auth["scope"],actor,purpose,position,nonce):
                     raise ValueError("contact offer request binding")

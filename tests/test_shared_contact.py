@@ -259,3 +259,31 @@ class IndependentContactTests(unittest.TestCase):
         confirmed=leave.summarize(self.src,scope,self.pins)["contactBreakdown"]
         self.assertEqual(confirmed["confirmedHits"],1)
         self.assertNotIn("unknownExpired",confirmed)
+
+    def test_independent_school_signed_owner_local_hints(self):
+        source=deepcopy(self.load(self.src)["data"])
+        target=deepcopy(self.load(self.dst)["data"])
+        for value,id in ((source,UID),(target,OTHER)):
+            row=value["world"]["creatures"][0]
+            row["spec"].update(id="atlantic_herring",shape="fish",school=True)
+            value["life"]["lineage"][id]["species_id"]="atlantic_herring"
+            value["ecology"]["predation_enabled"]=False
+        pos=source["world"]["creatures"][0]["pos"]["$vec2"]
+        offered=contact.make_offer({"data":target,"snapshotId":1,"headSnapshotId":1,"savedAt":1000,"recovered":False},
+            REPO,self.bk,self.pins,self.target,self.activation,self.a,self.source["scope"],UID,
+            "school",pos,"d"*64,1001,actor_species="atlantic_herring")
+        self.assertIsNotNone(offered)
+        b=contact.read_offer(offered,self.pins)
+        self.assertEqual(b["version"],3)
+        src,p=contact.source_candidate(source,b,1002)
+        dst,outcome=contact.target_candidate(target,{"at":1002,"position":p},b,1004,self.activation)
+        self.assertEqual(outcome,"hit")
+        x=src["world"]["creatures"][0];y=dst["world"]["creatures"][0]
+        self.assertEqual(x["sharedSchool"]["direction"],y["sharedSchool"]["direction"])
+        self.assertEqual(x["sharedSchool"]["request"],y["sharedSchool"]["request"])
+        self.assertNotEqual(x["sharedSchool"]["edge"],y["sharedSchool"]["edge"])
+        self.assertEqual(x["energy"],80.0)
+        self.assertEqual(y["health"],90.0)
+        self.assertEqual(totals(src),totals(source))
+        self.assertEqual(totals(dst),totals(target))
+        self.assertEqual(contact.target_candidate(target,{"at":1002,"position":p},b,1023,self.activation),(target,"miss"))
