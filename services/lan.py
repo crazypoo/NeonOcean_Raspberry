@@ -100,8 +100,13 @@ def validate_request(endpoint,raw):
         raise ValueError("LAN read-only operation")
     if command["op"]=="world_delta":
         validate_world_delta(command)
-    if command["op"] in ("shared_history_v1","shared_activity_v1","shared_encounter_history_v1") and set(command) not in ({"op","worldId","worldEpoch"},{"op","worldId","worldEpoch","before"}):
-        raise ValueError("shared history read envelope")
+    if command["op"] in ("shared_history_v1","shared_activity_v1","shared_encounter_history_v1"):
+        required={"op","worldId","worldEpoch"}
+        allowed=required|{"before"}
+        if command["op"]=="shared_encounter_history_v1" and command.get("includeBreeding") is True:
+            allowed.add("includeBreeding")
+        if not required<=set(command)<=allowed:
+            raise ValueError("shared history read envelope")
     if command["op"]=="shared_lifecycle_v1" and set(command)!={"op","worldId","worldEpoch","id"}:
         raise ValueError("shared lifecycle read envelope")
     if command["op"]=="shared_event_replay_v1" and set(command) not in ({"op","worldId","worldEpoch"},{"op","worldId","worldEpoch","after"}):
