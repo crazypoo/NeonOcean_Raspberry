@@ -349,3 +349,21 @@ class IndependentContactTests(unittest.TestCase):
         forged=deepcopy(after);forged["life"]["events"][-1]["sharedRequest"]="e"*64
         with self.assertRaises(ValueError): capture.validate_execution(opening,forged,None)
         with self.assertRaises(ValueError): capture.validate_execution(opening,after,{"kind":"contact_result"})
+
+    def test_capture_meal_exact_particle_direction_and_scope(self):
+        from services import shared_capture_meal as meal, shared_detritus_plan as organic
+        tag={"version":1,"request":"e"*64,"actor":UID,"victim":OTHER,"recipient":self.a,"recipientScope":self.source["scope"],"donor":self.b,"donorScope":self.target["scope"],"expiresAt":1122.0,"phase":"donor"}
+        source_index=1 if self.side=="left" else 0
+        particle={"kind":"carcass","amount":3.0,"pos":{"$vec2":[20 if source_index==1 else 1260,300]},"sharedMeal":tag}
+        p=organic.particle(particle,0,source_index)
+        self.assertEqual(p["arrival"]["sharedMeal"]["phase"],"arrived")
+        self.assertEqual(p["before"]["sharedMeal"],tag)
+        self.assertEqual(p["arrival"]["amount"],particle["amount"])
+        b={"kind":"organic","rows":[p],"source":self.b,"sourceScope":self.target["scope"],"target":self.a,"targetScope":self.source["scope"],"issuedAt":1010}
+        self.assertEqual(meal.bind_offer(b),tag)
+        with self.assertRaises(ValueError): meal.bind_offer({**b,"targetScope":"0"*64})
+        with self.assertRaises(ValueError): meal.bind_offer({**b,"issuedAt":1122})
+        with self.assertRaises(ValueError): organic.particle(p["arrival"],0,1-source_index)
+        opening=deepcopy(self.load(self.dst)["data"])
+        after=deepcopy(opening);after["ecology"]["detritus"].append(particle)
+        with self.assertRaises(ValueError): meal.validate_change(opening,after,None)

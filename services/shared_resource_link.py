@@ -44,7 +44,7 @@ def stock_summary(endpoint,nonce):
         side=getattr(endpoint,"boundary_source_index",None)
         if side is not None:
             from . import shared_resource_auto
-            body["boundary"]=shared_resource_auto.boundary_inventory(snapshot["data"],side)
+            body["boundary"]=shared_resource_auto.boundary_inventory(snapshot["data"],side,recipient=endpoint.remote,now=stamp)
         result=cap.signed("resource-v2-inventory",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()

@@ -26,8 +26,11 @@ def require_boundary(data):
 def particle(item,index,source_index):
     if type(index) is not int or index<0 or type(source_index) is not int or source_index not in (0,1):
         raise ValueError("shared detritus identity")
-    if not isinstance(item,dict) or set(item)!={"kind","amount","pos"} or item["kind"] not in KINDS:
+    if not isinstance(item,dict) or set(item) not in ({"kind","amount","pos"},{"kind","amount","pos","sharedMeal"}) or item["kind"] not in KINDS:
         raise ValueError("shared detritus type")
+    if "sharedMeal" in item:
+        from .shared_capture_meal import valid
+        if item["kind"]!="carcass" or valid(item["sharedMeal"])["phase"]!="donor": raise ValueError("capture meal donor particle")
     mass=stock.number(item["amount"],25)
     if mass<.001: raise ValueError("shared detritus mass")
     pos=item["pos"]
@@ -39,6 +42,7 @@ def particle(item,index,source_index):
         raise ValueError("shared detritus not at facing seam")
     arrival=deepcopy(item)
     arrival["pos"]={"$vec2":[24.0 if source_index==0 else 1256.0,py]}
+    if "sharedMeal" in arrival: arrival["sharedMeal"]["phase"]="arrived"
     return {"index":index,"kind":item["kind"],"amount":mass,"before":deepcopy(item),"arrival":arrival}
 
 
@@ -69,7 +73,7 @@ def resolve_source_indices(rows,verified,*,allow_reindex=False):
     return sorted(selected,reverse=True)
 
 
-def local_candidate(data,particles,*,source_index,direction,allow_reindex=False):
+def local_candidate(data,particles,*,source_index,direction,allow_reindex=False,allow_capture=False):
     """Debit exact local particles or admit them against current target capacity.
 
     Particle descriptors bind the original source index, type, mass and
@@ -85,6 +89,7 @@ def local_candidate(data,particles,*,source_index,direction,allow_reindex=False)
     for row in particles:
         if not isinstance(row,dict) or set(row)!={"index","kind","amount","before","arrival"}:
             raise ValueError("shared detritus particle schema")
+        if "sharedMeal" in row["before"] and not allow_capture: raise ValueError("capture meal requires signed organic escrow")
         expected=particle(row["before"],row["index"],source_index)
         if row!=expected:
             raise ValueError("shared detritus particle binding")

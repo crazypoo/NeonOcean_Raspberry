@@ -687,7 +687,10 @@ public:
         }else if(!neon::death_world_transaction(vitals,material,identities,water,native_id(id),before,expected,body,pet,environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),receipt))return out;
         if(receipt.retained>0){
             Dictionary carcass;carcass["pos"]=Vector2(std::clamp(double(pos.x),12.0,1268.0),std::clamp(double(pos.y),35.0,690.0));
-            carcass["amount"]=receipt.retained;carcass["kind"]="carcass";detritus.append(carcass);
+            carcass["amount"]=receipt.retained;carcass["kind"]="carcass";
+            // Preserve provenance only on the actual retained native carcass.
+            if(event.has("sharedMeal")){Dictionary meal=event["sharedMeal"];if(!meal.is_empty())carcass["sharedMeal"]=meal.duplicate(true);}
+            detritus.append(carcass);
             if(graph_ready)detritus_view.append(carcass.duplicate(true));
         }
         lineage[id]=closed;graph_append(events,event);

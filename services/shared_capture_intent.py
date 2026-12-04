@@ -32,6 +32,10 @@ def admit(data,row,d,b,now):
                              "species":b["targetSpecies"],"side":"left" if b["source"]<b["target"] else "right",
                              "contactY":d["position"][1],"power":d["strikePower"],
                              "expiresAt":min(b["expiresAt"],d["at"]+20.0)}
+    # Older detached fixtures and already-admitted intents remain ordinary
+    # carcasses. Real V2 offers always carry both signed owner scopes.
+    if "sourceScope" in b and "targetScope" in b:
+        target["sharedCapture"].update(recipientScope=b["sourceScope"],donor=b["target"],donorScope=b["targetScope"],mealExpiresAt=d["at"]+120.0)
     result["world"].get("lifeSummaries",{}).pop(row["uuid"],None)
     return result,"hit"
 

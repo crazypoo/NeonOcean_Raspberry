@@ -141,6 +141,8 @@ def validate_event(db,current,data,value):
     from . import shared_v2_store as v2
     if transition["head"]!=v2.head(db)[0] or transition["before"]!=hash_snapshot(current) or transition["after"]!=hash_snapshot(data):
         raise ValueError("resource journal exact head binding")
+    from .shared_capture_meal import check_journal
+    check_journal(db,current,b,kind)
     expected=resource.candidate(current,b,{"resource_debit":"debit","resource_credit":"credit","resource_refund":"refund"}[kind])
     if expected!=data:
         raise ValueError("resource journal unrelated ecology change")

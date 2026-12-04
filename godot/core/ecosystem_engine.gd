@@ -342,6 +342,22 @@ func closest_target(c: Dictionary, candidates: Array, radius: float) -> Dictiona
 			best = other
 	return best
 
+# A live reservation is just a bounded tag on actual organic matter.
+func meal_active(item:Dictionary) -> bool:
+	var meal:Variant=item.get("sharedMeal")
+	if not meal is Dictionary or item.get("kind")!="carcass":
+		return false
+	var expiry:Variant=meal.get("expiresAt")
+	return (OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")=="1" and environment_enabled and balance.boundary_mode(self)=="open"
+		and (expiry is float or expiry is int) and is_finite(float(expiry)) and float(expiry)>Time.get_unix_time_from_system()
+		and float(expiry)<=Time.get_unix_time_from_system()+120.000001 and meal.get("phase") in ["donor","arrived"])
+
+func meal_access(c:Dictionary,item:Dictionary) -> bool:
+	if not meal_active(item):
+		return scavenger(c.spec)
+	var meal:Dictionary=item.sharedMeal
+	return meal.get("phase")=="arrived" and meal.get("actor")==c.uuid and c.spec.id=="orca" and c.stage=="adult" and float(c.health)>0.0 and not c.protected and not c.get("favorite",false) and str(c.get("companion_name","")).is_empty() and not c.get("environment_risk",false) and not c.get("air_risk",false)
+
 func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 	if predation_enabled and not hunt_cooldown.has(c.uuid) and hunt_targets.has(c.uuid):
 		var other: Dictionary = live.get(hunt_targets[c.uuid],{})
@@ -354,12 +370,12 @@ func steering(c: Dictionary, live: Dictionary) -> Dictionary:
 		var young: Dictionary = live.get(guard_targets[c.uuid],{})
 		if not young.is_empty():
 			return {"pos":young.pos,"action":"guard"}
-	if environment_enabled and Balance.proxy_stock(c.spec).is_empty() and not StageDiet.milk_dependent(c) and scavenger(c.spec) and runtime_region_spec(c.spec) and float(c.satiety)<85.0:
+	if environment_enabled and Balance.proxy_stock(c.spec).is_empty() and not StageDiet.milk_dependent(c) and (scavenger(c.spec) or c.spec.id=="orca") and runtime_region_spec(c.spec) and float(c.satiety)<85.0:
 		var best: Dictionary = {}
 		var distance := 115.0*115.0
 		for item in _detritus:
 			var d: float = c.pos.distance_squared_to(item.pos)
-			if float(item.amount)>0.0 and d<distance:
+			if float(item.amount)>0.0 and d<distance and meal_access(c,item):
 				best=item
 				distance=d
 		if not best.is_empty():
@@ -438,6 +454,13 @@ func step(sim, dt: float = STEP) -> void:
 		territory_step_us+=Time.get_ticks_usec()-territory_started
 	if environment_enabled:
 		for item in _detritus:
+			# Hold only explicitly tagged donor carcasses for the finite
+			# escrow window. Once expired they rejoin ordinary recycling.
+			if item.has("sharedMeal"):
+				if sim.life.mode!="natural" or not meal_active(item):
+					Graph.erase(graph_kernel,"detritus",item,"sharedMeal")
+				elif item.sharedMeal.get("phase")=="donor":
+					continue
 			var p: Vector2 = item.pos
 			p.y = minf(690.0,p.y+dt*16.0)
 			if habitat.active():
@@ -446,7 +469,7 @@ func step(sim, dt: float = STEP) -> void:
 		if sim.scale_lod_enabled:
 			region_events.rebuild_detritus(_detritus)
 		for c in live.values():
-			if not Balance.proxy_stock(c.spec).is_empty() or StageDiet.milk_dependent(c) or not scavenger(c.spec) or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
+			if not Balance.proxy_stock(c.spec).is_empty() or StageDiet.milk_dependent(c) or (not scavenger(c.spec) and c.spec.id!="orca") or not runtime_region_spec(c.spec) or float(c.satiety)>=85.0:
 				continue
 			# Broad-phase candidates are sorted by original dense order.
 			# Exact distance and amount checks remain on canonical rows.
@@ -455,7 +478,7 @@ func step(sim, dt: float = STEP) -> void:
 				var item:Dictionary=_detritus[index]
 				if sim.scale_lod_enabled:
 					region_events.last_stats.scavengeChecks+=1
-				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0:
+				if float(item.amount)>0.0 and c.pos.distance_to(item.pos)<32.0 and meal_access(c,item):
 					if sim.scale_lod_enabled and not region_events.claim("scavenge",str(c.uuid)):
 						sim.lifecycle_fault=true
 						push_error("duplicate regional scavenging deadline")
@@ -736,9 +759,10 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
 		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
 		if float(c.health)<=0.0:
-			# All captured tissue stays in the local carcass pool. No fictitious
-			# remote digestive credit; ordinary signed organic transport may
-			# move real carcass material afterwards.
+			# The native death creates the only transferable material. Bind
+			# its retained carcass to the original predator and owner scopes.
+			if hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt"):
+				evidence["sharedMeal"]={"version":1,"request":request,"actor":remote,"victim":c.uuid,"recipient":source,"recipientScope":hint.recipientScope,"donor":hint.donor,"donorScope":hint.donorScope,"expiresAt":hint.mealExpiresAt,"phase":"donor"}
 			if not sim.life.record_death(sim,c,"predation",0.0,[],evidence):
 				sim.lifecycle_fault=true
 				return false
@@ -986,6 +1010,8 @@ func update_water(sim) -> void:
 				oxygen_demand+=clampf(Balance.metabolism(c)*sqrt(Balance.biomass(c))*0.5,0.005,0.12)*float(c.spec.get("physiology",{}).get("oxygenDemandFactor",1.0))
 	var decomposed := 0.0
 	for item in _detritus:
+		if sim.life.mode=="natural" and meal_active(item) and item.sharedMeal.get("phase")=="donor":
+			continue
 		var amount := minf(float(item.amount),0.4*habitat.scene_factor("recyclingFactor"))
 		Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-(amount))
 		decomposed+=amount

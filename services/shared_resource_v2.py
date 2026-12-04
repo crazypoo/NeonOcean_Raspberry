@@ -97,6 +97,8 @@ def read_offer(proof,pins):
             raise ValueError("resource automatic mineral budget")
     if rows!=b["rows"] or type(b["mass"]) not in (float,int) or mass!=b["mass"]:
         raise ValueError("resource v2 offer payload")
+    from .shared_capture_meal import bind_offer
+    bind_offer(b)
     from .shared_session import descriptor
     if descriptor(b["descriptor"])!=b["descriptor"] or b["descriptor"]["mode"]!="natural":
         raise ValueError("resource v2 descriptor")
@@ -136,6 +138,11 @@ def boundary_fraction(data,source_index):
 def check_auto_policy(data,b,direction):
     if b.get("autoBoundary"):
         organic.require_boundary(data)
+        # Directed retained carcass transport is not water-current drift.
+        # The exact bilateral origin is separately checked by read_offer and journal.
+        if b["kind"]=="organic" and any("sharedMeal" in r["before"] for r in b["rows"]):
+            if len(b["rows"])!=1: raise ValueError("capture meal exclusive transfer")
+            return
         if direction=="debit":
             fraction=boundary_fraction(data,b["sourceIndex"])
             if fraction<=0: raise ValueError("resource automatic boundary current changed")
@@ -169,7 +176,7 @@ def candidate(data,b,direction):
         result=stock.local_candidate(data,b["rows"],direction=direction)
     elif b["kind"]=="organic":
         result=organic.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction,
-            allow_reindex=b.get("autoBoundary") is True)
+            allow_reindex=b.get("autoBoundary") is True,allow_capture=True)
     elif b["kind"]=="mineral":
         result=flux.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
         if direction=="debit" and b.get("autoBoundary") is True:
@@ -220,6 +227,9 @@ def debit(snapshot,repo,key,pins,offered,scope,*,now=None):
     b=read_offer(offered,pins)
     if owner(key)!=b["source"] or scope!=b["sourceScope"] or not b["issuedAt"]-cap.CLOCK_SKEW<=stamp<b["expiresAt"]:
         raise ValueError("resource v2 debit admission")
+    from .shared_capture_meal import bind_offer
+    tag=bind_offer(b)
+    if tag is not None and stamp>=tag["expiresAt"]: raise ValueError("capture meal expired before debit")
     current(snapshot,repo,b,stamp)
     after=candidate(snapshot["data"],b,"debit")
     proof=cap.signed(DOMAIN+"debit",{"version":2,"offer":offered,"transition":transition(snapshot,after)},key)

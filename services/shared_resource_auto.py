@@ -63,10 +63,20 @@ def choose(data,remote_stocks,id):
     return resource.payload("stock",rows,0)[0]
 
 
-def boundary_inventory(data,source_index):
+def boundary_inventory(data,source_index,*,recipient=None,now=None):
     """Export only bounded facing seam candidates; no resident snapshots."""
     result={"sourceIndex":source_index,"organic":[],"mineral":[]}
     fraction=resource.boundary_fraction(data,source_index)
+    stamp=time.time() if now is None else now
+    # Only the original predator owner can see this directed offer. Older
+    # generic callers omit recipient and never advertise tagged material.
+    for index,item in enumerate(data["ecology"]["detritus"]):
+        tag=item.get("sharedMeal")
+        if not isinstance(tag,dict) or tag.get("recipient")!=recipient or tag.get("phase")!="donor" or tag.get("expiresAt",0)<=stamp: continue
+        try: row=organic.particle(item,index,source_index)
+        except ValueError: continue
+        result["organic"]=[row]
+        return result
     if fraction<=0: return result
     # Whole large carcasses cannot share the ordinary four-unit batch.
     # Reserve an exclusive turn for one, rather than letting earlier small
@@ -74,6 +84,7 @@ def boundary_inventory(data,source_index):
     total=0.0
     large=None
     for index,item in enumerate(data["ecology"]["detritus"]):
+        if "sharedMeal" in item: continue
         try: row=organic.particle(item,index,source_index)
         except ValueError: continue
         if row["kind"]=="carcass" and row["amount"]>resource.AUTO_ORGANIC_MASS:
@@ -129,7 +140,8 @@ def receiver_boundary_rows(data,kind,rows):
     organic.require_boundary(data)
     if kind=="organic":
         slots=max(0,organic.MAX_PARTICLES-len(data["ecology"]["detritus"]))
-        return rows[:slots]
+        from .shared_capture_meal import available_recipient
+        return [r for r in rows if "sharedMeal" not in r["before"] or available_recipient(data,r["before"]["sharedMeal"])][:slots]
     if kind!="mineral": raise ValueError("resource auto boundary class")
     geometry,grid=flux.cells({"data":data})
     if [(r["id"],r["minDepth"],r["maxDepth"]) for r in rows]!=geometry:
