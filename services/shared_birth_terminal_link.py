@@ -237,12 +237,32 @@ class Endpoint:
         self.require_policy()
         return ref
 
+    def can_continue_locally(self):
+        """No new remote commitment is needed after a signed paternal
+        reference has been retained. Preparation still validates the exact
+        candidate and the native progress path verifies every checkpoint.
+        A file-presence signal alone never authorizes a native tick.
+        """
+        self.require_policy()
+        if self.role!="mother" or not self.auto_prepare:
+            return False
+        local,remote=self.commitment()
+        if local is None or remote is None: return False
+        reference,prepared,native=self.preparation()
+        return reference is not None and (prepared or native)
+
     def prepare_native(self,address,port,repo,godot_bin):
         """Advance only a locally opted-in, already dual-committed world.
         Recover the retained maternal candidate without requesting the peer
         again. The actual native materialization remains owner-local."""
         local,prepared,native=self.preparation()
-        if native: return True
+        if native:
+            # Validate the committed initial checkpoint before accepting it
+            # as the recovery opening. This is idempotent; no engine rerun.
+            self.require_policy()
+            parent.materialize_native(self.master,self.request,self.key,self.pins,repo,godot_bin,confirm=self.confirm)
+            self.require_policy()
+            return True
         if local is None:
             self.require_policy()
             parent.export_parent(self.master,self.request,self.key,self.pins,confirm=self.confirm)
