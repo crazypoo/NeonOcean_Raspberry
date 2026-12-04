@@ -312,10 +312,29 @@ class SharedResourceV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"conflict"):
             self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},now)
         refund_request={"kind":"resource_refund","debit":debit["debit"],"refusal":refused["receipt"]}
+        # Donor may have exhausted its import budget while a debit was in
+        # transit. A genuine signed refusal returns the same exported mass,
+        # never grants permission to import new stock.
+        store=WorldStore(self.src)
+        try:
+            snap=store.load();d=deepcopy(snap["data"])
+            d["balance"]["importUsed"]=stock.IMPORT_LIMIT
+            d["balance"]["stockImported"]=stock.IMPORT_LIMIT
+            store.save(d,now=now,expected_head=snap["snapshotId"])
+        finally: store.close()
+        before=self.read(self.src)["data"]
+        with self.assertRaisesRegex(ValueError,"credit capacity"):
+            stock.local_candidate(before,offered["body"]["rows"],direction="credit")
         returned=self.apply(self.src,self.ak,refund_request,now)
         self.assertEqual(self.apply(self.src,self.ak,refund_request,now+1),returned)
         resource.read_refund(debit["debit"],returned["receipt"],self.pins)
-        self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],100)
+        after=self.read(self.src)["data"]
+        self.assertEqual(after["balance"]["importUsed"],before["balance"]["importUsed"])
+        self.assertEqual(after["balance"]["importWindow"],before["balance"]["importWindow"])
+        self.assertEqual(after["balance"]["stockImported"],before["balance"]["stockImported"])
+        self.assertAlmostEqual(after["balance"]["materialLedger"]["externalInput"]-before["balance"]["materialLedger"]["externalInput"],15)
+        self.assertAlmostEqual(after["balance"]["sixPoolGate"]["current"]-before["balance"]["sixPoolGate"]["current"],15)
+        self.assertEqual(after["balance"]["stocks"]["krill"],100)
         self.assertEqual(self.read(self.dst)["data"]["balance"]["stocks"]["krill"],20)
         for root in (self.src,self.dst): require_inventory(self.read(root)["data"])
 

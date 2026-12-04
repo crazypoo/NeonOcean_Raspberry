@@ -154,7 +154,7 @@ def check_auto_policy(data,b,direction):
 def candidate(data,b,direction):
     if direction=="debit": check_auto_policy(data,b,direction)
     if b["kind"]=="stock":
-        result=stock.local_candidate(data,b["rows"],direction="credit" if direction=="refund" else direction)
+        result=stock.local_candidate(data,b["rows"],direction=direction)
     elif b["kind"]=="organic":
         result=organic.local_candidate(data,b["rows"],source_index=b["sourceIndex"],direction=direction)
     elif b["kind"]=="mineral":

@@ -173,13 +173,14 @@ def finalize_local(before,after,mass,sign):
 
 
 def local_candidate(data,requests,*,direction):
-    """Prepare an exact one-owner debit or credit against its CURRENT state.
+    """Prepare an exact one-owner debit, credit or refund against CURRENT state.
 
     Every row must fit, or the entire batch fails without changing the input.
-    The receiver uses its current import budget, never the donor's old view.
-    This function is pure; only a durable frame-owned escrow may commit it.
+    New imports use the receiver's current import budget. A signed terminal
+    refund restores already-owned escrow, not a new import. The journal must
+    authenticate that exact prior debit/refusal before committing a refund.
     """
-    if direction not in ("debit","credit"):
+    if direction not in ("debit","credit","refund"):
         raise ValueError("shared stock local direction")
     before=reconcile(data)
     if not isinstance(requests,list) or not 1<=len(requests)<=MAX_REQUESTS:
@@ -192,7 +193,8 @@ def local_candidate(data,requests,*,direction):
     require_inventory(data)
     after=deepcopy(data);b=after["balance"]
     r=b["resourceLedger"];m=b["materialLedger"]
-    credit=direction=="credit";sign=1 if credit else -1
+    credit=direction in ("credit","refund");sign=1 if credit else -1
+    new_import=direction=="credit"
     if credit:
         window=int(number(after["ecology"]["clock"])/3600)
         prior=b.get("importWindow")
@@ -205,16 +207,17 @@ def local_candidate(data,requests,*,direction):
     for row in rows:
         k,n=row["stock"],row["amount"]
         if credit:
-            if n>LIMIT-b["stocks"][k] or n>IMPORT_LIMIT-used:
+            if n>LIMIT-b["stocks"][k] or (new_import and n>IMPORT_LIMIT-used):
                 raise ValueError("shared stock local credit capacity")
-            used+=n
-            b["stockImported"]+=n
+            if new_import:
+                used+=n
+                b["stockImported"]+=n
         elif n>b["stocks"][k]:
             raise ValueError("shared stock local debit inventory")
         b["stocks"][k]+=sign*n
         r["stockAdded" if credit else "stockRemoved"]+=n
         m["externalInput" if credit else "externalOutput"]+=n
-    if credit:
+    if new_import:
         b["importWindow"],b["importUsed"]=window,used
     mass=math.fsum(row["amount"] for row in rows)
     if not close(reconcile(after)-before,sign*mass):

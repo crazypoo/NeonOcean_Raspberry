@@ -215,7 +215,9 @@ class Endpoint:
             reply=self.offered
         elif req==self.request("resource_query_v2"):
             state=self.state()
-            payload=state["debit"] if self.role=="source" else state["receipt"]
+            # A refunded donor no longer offers its debit as deliverable.
+            # Match the archived listener's historical query semantics.
+            payload=(None if state["phase"]=="refunded" else state["debit"]) if self.role=="source" else state["receipt"]
             reply={**self.request("resource_result_v2"),"payload":payload}
         elif isinstance(req,dict) and req=={**self.request("resource_admission_v2"),"nonce":req.get("nonce")}:
             reply=self.state(admission=True,nonce=req["nonce"])
