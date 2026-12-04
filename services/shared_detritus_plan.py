@@ -11,7 +11,9 @@ from .shared_ledger_gate import require_inventory
 from .shared_transfer_plan import close, hash_snapshot
 from .world_store import validate
 
-KINDS=("feces","detritus")
+# Native death produces bounded carcass particles in the same organic pool.
+# Preserve the original kind on arrival/refund; never reconstruct a resident.
+KINDS=("feces","detritus","carcass")
 MAX_PARTICLES=96
 
 
