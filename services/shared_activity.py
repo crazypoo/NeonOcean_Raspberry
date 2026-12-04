@@ -63,7 +63,7 @@ def encounter_after_arrival(db,actor,event_sid,arrival):
     return movement is not None and movement[0]<event_sid and tuple(movement)==(binding[0],"arrival","shared_v2")
 
 
-def page(root,scope,peer_pins,before=None,*,encounters=False):
+def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False):
     """A consistent local page; no network calls or writer lock."""
     store=WorldStore(root,readonly=True)
     try:
@@ -121,9 +121,19 @@ def page(root,scope,peer_pins,before=None,*,encounters=False):
             columns={row[1] for row in store.db.execute("PRAGMA table_info(background_event_outbox)")}
             if "shared_encounter" in columns:
                 sid=store.load()["snapshotId"]
-                for key,event_sid,kind,actor,raw,stamp in store.db.execute(
-                        "SELECT event_key,snapshot_id,kind,creature,shared_encounter,recorded_at FROM background_event_outbox WHERE shared_encounter IS NOT NULL AND snapshot_id<=? ORDER BY id DESC",(sid,)):
+                for event_index,key,event_sid,kind,actor,raw,stamp in store.db.execute(
+                        "SELECT id,event_key,snapshot_id,kind,creature,shared_encounter,recorded_at FROM background_event_outbox WHERE shared_encounter IS NOT NULL AND snapshot_id<=? ORDER BY id DESC",(sid,)):
+                    lifecycle=kind in ("creature.life.brood","creature.life.brood_loss","creature.life.birth")
+                    if lifecycle and not breeding: continue
                     evidence=outbox.decode_encounter(raw,kind,actor)
+                    if lifecycle and kind!="creature.life.brood":
+                        # Retained conception must precede this terminal observation.
+                        # Do not infer a birth from courtship or uncorrelated lineage.
+                        conception=outbox.canonical({**evidence,"outcome":"conception"})
+                        prior=store.db.execute("SELECT snapshot_id FROM background_event_outbox WHERE kind='creature.life.brood' AND creature=? AND shared_encounter=? AND id<? AND snapshot_id<=? ORDER BY id DESC LIMIT 1",
+                            (evidence["target"],conception,event_index,event_sid)).fetchone()
+                        if prior is None: continue
+                        event_sid=prior[0]
                     arrival=encounter_import(store.db,evidence["request"])
                     if arrival is None: continue
                     capsule=arrival["capsule"];offer=capsule["body"]["offer"]["body"]
@@ -141,10 +151,14 @@ def page(root,scope,peer_pins,before=None,*,encounters=False):
                     if not encounter_after_arrival(store.db,evidence["actor"],event_sid,arrival): continue
                     stamp=outbox.valid_recorded_at(stamp)
                     if stamp is None: continue
-                    add({"id":cap.hash_value({"domain":"shared-encounter-v1","eventKey":key,"request":offer["id"]}),
+                    result={"id":cap.hash_value({"domain":"shared-encounter-v1","eventKey":key,"request":offer["id"]}),
                          "request":offer["id"],"kind":"resident_"+evidence["outcome"],"peer":peer,"issuedAt":stamp,
                          "resident":{"subject":offer["subject"],"species":body["creature"]["spec"]["id"],
-                                     "generation":cap.generation(offer)}})
+                                     "generation":cap.generation(offer)}}
+                    if lifecycle:
+                        result["mother"]=evidence["target"]
+                        if kind=="creature.life.birth": result["offspring"]=actor
+                    add(result)
         if v2.ota_anchor(root,store.db)!=opening:
             raise ValueError("shared activity receipt evidence changed")
         return {"events":rows[:PAGE],"next":{k:rows[PAGE-1][k] for k in ("id","issuedAt")} if len(rows)>PAGE else None}
@@ -153,9 +167,11 @@ def page(root,scope,peer_pins,before=None,*,encounters=False):
 
 def command(master,cmd,scope,owner,env=os.environ):
     base={"op","worldId","worldEpoch"}
-    if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd) not in (base,base|{"before"})
+    if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd)-base-{"before","includeBreeding"} or not base<=set(cmd)
             or cmd["op"] not in (OP,"shared_encounter_history_v1") or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items())):
         raise ValueError("shared activity owner request")
+    if "includeBreeding" in cmd and (cmd["op"]!="shared_encounter_history_v1" or cmd["includeBreeding"] is not True):
+        raise ValueError("shared breeding history opt-in")
     before=cursor(cmd["before"]) if "before" in cmd else None
     result={"version":1,**scope,"ecologyWrites":False}
     from .shared_owner_lifecycle import configured
@@ -165,7 +181,7 @@ def command(master,cmd,scope,owner,env=os.environ):
         if worlds.transitioning() or worlds.context()!=scope: raise ValueError("shared activity activation")
         root=worlds.world_root(scope["worldId"])
         opening=control.read(master);trusted=leave._trusted_pins(root,env)
-        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1")
+        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1",breeding=cmd.get("includeBreeding") is True)
         if worlds.transitioning() or worlds.context()!=scope or control.read(master)!=opening or leave._trusted_pins(root,env)!=trusted:
             raise ValueError("shared activity authority changed")
         return {**result,"available":True,**value}
