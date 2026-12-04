@@ -177,6 +177,12 @@ class Auto:
             # Revoke old trust before any potentially slow world-store read.
             if self.server is not None and (self.fence is None or cfg!=self.fence[0]):
                 self.close()
+            # Only managed auto-network provisioning writes this binding.
+            # Never keep publishing an observation lease on a lost endpoint.
+            from .shared_network_rebind import binding_path, configured_available
+            if binding_path(self.policy).exists() or binding_path(self.policy).is_symlink():
+                if not configured_available(self.policy,cfg):
+                    self.close();return
             committed=runtime.active(self.master,self.repo,allow_v2=os.getenv("NEONOCEAN_SHARED_V2_OBSERVATION")=="1",
                                      allow_settled=os.getenv("NEONOCEAN_SHARED_SETTLED_OBSERVATION")=="1")
             if not self.policy_matches(cfg):

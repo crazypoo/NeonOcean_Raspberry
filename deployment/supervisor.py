@@ -131,6 +131,18 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 env.setdefault("NEONOCEAN_SHARED_POLICY",str(policy_path))
             except (OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError) as exc:
                 print("NeonOcean shared enrollment rejected: "+type(exc).__name__,flush=True)
+        # Refresh only automatically provisioned LAN endpoints. Manual
+        # topology and explicit frame/delivery configurations remain fixed.
+        auto_network=(not env.get("NEONOCEAN_SHARED_TOPOLOGY")
+                      and not any(env.get(k) for k in ("NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"))
+                      and env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
+                      and env.get("NEONOCEAN_SHARED_AUTO_NETWORK","1")=="1"
+                      and env.get("NEONOCEAN_SHARED_OBSERVATION")!="0")
+        if auto_network and env.get("NEONOCEAN_SHARED_POLICY") and managed_runtime_allowed(env):
+            try:
+                from services.shared_network_rebind import refresh as refresh_network
+                refresh_network(Path(env["NEONOCEAN_SHARED_POLICY"]))
+            except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError): pass
         retirement_pending=False
         membership_pending=False
         env.pop("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH",None)
@@ -398,6 +410,11 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     topology_poll=time.monotonic()+5
                     try:
                         from services.shared_control import managed_runtime_allowed
+                        if auto_network and managed_runtime_allowed(env):
+                            try:
+                                from services.shared_network_rebind import refresh as refresh_network
+                                refresh_network(Path(env["NEONOCEAN_SHARED_POLICY"]))
+                            except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError): pass
                         current_policy=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]
                         from deployment.shared_provision import membership_epoch
                         current_epoch=membership_epoch(env,base,current_policy)
