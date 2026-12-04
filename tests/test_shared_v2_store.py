@@ -1931,3 +1931,78 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(cap.generation(offer),2147483645)
         offer["returnOf"]["generation"]+=1
         with self.assertRaises(ValueError): cap.generation(offer)
+
+
+    def test_refunded_founder_retries_same_refusing_peer_with_new_generation(self):
+        first=self.export(self.offer())
+        refused=v2.refuse_resident(self.dst,self.bk,self.pins,first,confirmation=self.confirm,now=1002)
+        # The receiver may not authorize a fresh transaction until the
+        # source has actually committed the refund and restored the resident.
+        store=WorldStore(self.src,readonly=True)
+        try: self.assertEqual(v2.retry_candidates(store,v2.guard(self.src,store.db),self.b),{})
+        finally: store.close()
+        v2.refund_resident(self.src,self.ak,self.pins,first,refused,REPO,confirmation=self.confirm,now=1003)
+        self.save(self.src,lambda d:d["world"]["creatures"][0].update(pos={"$vec2":[1250,220]}),1004)
+        def select(id,now):
+            store=WorldStore(self.src,readonly=True)
+            try:
+                auth=v2.guard(self.src,store.db)
+                hints=v2.retry_candidates(store,auth,self.b)
+                self.assertEqual(v2.retry_candidates(store,auth,"f"*64),{})
+            finally: store.close()
+            snap={**self.read(self.src),"retryCandidates":hints}
+            return v2.select_offer(self.dst,self.bk,self.a,snap,id,REPO,confirmation=self.confirm,
+                                   now=now,entry_side="left",allow_forwards=True)
+        for i in (0,1):
+            stamp=1005+4*i
+            bundle=select(str(i+5)*64,stamp)
+            self.assertIsNotNone(bundle)
+            offered=bundle["offer"];body=offered["body"]
+            self.assertEqual(cap.generation(body),2+2*i)
+            wrong=deepcopy(body);wrong["retryOf"]["refusalDigest"]="0"*64
+            before=self.read(self.src)
+            with self.assertRaises(ValueError):
+                v2.export(self.src,self.ak,self.pins,cap.signed("offer",wrong,self.bk),bundle["targetSnapshot"],REPO,
+                          confirmation=self.confirm,now=stamp)
+            self.assertEqual(self.read(self.src),before)
+            capsule=v2.export(self.src,self.ak,self.pins,offered,bundle["targetSnapshot"],REPO,confirmation=self.confirm,now=stamp)
+            if i==0:
+                refusal=v2.refuse_resident(self.dst,self.bk,self.pins,capsule,confirmation=self.confirm,now=stamp+1)
+                v2.refund_resident(self.src,self.ak,self.pins,capsule,refusal,REPO,confirmation=self.confirm,now=stamp+2)
+                self.save(self.src,lambda d:d["world"]["creatures"][0].update(pos={"$vec2":[1250,220]}),stamp+3)
+            else:
+                receipt=self.arrival(capsule,stamp+1)
+                self.assertEqual(self.arrival(capsule,stamp+2),receipt)
+        with self.assertRaises(ValueError): self.arrival(first,1012)
+        self.assertEqual(self.read(self.src)["data"]["world"]["creatures"],[])
+        self.assertEqual([c["uuid"] for c in self.read(self.dst)["data"]["world"]["creatures"]],[UID])
+        self.assertEqual(plan.totals(self.read(self.dst)["data"]),{"digest":2,"gut":3,"body":12.5})
+        for path,role in ((self.src,"export"),(self.dst,"import")):
+            store=WorldStore(path,readonly=True)
+            try:
+                self.assertTrue(v2.guard(path,store.db))
+                self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(4,role))
+            finally: store.close()
+
+    def test_historical_cancellation_requires_exact_original_signed_offer(self):
+        import ipaddress
+        import threading
+        from services import shared_v2_link as link, shared_tls as tls, shared_escrow_recovery as recovery
+        offered=self.offer()
+        proof=v2.cancel_uncommitted_offer(self.src,self.ak,self.pins,offered,confirmation=self.confirm)
+        replacement=v2.offer(self.dst,self.bk,self.a,UID,"2"*64,REPO,confirmation=self.confirm,now=1002)
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        donor=link.Endpoint(self.src,self.root/"a",tls.Trust([certs[1]]),replacement,net,REPO,confirmation=self.confirm)
+        receiver=link.Endpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),offered,net,REPO,confirmation=self.confirm)
+        query={"kind":"escrow_cancelled_v2","id":self.id,"digest":cap.hash_value(offered),"offer":offered}
+        self.assertEqual(recovery.historical(donor,query,"resident"),proof)
+        with self.assertRaises(ValueError):
+            recovery.historical(donor,{**query,"offer":replacement},"resident")
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(donor,"127.0.0.1",0)
+            worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
+            try: self.assertEqual(receiver.confirm_cancelled("127.0.0.1",listener.port),proof)
+            finally: listener.close();worker.join(7)
+        self.assertEqual(self.read(self.src),self.before[0])
+        self.assertEqual(self.read(self.dst),self.before[1])
