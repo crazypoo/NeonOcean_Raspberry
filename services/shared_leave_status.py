@@ -112,6 +112,35 @@ def summarize(root,scope,peer_pins,*,paged=False,before=None):
         return result
     finally: store.close()
 
+def _trusted_pins(root,env):
+    """Resolve the same authorization boundary as the resident transport.
+
+    Return a value snapshot so changes during a long history scan can be
+    rejected before publishing a projection. A revoked or disabled peer
+    must not remain authorized just because its receipt was valid earlier.
+    """
+    path=env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
+    if not path: return {},None
+    from . import shared_v2_frame as frame
+    path=Path(path)
+    cfg=frame.read_config(path)
+    if cfg["worldRoot"]!=str(root.resolve()): raise ValueError("v2 leave configuration scope")
+    certs=frame.certificates(cfg)
+    # Validate the complete configured trust set before filtering it.
+    tls.Trust(certs)
+    policy=None
+    if env.get("NEONOCEAN_SHARED_POLICY"):
+        from .shared_auto import read_policy
+        policy,_,_=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
+        allowed=set(policy["certificates"]) if policy["enabled"] else set()
+    else:
+        allowed=set(certs) if not env.get("NEONOCEAN_RELEASE_ROOT") else set()
+    approved=[pem for pem in certs if pem in allowed]
+    trust=tls.Trust(approved) if approved else None
+    pins={peer:bytes.fromhex(pub) for peer,pub in trust.pins.items()} if trust is not None else {}
+    return pins,(cfg,policy)
+
+
 def query(master,scope,env,*,paged=False,before=None):
     """Never report an unavailable/corrupt V2 ledger as settled."""
     try:
@@ -119,22 +148,9 @@ def query(master,scope,env,*,paged=False,before=None):
         if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 leave activation")
         root=worlds.world_root(scope["worldId"])
         if not v2.present(root): return None
-        pins={}
-        path=env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
-        if path:
-            from . import shared_v2_frame as frame
-            cfg=frame.read_config(Path(path))
-            if cfg["worldRoot"]!=str(root.resolve()): raise ValueError("v2 leave configuration scope")
-            trust=tls.Trust(frame.certificates(cfg))
-            if env.get("NEONOCEAN_SHARED_POLICY"):
-                from .shared_auto import read_policy
-                policy,_,_=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
-                allowed=set(policy["certificates"]) if policy["enabled"] else set()
-                trust_certs=[pem for pem in frame.certificates(cfg) if pem in allowed]
-                if not trust_certs: trust=None
-                else: trust=tls.Trust(trust_certs)
-            pins={peer:bytes.fromhex(pub) for peer,pub in trust.pins.items()} if trust is not None else {}
-        result=summarize(root,scope,pins,paged=paged,before=before)
+        opening=_trusted_pins(root,env)
+        result=summarize(root,scope,opening[0],paged=paged,before=before)
+        if _trusted_pins(root,env)!=opening: raise ValueError("v2 leave trust changed")
         if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 leave activation changed")
         return result
     except (OSError,ValueError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError):
