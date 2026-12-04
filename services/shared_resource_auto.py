@@ -47,7 +47,8 @@ def boundary_inventory(data,source_index):
     for index,item in enumerate(data["ecology"]["detritus"]):
         try: row=organic.particle(item,index,source_index)
         except ValueError: continue
-        if total+row["amount"]>resource.AUTO_ORGANIC_MASS: continue
+        proposed=result["organic"]+[row]
+        if not resource.automatic_organic_budget(proposed,total+row["amount"]): continue
         result["organic"].append(row);total+=row["amount"]
         if len(result["organic"])>=resource.AUTO_ORGANIC_COUNT: break
     try: geometry,grid=flux.cells({"data":data})
@@ -72,7 +73,7 @@ def validate_boundary(value,source_index):
         if not rows: continue
         normalized,mass=resource.payload(kind,rows,source_index)
         if normalized!=rows: raise ValueError("resource boundary inventory normalization")
-        if kind=="organic" and (len(rows)>resource.AUTO_ORGANIC_COUNT or mass>resource.AUTO_ORGANIC_MASS):
+        if kind=="organic" and not resource.automatic_organic_budget(rows,mass):
             raise ValueError("resource boundary inventory organic budget")
         if kind=="mineral" and (mass<resource.AUTO_MINERAL_MIN or math.fsum(r["amount"] for r in rows)>100*min(flux.MAX_FRACTION,4.5*resource.AUTO_MINERAL_STEP/flux.CELL_STEP)):
             raise ValueError("resource boundary inventory mineral budget")
