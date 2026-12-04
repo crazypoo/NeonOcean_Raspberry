@@ -149,11 +149,12 @@ class SharedProvisionTests(unittest.TestCase):
                 fp=root/(owner+"frame");dp=root/(owner+"delivery")
                 provision.immutable(fp,fc)
                 provision.immutable(dp,{"version":3,"lanes":rows,"dynamicPeerAddresses":True})
-                self.assertEqual(len(combined.group_configurations(dp,fp,fc,pins)[1]),8 if owner==owners[1] else 4)
+                self.assertEqual(len(combined.group_configurations(dp,fp,fc,pins)[1]),8)
                 plans[owner]=planned
                 with self.assertRaises(ValueError):
                     provision.plan({**manifest,"members":list(reversed(owners))},policy,net,owner,trust,root/owner)
-            for left,right in zip(owners,owners[1:]):
+            from itertools import combinations
+            for left,right in combinations(owners,2):
                 for kind in ("resident","resource"):
                     for role,opposite in (("source","target"),("target","source")):
                         self.assertEqual(plans[left][(right,kind,role)]["port"],
@@ -218,6 +219,7 @@ class SharedProvisionTests(unittest.TestCase):
             self.assertEqual((two,second),provision.generation_binding(root,new,"d"*64,owner,policy,root/"identity"))
             old_lanes=provision.plan(old,policy,net,owner,SimpleNamespace(pins={ids[1]:None}),root)
             new_lanes=provision.plan(new,policy,net,owner,trust,root)
-            self.assertEqual(old_lanes,new_lanes)
+            self.assertEqual(old_lanes,[lane for lane in new_lanes if lane[0]==ids[1]])
+            self.assertEqual(len(new_lanes),4)
             _,third=provision.generation_binding(root,new,"d"*64,owner,{**policy,"address":"192.168.1.20"},root/"identity")
             self.assertNotEqual(second,third)
