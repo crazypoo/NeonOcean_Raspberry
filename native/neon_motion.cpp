@@ -1024,6 +1024,15 @@ public:
         Dictionary lineage=graph_roots["lineage"];
         return neon::scale_admits(int64_t(identities.members.size()),total,int64_t(lineage.size()),new_members);
     }
+    static bool breeding_origin(const Variant &raw,const Variant &mother,const Variant &father){
+        if(raw.get_type()!=Variant::DICTIONARY||mother.get_type()!=Variant::STRING||father.get_type()!=Variant::STRING||mother==father)return false;
+        Dictionary value=raw;
+        if(value.size()!=3||value.get("mother",Variant())!=mother||value.get("father",Variant())!=father||value.get("request",Variant()).get_type()!=Variant::STRING)return false;
+        String request=value["request"];
+        if(request.length()!=64)return false;
+        for(int i=0;i<64;++i){auto c=request[i];if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;}
+        return true;
+    }
     bool scale_reserve(const String &domain,const Dictionary &row,const Dictionary &previous){
         if(!graph_ready||graph_fault||(domain!="pairs"&&domain!="broods")||!graph_verify())return false;
         Array pairs=graph_roots["pairs"],broods=graph_roots["broods"];
@@ -1066,6 +1075,16 @@ public:
             if(raw.get_type()!=Variant::ARRAY)return false;
             Array parents=raw;
             if(parents.size()!=2||parents[0]!=pair.get("a",Variant())||parents[1]!=pair.get("b",Variant())||credit<count)return false;
+        }
+        if(domain=="pairs"&&row.has("sharedBreedingOrigin")&&!breeding_origin(row["sharedBreedingOrigin"],row.get("a",Variant()),row.get("b",Variant())))return false;
+        if(domain=="broods"){
+            const bool inherited=index>=0&&Dictionary(pairs[index]).has("sharedBreedingOrigin");
+            if(row.has("sharedBreedingOrigin")!=inherited)return false;
+            if(inherited){
+                Dictionary pair=pairs[index];
+                if(row.has("sharedGestation")||row["sharedBreedingOrigin"]!=pair["sharedBreedingOrigin"]||
+                    !breeding_origin(row["sharedBreedingOrigin"],pair.get("a",Variant()),pair.get("b",Variant())))return false;
+            }
         }
         if(!reservation_fits(total-credit+count))return false;
         Dictionary owner=row.duplicate(true),view=row.duplicate(true);
