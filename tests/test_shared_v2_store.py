@@ -2367,6 +2367,32 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual(tail["events"],delivered["events"][1:])
 
 
+    def test_shared_encounter_projection_requires_import_and_latest_arrival(self):
+        from services import shared_activity
+        self.arrival(self.export(self.offer()))
+        for root,expected in ((self.src,False),(self.dst,True)):
+            store=WorldStore(root,readonly=True)
+            try:
+                row=shared_activity.encounter_import(store.db,self.id)
+                self.assertEqual(row is not None,expected)
+                self.assertIsNone(shared_activity.encounter_import(store.db,"0"*64))
+                if expected:
+                    self.assertEqual(row["kind"],"import")
+                    sid=store.load()["snapshotId"]
+                    self.assertFalse(shared_activity.encounter_after_arrival(store.db,UID,sid))
+                    self.assertTrue(shared_activity.encounter_after_arrival(store.db,UID,sid+1))
+            finally: store.close()
+        db=sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.execute("CREATE TABLE observe_migration_history(snapshot_id INTEGER,uid TEXT,direction TEXT,reason TEXT)")
+        db.executemany("INSERT INTO observe_migration_history VALUES(?,?,?,?)",[
+            (2,UID,"arrival","shared_v2"),(4,UID,"departure","shared_v2"),
+            (6,UID,"arrival","manual"),(8,UID,"arrival","shared_v2")])
+        for sid,expected in ((1,False),(2,False),(3,True),(4,False),(5,False),
+                             (6,False),(7,False),(8,False),(9,True)):
+            self.assertEqual(shared_activity.encounter_after_arrival(db,UID,sid),expected)
+
+
     def test_resident_clock_rebase_preserves_remaining_native_cooldowns(self):
         from services.shared_resident_clock import rebase
         resident={"age_seconds":500,"cooldown_until":1020,"last_life_event":970,
