@@ -102,6 +102,7 @@ class Auto:
                 if server.stop.is_set(): return
                 server.require_policy()
                 local_token=server.sessions.admit(proof,server.descriptor,other)
+                server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
             seq=0;last_sent=None
             while not server.stop.is_set():
                 seq+=1
@@ -210,6 +211,16 @@ class Auto:
         with self.server.lock:
             base=self.server.sessions.status()
             base["state"]="observation_only" if base["members"] else "independent"
+            # Private IPC only: never published via discovery or phone summary.
+            now=time.monotonic()
+            endpoints={}
+            for identity,row in self.server.sessions.rows.items():
+                address=row.get("authenticatedAddress")
+                remaining=min(5000,int((row["deadline"]-now)*1000))
+                if (address and remaining>0 and not row["compatibility"]["differences"]
+                        and not row["compatibility"]["petProtection"]):
+                    endpoints[identity]={"address":address,"remainingMs":remaining}
+            if endpoints: base["authenticatedEndpoints"]=endpoints
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
             return base
