@@ -831,6 +831,11 @@ def append(db,event,sid,data,stamp):
     if event["kind"]=="refusal": return
     db.execute("CREATE TABLE IF NOT EXISTS observe_migration_history(snapshot_id INTEGER NOT NULL,uid TEXT NOT NULL,direction TEXT NOT NULL,recorded_at REAL NOT NULL,life_clock REAL,reason TEXT NOT NULL,PRIMARY KEY(snapshot_id,uid))")
     db.execute("INSERT INTO observe_migration_history VALUES(?,?,?,?,?,?)",(sid,event["subject"],"departure" if event["kind"]=="export" else "arrival",stamp,data["life"].get("clock"),"shared_v2"))
+    # Bind the derived movement row to the exact committed journal entry,
+    # not merely the resident UUID. This is a local projection index;
+    # the existing signed capsule and external journal remain authoritative.
+    db.execute("CREATE TABLE IF NOT EXISTS shared_v2_movement_binding(request TEXT PRIMARY KEY,snapshot_id INTEGER NOT NULL,subject TEXT NOT NULL,kind TEXT NOT NULL,event_digest TEXT NOT NULL,UNIQUE(snapshot_id,subject))")
+    db.execute("INSERT INTO shared_v2_movement_binding VALUES(?,?,?,?,?)",(event["id"],sid,event["subject"],event["kind"],sha(raw)))
     db.execute("INSERT OR REPLACE INTO metadata VALUES('migration_floor',?)",(str(sid),))
 
 def advance(root,db,previous,sid,digest,raw,now,delta_audit,event,candidate):
