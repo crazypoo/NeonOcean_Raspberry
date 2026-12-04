@@ -154,7 +154,43 @@ func science_reproduction_case() -> void:
 			var bounds:Array=Life.TRAIT_BOUNDS[key]
 			check(float(genes[key])>=float(bounds[0]) and float(genes[key])<=float(bounds[1]),"bounded inherited trait "+key)
 
+func shared_rendezvous_case() -> void:
+	var sim=Sim.new()
+	sim.setup(28,false)
+	sim.world_ready=true
+	sim.life.set_mode("natural")
+	sim.ecology.environment_enabled=true
+	sim.ecology.temperature=18.0
+	sim.ecology.oxygen=95.0
+	sim.ecology.quality=95.0
+	var group:=isolate(sim,"orca",3)
+	if group.size()!=3:
+		check(false,"shared courtship fixture")
+		return
+	var first:Dictionary=group[0]
+	var intended:Dictionary=group[1]
+	var male:Dictionary=group[2]
+	ready(sim,first,"female")
+	ready(sim,intended,"female")
+	ready(sim,male,"male")
+	var rendezvous=preload("res://core/shared_rendezvous.gd")
+	var hint:Dictionary={"version":1,"kind":"breeding","target":intended.uuid,"request":"a".repeat(64),"until":sim.life.clock+30.0}
+	male["sharedRendezvous"]=hint.duplicate(true)
+	var live:Dictionary={str(first.uuid):first,str(intended.uuid):intended,str(male.uuid):male}
+	check(rendezvous.target(male,"breeding",sim.life.clock,live,true)==intended.uuid,"valid local handoff hint")
+	intended.protected=true
+	check(rendezvous.target(male,"breeding",sim.life.clock,live,true).is_empty(),"protected mate clears hint")
+	intended.protected=false
+	male["sharedRendezvous"]=hint.duplicate(true)
+	male.sharedRendezvous.request="z".repeat(64)
+	check(rendezvous.target(male,"breeding",sim.life.clock,live,true).is_empty(),"invalid handoff digest clears hint")
+	male["sharedRendezvous"]=hint.duplicate(true)
+	steps(sim,1)
+	check(sim.life.pairs.size()==1 and male.partner_uuid==intended.uuid and first.partner_uuid=="","eligible immigrant pairing priority")
+	check(not male.has("sharedRendezvous"),"completed local courtship consumes hint")
+
 func _initialize() -> void:
+	shared_rendezvous_case()
 	science_reproduction_case()
 	close_kin_case()
 	protogyny_case()
