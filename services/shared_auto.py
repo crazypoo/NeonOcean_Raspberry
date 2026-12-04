@@ -48,6 +48,7 @@ class Auto:
         self.receipt_cursors={};self.resource_receipt_cursors={};self.receipt_runtime=None
         self.receipt_turn=0
         self.opening_control=None
+        self.tile_revision=None
     def close(self):
         server=self.server
         self.server=None;self.fence=None;self.cooldown.clear()
@@ -70,7 +71,7 @@ class Auto:
         self.context,self.identity=tls.context(self.root,trust,False)
         receipt_scope=(self.master,committed["scope"]) if os.getenv("NEONOCEAN_SHARED_V2_OBSERVATION")=="1" else None
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
-                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope)
+                                policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision)
         self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
@@ -97,10 +98,11 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             roster=peer.exchange_roster(secured,server.roster,limit,True) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
+            tile=peer.exchange_tile_revision(secured,server.tile_revision,limit,True) if w.TILE_CAP in proof["agreed"]["capabilities"] else None
             ready=tls.receive(secured,limit)
             if set(ready)!={"kind","session","lease","ecologyWrites"} or ready["kind"]!="ready" or not w.hex64(ready["session"]) or ready["lease"]!=proof["agreed"]["leaseSeconds"] or ready["ecologyWrites"] is not False:
                 raise ValueError("shared ready")
@@ -109,6 +111,7 @@ class Auto:
                 server.require_policy()
                 local_token=server.sessions.admit(proof,server.descriptor,other)
                 if roster is not None: server.sessions.rows[remote_id]["topologyRoster"]=roster
+                if tile is not None: server.sessions.rows[remote_id]["tileRevision"]=tile
                 server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
             seq=0;last_sent=None
             while not server.stop.is_set():
@@ -257,7 +260,7 @@ class Auto:
             base["state"]="observation_only" if base["members"] else "independent"
             # Private IPC only: never published via discovery or phone summary.
             now=time.monotonic()
-            endpoints={};rosters={}
+            endpoints={};rosters={};tiles={}
             for identity,row in self.server.sessions.rows.items():
                 address=row.get("authenticatedAddress")
                 remaining=min(5000,int((row["deadline"]-now)*1000))
@@ -265,8 +268,10 @@ class Auto:
                         and not row["compatibility"]["petProtection"]):
                     endpoints[identity]={"address":address,"remainingMs":remaining}
                     if w.hex64(row.get("topologyRoster")): rosters[identity]=row["topologyRoster"]
+                    if w.hex64(row.get("tileRevision")): tiles[identity]=row["tileRevision"]
             if endpoints: base["authenticatedEndpoints"]=endpoints
             if rosters: base["authenticatedRosters"]=rosters
+            if tiles: base["authenticatedTileRevisions"]=tiles
             if self.server.roster is not None:
                 base["localRoster"]={"digest":self.server.roster,"approved":len(self.server.trust.pins)}
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
@@ -309,17 +314,28 @@ def main():
         while shared_control.managed_runtime_allowed(os.environ) and shared_control.revision_allowed(args.master,owner.opening_control):
             cycle_started=time.monotonic()
             measured=metrics.begin()
-            owner.tick()
-            if not shared_control.managed_runtime_allowed(os.environ) or not shared_control.revision_allowed(args.master,owner.opening_control): break
-            current=owner.status()
-            if args.layout is not None and owner.server is not None and "topology" in current:
+            config=None;revision=None
+            if args.layout is not None:
                 from . import shared_display
                 try:
                     config=shared_display.read_config(args.layout)
+                    revision=shared_display.layout(config)["revision"]
+                except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+                    config=None;revision=None
+            if owner.tile_revision!=revision:
+                owner.close();owner.tile_revision=revision
+            owner.tick()
+            if not shared_control.managed_runtime_allowed(os.environ) or not shared_control.revision_allowed(args.master,owner.opening_control): break
+            current=owner.status()
+            if config is not None and owner.server is not None and "topology" in current:
+                from . import shared_display
+                try:
                     calibrated=shared_display.preview(config,current["topology"],owner.server.identity[1])
                     if calibrated is not None:
                         current["displayLayout"]=calibrated
                         current["displaySeams"]=shared_display.seams(config,calibrated)
+                        if shared_display.tile_agreement(calibrated,current,owner.server.roster,owner.server.tile_revision):
+                            current["displayTile"]={"version":1,"revision":calibrated["revision"],"ecologyWrites":False}
                 except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
                     pass # Fall back to normal observation; do not alter ecology.
             summary=status_ipc.summary(current)
