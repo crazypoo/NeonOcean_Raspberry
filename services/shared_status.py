@@ -90,6 +90,19 @@ def load(root,scope,now=None):
                 peer not in endpoints or not w.hex64(digest) for peer,digest in tiles.items()):
             raise ValueError("shared authenticated tile evidence")
         status={**status,"authenticatedTileRevisions":{p:d for p,d in tiles.items() if p in filtered}}
+    if "authenticatedTopologyViews" in status:
+        views=status["authenticatedTopologyViews"]
+        if not isinstance(views,dict) or len(views)>w.MAX_PEERS: raise ValueError("shared topology view budget")
+        fresh_views={}
+        for peer,row in views.items():
+            if (peer not in endpoints or not isinstance(row,dict) or set(row)!={"members","remainingMs"}
+                    or not isinstance(row["members"],list) or not 1<=len(row["members"])<=w.MAX_PEERS+1
+                    or not all(w.hex64(p) for p in row["members"]) or row["members"]!=sorted(set(row["members"]))
+                    or peer not in row["members"] or type(row["remainingMs"]) is not int
+                    or not 0<row["remainingMs"]<=endpoints[peer]["remainingMs"]):
+                raise ValueError("shared authenticated topology view")
+            if peer in filtered and age_ms<row["remainingMs"]: fresh_views[peer]=row
+        status={**status,"authenticatedTopologyViews":fresh_views}
     if "displayTile" in status and len(filtered)!=len(endpoints):
         status.pop("displayTile",None)
     return status
@@ -106,6 +119,32 @@ def authenticated_addresses(root,scope,revision,network,now=None,*,roster=None):
     return {identity:private_endpoint(row["address"],network)
             for identity,row in status.get("authenticatedEndpoints",{}).items()
             if roster is None or evidence.get(identity)==roster}
+
+def active_group_addresses(root,scope,revision,network,owner,approved,now=None):
+    """Require matching live component views before *new* managed debits.
+
+    Partitions may form smaller mutually observed components; a missing
+    intermediate lane is never invented. This is not global consensus or
+    a replacement for the signed ownership/settlement journal.
+    """
+    from .shared_peer import private_endpoint
+    approved=set(approved)
+    if owner in approved: raise ValueError("shared group owner in peer set")
+    roster=w.roster_digest({owner,*approved})
+    status=load(root,scope,now)
+    if status.get("controlRevision")!=revision or status.get("ecologyWrites") is not False:
+        raise ValueError("shared group activation")
+    endpoints=status.get("authenticatedEndpoints",{})
+    rosters=status.get("authenticatedRosters",{})
+    views=status.get("authenticatedTopologyViews",{})
+    peers=set(endpoints)
+    if not peers or not peers<=approved or set(rosters)!=peers or set(views)!=peers:
+        return {}
+    members=sorted({owner,*peers})
+    if any(rosters[p]!=roster or views[p]["members"]!=members for p in peers):
+        return {}
+    return {p:private_endpoint(endpoints[p]["address"],network) for p in peers}
+
 
 def summary(status):
     if not isinstance(status,dict) or status.get("ecologyWrites") is not False: raise ValueError("shared status")
