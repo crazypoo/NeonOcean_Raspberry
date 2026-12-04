@@ -144,7 +144,7 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
     if not guard(): raise ValueError("combined resident policy")
     if "selectedBundlePath" in cfg:
         fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
-            net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")))) if cfg.get("fetchSourceSnapshot") else None
+            net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")),return_hints=bool(cfg.get("forwardOffers") and cfg.get("returnOffers")))) if cfg.get("fetchSourceSnapshot") else None
         recovered=delivery.recover_receiver_offer(cfg,net,fc,guard,"resident",master=master)
         if recovered is not None:
             offered=recovered;cfg={**cfg,"_recoveredCommittedOffer":True}

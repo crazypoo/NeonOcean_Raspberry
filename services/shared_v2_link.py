@@ -66,7 +66,8 @@ def source_snapshot_reply(endpoint,sock,request):
     from .shared_transfer_plan import hash_snapshot
     nonce=request.get("nonce")
     expected={"kind":"escrow_source_snapshot_v2","source":endpoint.owner,"target":endpoint.remote,"nonce":nonce}
-    forwards=request=={**expected,"forward":True}
+    returns=request=={**expected,"forward":True,"returns":True}
+    forwards=request=={**expected,"forward":True} or returns
     if (not getattr(endpoint,"publish_source_snapshot",False) or not hex64(nonce)
             or (request!=expected and not forwards)
             or (forwards and not getattr(endpoint,"publish_forward_candidates",False))):
@@ -86,6 +87,7 @@ def source_snapshot_reply(endpoint,sock,request):
         if forwards:
             body["forwardCandidates"]=v2.forward_candidates(store,enrollment,endpoint.remote)
             body["retryCandidates"]=v2.retry_candidates(store,enrollment,endpoint.remote)
+            if returns: body["returnCandidates"]=v2.return_candidates(store,enrollment,endpoint.remote)
         proof=cap.signed("source_snapshot",body,endpoint.key)
     finally: store.close()
     endpoint.require_policy()
@@ -124,11 +126,13 @@ class SnapshotEndpoint:
         if historical is not None: return tls.send(sock,historical,recovery.LIMIT)
         source_snapshot_reply(self,sock,request)
 
-def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwards=False):
+def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwards=False,return_hints=False):
     import secrets
     import time
     from .shared_transfer_plan import hash_snapshot
     from .world_store import validate
+    if type(return_hints) is not bool or (return_hints and not allow_forwards):
+        raise ValueError("v2 return hint negotiation")
     ctx,local=tls.context(identity_root,trust,False)
     key,owner,pub=local
     if len(trust.pins)!=1 or owner in trust.pins: raise ValueError("v2 exact peer pin")
@@ -145,6 +149,7 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
                 raise ValueError("v2 snapshot TLS binding")
             request={"kind":"escrow_source_snapshot_v2","source":remote,"target":owner,"nonce":nonce}
             if allow_forwards: request["forward"]=True
+            if return_hints: request["returns"]=True
             tls.send(sock,request,2048)
             reply=tls.receive(sock,OFFER_BUNDLE_LIMIT)
     if set(reply)!={"snapshot","proof"}: raise ValueError("v2 source snapshot envelope")
@@ -155,6 +160,7 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
     if allow_forwards:
         fields.add("forwardCandidates")
         if "retryCandidates" in body: fields.add("retryCandidates")
+    if return_hints: fields.add("returnCandidates")
     if (set(body)!=fields
             or type(body["version"]) is not int or body["version"]!=2 or body["source"]!=remote or body["target"]!=owner
             or body["nonce"]!=nonce or not hex64(body["sourceScope"])
@@ -180,6 +186,14 @@ def fetch_source_snapshot(identity_root,trust,network,address,port,*,allow_forwa
             cap.generation({"id":"","source":remote,"target":owner,"targetScope":ref["targetScope"],"retryOf":ref})
             if ref["sourceScope"]!=body["sourceScope"]: raise ValueError("v2 retry snapshot source scope")
         snapshot={**snapshot,"forwardCandidates":refs,"retryCandidates":retries}
+        if return_hints:
+            returns=body["returnCandidates"]
+            if (not isinstance(returns,dict) or len(returns)>32 or not set(returns)<=live
+                    or set(returns)&(set(refs)|set(retries))):
+                raise ValueError("v2 return candidate budget")
+            for ref in returns.values():
+                if cap.generation({"id":"","returnOf":ref})<1: raise ValueError("v2 return candidate generation")
+            snapshot["returnCandidates"]=returns
     return snapshot
 
 class Endpoint:

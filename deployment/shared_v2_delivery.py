@@ -605,7 +605,7 @@ def main():
         if "selectSourceSnapshotPath" in cfg: reserved.append(Path(cfg["selectSourceSnapshotPath"]).resolve())
         if path in reserved:
             raise ValueError("v2 selection cache overlaps configuration")
-        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")))) if cfg.get("fetchSourceSnapshot") else None
+        source_fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],allow_forwards=bool(cfg.get("forwardOffers")),return_hints=bool(cfg.get("forwardOffers") and cfg.get("returnOffers")))) if cfg.get("fetchSourceSnapshot") else None
         recovered=recover_receiver_offer(cfg,net,fc,policy_guard,"resident",master=a.master)
         if recovered is not None:
             cfg={**cfg,"offer":recovered,"_recoveredCommittedOffer":True}

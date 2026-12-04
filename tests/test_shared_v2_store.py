@@ -1479,7 +1479,16 @@ class SharedV2StoreTests(unittest.TestCase):
         id="7"*64
         self.assertIsNone(v2.select_offer(self.src,self.ak,self.b,before[1],id,REPO,confirmation=self.confirm,now=1004))
         self.assertIsNone(v2.select_offer(self.src,self.ak,"0"*64,before[1],id,REPO,confirmation=self.confirm,now=1004,allow_returns=True))
-        selected=v2.select_offer(self.src,self.ak,self.b,before[1],id,REPO,confirmation=self.confirm,now=1004,allow_returns=True)
+        store=WorldStore(self.dst,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,Worlds(self.dst).context(),self.bk)
+            hints=v2.return_candidates(store,auth,self.a)
+        finally: store.close()
+        self.assertEqual(hints,{UID:cap.next_reference(capsule)})
+        self.assertIsNone(v2.select_offer(self.src,self.ak,self.b,{**before[1],"returnCandidates":{}},id,REPO,
+                          confirmation=self.confirm,now=1004,allow_returns=True))
+        selected=v2.select_offer(self.src,self.ak,self.b,{**before[1],"returnCandidates":hints},id,REPO,confirmation=self.confirm,now=1004,allow_returns=True)
         offered=selected["offer"]
         self.assertEqual(offered["body"]["returnOf"],cap.next_reference(capsule))
         self.assertEqual(offered["body"]["targetActivation"],v2.target_activation(self.src))
@@ -1898,6 +1907,20 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertEqual([r["uuid"] for r in self.read(self.dst)["data"]["world"]["creatures"]],[UID])
         self.assertEqual(self.read(third)["data"]["world"]["creatures"],[])
         self.assertEqual(self.read(self.src)["data"]["world"]["creatures"],[])
+        # A's former B arrival is no longer B's latest committed arrival.
+        # Do not create a stale return offer that the source cannot export.
+        store=WorldStore(self.dst,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,Worlds(self.dst).context(),self.bk)
+            self.assertEqual(v2.return_candidates(store,auth,self.a),{})
+            self.assertEqual(v2.return_candidates(store,auth,c),{UID:cap.next_reference(returned_capsule)})
+        finally: store.close()
+        current={**self.read(self.dst),"returnCandidates":{}}
+        before=self.read(self.src)
+        self.assertIsNone(v2.select_offer(self.src,self.ak,self.b,current,"9"*64,REPO,
+                          confirmation=self.confirm,now=1010,allow_returns=True))
+        self.assertEqual(self.read(self.src),before)
 
     def test_onward_refusal_refund_preserves_original_owner_tombstone(self):
         third,ck,c,pins,source,selected=self.onward_fixture()
@@ -1939,6 +1962,10 @@ class SharedV2StoreTests(unittest.TestCase):
                 endpoint.publish_forward_candidates=True
                 snap=link.fetch_source_snapshot(self.root/"c",trust_c,net,"127.0.0.1",server.port,allow_forwards=True)
                 self.assertEqual(snap["forwardCandidates"][UID],selected["offer"]["body"]["forwardOf"])
+                self.assertNotIn("returnCandidates",snap)
+                extended=link.fetch_source_snapshot(self.root/"c",trust_c,net,"127.0.0.1",server.port,allow_forwards=True,return_hints=True)
+                self.assertEqual(extended["returnCandidates"],{})
+                self.assertEqual(extended["forwardCandidates"],snap["forwardCandidates"])
                 legacy=link.fetch_source_snapshot(self.root/"c",trust_c,net,"127.0.0.1",server.port)
                 self.assertNotIn("forwardCandidates",legacy)
             finally: server.close();worker.join(7)

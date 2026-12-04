@@ -453,6 +453,24 @@ def forward_candidates(store,auth,remote,*,limit=32):
     return result
 
 
+def return_candidates(store,auth,remote,*,limit=32):
+    """Only the latest committed arrival can authorize a direct return.
+    Never advertise a historical predecessor after a detour or a refund."""
+    current=store.load();result={}
+    for resident in sorted(current["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
+        uid=resident["uuid"]
+        rows=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
+        if not rows: continue
+        event=max(rows,key=event_generation)
+        if event["kind"]!="import" or event_generation(event)>=cap.MAX_GENERATION: continue
+        body=event["capsule"]["body"];old=body["offer"]["body"]
+        if old["source"]!=remote or old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"]: continue
+        require_forward_arrival_receipt(event,auth)
+        result[uid]=cap.next_reference(event["capsule"])
+        if len(result)>=limit: break
+    return result
+
+
 def retry_candidates(store,auth,remote,*,limit=32):
     current=store.load();result={}
     for resident in sorted(current["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
@@ -904,6 +922,10 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                     if not row or row.get("migration_to")!=source or row.get("death_at") is not None or row.get("removed_at") is None or row.get("children") or row.get("parents"):
                         continue
                     reference=cap.next_reference(old["capsule"])
+                    # Negotiated signed source hints prevent repeatedly issuing
+                    # stale direct-return invitations after a multi-sea detour.
+                    if "returnCandidates" in source_snapshot and source_snapshot["returnCandidates"].get(uid)!=reference:
+                        continue
                 elif "returnOf" in retry:
                     retry_offer={"id":id,"subject":uid,"source":source,"target":enrollment["owner"],
                                  "targetScope":enrollment["scope"],"retryOf":retry}
