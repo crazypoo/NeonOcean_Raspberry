@@ -251,6 +251,8 @@ def main():
     args=p.parse_args();owner=Auto(args.root,args.policy,args.master,args.repo)
     if args.runtime is not None: status_ipc.private_root(args.runtime)
     events=shared_events.Events()
+    from .shared_event_replay import Replay
+    replay=Replay(args.master)
     metrics=CycleMetrics()
     owner.opening_control=shared_control.read(args.master)
     try:
@@ -267,8 +269,20 @@ def main():
                     if calibrated is not None: current["displayLayout"]=calibrated
                 except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
                     pass # Fall back to normal observation; do not alter ecology.
-            feed=events.sample(owner.fence[1] if owner.fence is not None else None,status_ipc.summary(current))
+            summary=status_ipc.summary(current)
+            scope=owner.fence[1] if owner.fence is not None else None
+            feed=events.sample(scope,summary)
             if feed is not None: current["eventFeed"]=feed
+            # Durable history is independent of the existing 8-event status
+            # ring. A history failure must not stop the aquarium or leases.
+            try:
+                if owner.fence is None:
+                    replay.suspend()
+                elif owner.policy_matches(owner.fence[0]):
+                    replay.sample(scope,owner.opening_control["revision"],owner.fence[0],summary)
+                else: replay.suspend()
+            except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+                replay.suspend()
             # Private runtime only; status summary intentionally omits metrics.
             current["localPerformance"]=metrics.finish(measured)
             current["controlRevision"]=owner.opening_control["revision"]

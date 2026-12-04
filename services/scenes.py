@@ -194,6 +194,12 @@ class Scenes:
             context=self.worlds.context()
             from .shared_owner_lifecycle import command
             return command(self.worlds.root,cmd,context,owner,os.environ)
+        if op=="shared_event_replay_v1":
+            if self.worlds is None or not isinstance(owner,str) or not owner:
+                raise ValueError("shared replay owner required")
+            self.worlds.require_context(cmd,os.getenv("NEONOCEAN_WORLD_ID"))
+            from .shared_event_replay import command
+            return command(self.worlds.root,cmd,self.worlds.context(),owner,os.environ)
         if op=="shared_layout_v1":
             if self.worlds is None or not isinstance(owner,str) or not owner:
                 raise ValueError("shared display owner required")

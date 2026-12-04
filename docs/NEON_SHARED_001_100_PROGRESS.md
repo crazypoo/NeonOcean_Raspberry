@@ -617,3 +617,8 @@ Enrolled V2 worlds with existing enabled approved LAN certificate policy and no 
 ## B151 / implementation-first owner physical display calibration
 
 Add scoped owner-only shared_layout_v1 query/CAS write through existing scene lane, LAN read/write classification and capability gating. Use opaque device-local slots, exact approved policy roster revision, current activation, private config and geometry validation. No ecology writes or raw peer identities exposed; local config only, not synchronized group camera. Supervisor defaults a private layout path for configured sharing, retains explicit path. Existing observation manager reloads it. Regression source added, not executed. No OTA. Live continuous multi-screen rendering and independent-owner combat/birth remain open; historical grades unchanged.
+
+
+## B152 / implementation-first persistent observation replay
+
+Owner-only shared_event_replay_v1, separate from ephemeral status ring. Retain 128 redacted sampled transitions in an atomic private journal; page 16 by stream/sequence with explicit reset, retention truncation, and observation_gap after a worker interruption within the same scope and policy/control revision. No inferred membership changes during gaps. Scope/policy changes reset the stream; no ecological event or push delivery claim. Worker journal failure does not block observation. Added regression source, not executed. Existing physical calibration remains local; mapping calibrated seams to ecological adjacency, independent-owner combat/birth, group rendering and final acceptance remain open.
