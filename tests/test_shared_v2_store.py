@@ -330,6 +330,19 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(self.read(self.src),base)
                 frame.publish_export_lease(runtime,offered,current_scope,2,proof=proof,pins=self.pins)
                 frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                # A freshly valid lease is insufficient if the observation
+                # topology generation changed after native candidate creation.
+                # Exercise the real store plan/commit boundary and no-write result.
+                with patch.object(frame,"dynamic_peer_admission",return_value=(True,"1"*64)):
+                    fenced=frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
+                    self.assertEqual(fenced["topologyFence"],"1"*64)
+                with patch.object(frame,"dynamic_peer_admission",return_value=(True,"2"*64)):
+                    changed=frame.commit(self.src,runtime,cfg,base["snapshotId"],REPO)
+                    self.assertEqual(changed["error"],"precommit_paused")
+                    self.assertIn("topology generation changed",changed["detail"])
+                    self.assertEqual(self.read(self.src),base)
+                frame.publish_export_lease(runtime,offered,current_scope,2,proof=proof,pins=self.pins)
+                frame.plan(self.src,runtime,cfg,base["snapshotId"],REPO)
                 import fcntl
                 fd=os.open(policy.parent/".shared-trust-edit.lock",os.O_CREAT|os.O_RDWR,0o600)
                 try:

@@ -283,59 +283,79 @@ def verify_export_admission(proof,offer,pins):
     return cap.verify_admission(proof,offer,pins)
 
 
-def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
+def dynamic_peer_admission(runtime,offered,scope,revision,kind,env=os.environ):
     """Opt-in dynamic topology must still be fresh at actual donor commit.
 
     No network operations under the frame lock. Committed credits and
     terminal recovery do not depend on observation visibility.
     """
     path=env.get("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")
-    if not path: return True
+    if not path: return True,None
     try:
         cfg=read_private(Path(path),32768)
-        if not cfg.get("dynamicPeerAddresses",False): return True
-        if cfg["dynamicPeerAddresses"] is not True: return False
+        if not cfg.get("dynamicPeerAddresses",False): return True,None
+        if cfg["dynamicPeerAddresses"] is not True: return False,None
         from deployment.shared_v2_delivery import config as lane_config
         from .shared_status import authenticated_addresses
         remote=offered["body"]["target"]
         lanes=[row for row in cfg["lanes"] if row["peer"]==remote and row["kind"]==kind
                and (cfg.get("version")==2 or row.get("direction")=="source")]
-        if len(lanes)!=1: return False
+        if len(lanes)!=1: return False,None
         _,network=lane_config(Path(lanes[0]["config"]),dynamic_addresses=cfg["version"]==3)
         roster=cfg.get("topologyRoster")
         if "topologyRoster" in cfg:
             from . import shared_contract as wire
             from .shared_auto import read_policy
             if not wire.hex64(roster) or cfg["version"]!=3 or not env.get("NEONOCEAN_SHARED_POLICY"):
-                return False
+                return False,None
             # A locally stale generation must not debit even if the peer's
             # prior matching assertion is still within its mailbox lease.
             policy,_,_=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))
-            if not policy["enabled"]: return False
+            if not policy["enabled"]: return False,None
             current=tls.Trust(policy["certificates"])
             source=offered["body"]["source"]
             if source in current.pins or remote not in current.pins or wire.roster_digest({source,*current.pins})!=roster:
-                return False
-            from .shared_status import active_neighbor_addresses
+                return False,None
+            from .shared_status import active_neighbor_authority
             if "topologyMesh" in cfg:
                 from deployment.shared_combined_delivery import validate_mesh_lanes
                 mesh_lanes=validate_mesh_lanes(cfg,source,current.pins,Path(path),policy=policy)
                 _,network=mesh_lanes[(remote,kind,"source")]
-            return remote in active_neighbor_addresses(runtime,scope,revision,network,source,current.pins,mesh=cfg.get("topologyMesh"))
-        return remote in authenticated_addresses(runtime,scope,revision,network,roster=roster)
+            fence=active_neighbor_authority(runtime,scope,revision,network,source,current.pins,remote,mesh=cfg.get("topologyMesh"))
+            if fence is None: return False,None
+            # Bind the exact local lane configuration as well as the session
+            # generation. Retained terminal receipts need neither.
+            binding={"sessionFence":fence,"config":cfg}
+            if "topologyMesh" in cfg:
+                binding["lanes"]=[{"peer":p,"kind":k,"direction":d,"config":mesh_lanes[(p,k,d)][0]}
+                                  for p,k,d in sorted(mesh_lanes)]
+            else:
+                binding["lane"]=lane_config(Path(lanes[0]["config"]),dynamic_addresses=cfg["version"]==3)[0]
+            return True,cap.hash_value(binding)
+        return remote in authenticated_addresses(runtime,scope,revision,network,roster=roster),None
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
-        return False
+        return False,None
+
+
+def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
+    return dynamic_peer_admission(runtime,offered,scope,revision,kind,env)[0]
+
+
+def managed_export_authority(runtime,event,scope,revision,pins):
+    if event["kind"]=="resource_debit":
+        offered=event["debit"]["body"]["offer"]
+        allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resource")
+        return allowed and export_lease_valid(runtime,offered,scope,revision,pins),fence
+    if event["kind"]!="export": return True,None
+    offered=event["capsule"]["body"]["offer"]
+    allowed,fence=dynamic_peer_admission(runtime,offered,scope,revision,"resident")
+    if not allowed: return False,None
+    if not os.environ.get("NEONOCEAN_RELEASE_ROOT"): return True,fence
+    return "targetActivation" in offered["body"] and export_lease_valid(runtime,offered,scope,revision,pins),fence
 
 
 def managed_export_allowed(runtime,event,scope,revision,pins):
-    if event["kind"]=="resource_debit":
-        offered=event["debit"]["body"]["offer"]
-        return dynamic_peer_available(runtime,offered,scope,revision,"resource") and export_lease_valid(runtime,offered,scope,revision,pins)
-    if event["kind"]!="export": return True
-    offered=event["capsule"]["body"]["offer"]
-    if not dynamic_peer_available(runtime,offered,scope,revision,"resident"): return False
-    if not os.environ.get("NEONOCEAN_RELEASE_ROOT"): return True
-    return "targetActivation" in offered["body"] and export_lease_valid(runtime,offered,scope,revision,pins)
+    return managed_export_authority(runtime,event,scope,revision,pins)[0]
 
 def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
@@ -345,6 +365,7 @@ def plan(root,runtime,config,base,repo,now=None):
     if control["paused"] or not policy_allowed(config,peer=remote_peer(key,pins)):
         raise ValueError("v2 sharing paused or peer policy denied")
     stamp=time.time() if now is None else now
+    topology_fence=None
     store=WorldStore(root,readonly=True)
     try:
         store.db.execute("BEGIN")
@@ -353,12 +374,14 @@ def plan(root,runtime,config,base,repo,now=None):
             from . import shared_ownership_trail as trail
             offered=event["capsule"]["body"]["offer"]["body"]
             if trail.historical(offered): trail.require_current_trust(offered,trail.trust_view(pins)[0])
-        if data is not None and not managed_export_allowed(runtime,event,scope,control["revision"],pins):
-            raise ValueError("v2 fresh peer lease required")
+        if data is not None:
+            allowed,topology_fence=managed_export_authority(runtime,event,scope,control["revision"],pins)
+            if not allowed: raise ValueError("v2 fresh peer lease required")
     finally: store.close()
     # The uncommitted signature remains in this private local candidate.
     # The TLS listener only reads committed journal rows.
     value={"version":2,"base":base,"stamp":stamp,"requestDigest":cap.hash_value(request),"data":data,"event":event,"scope":scope,"controlRevision":control["revision"]}
+    if topology_fence is not None: value["topologyFence"]=topology_fence
     raw=tx.canonical(value)
     if len(raw)>PLAN_LIMIT: raise ValueError("v2 frame plan budget")
     atomic_private(runtime/"v2-frame-plan.json",raw)
@@ -391,7 +414,12 @@ def commit(root,runtime,config,base,repo):
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     pins=bilateral_pins(request,key,pins)
     value=read_private(runtime/"v2-frame-plan.json",PLAN_LIMIT)
-    if set(value)!={"version","base","stamp","requestDigest","data","event","scope","controlRevision"} or type(value["version"]) is not int or value["version"]!=2 or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request):
+    fields={"version","base","stamp","requestDigest","data","event","scope","controlRevision"}
+    from .shared_contract import hex64
+    if (not isinstance(value,dict) or set(value) not in (fields,fields|{"topologyFence"})
+            or ("topologyFence" in value and not hex64(value["topologyFence"]))
+            or type(value["version"]) is not int or value["version"]!=2
+            or value["base"]!=base or value["requestDigest"]!=cap.hash_value(request)):
         raise ValueError("v2 frame plan binding")
     if type(value["stamp"]) not in (int,float) or not math.isfinite(value["stamp"]) or not 0<=time.time()-value["stamp"]<=30:
         return reject_before_commit(runtime,base,"v2 frame plan expired")
@@ -428,8 +456,11 @@ def commit(root,runtime,config,base,repo):
                         raise ValueError("v2 frame peer authority changed")
                 except (ValueError,OSError,KeyError,TypeError):
                     return reject_before_commit(runtime,base,"peer authority changed","precommit_paused")
-                if not managed_export_allowed(runtime,event,scope,control["revision"],pins):
+                allowed,topology_fence=managed_export_authority(runtime,event,scope,control["revision"],pins)
+                if not allowed:
                     return reject_before_commit(runtime,base,"peer lease expired","precommit_paused")
+                if topology_fence!=value.get("topologyFence"):
+                    return reject_before_commit(runtime,base,"shared topology generation changed; replan","precommit_paused")
                 if debit_expired(event,time.time()):
                     return reject_before_commit(runtime,base,"v2 frame offer expired before commit")
                 if terminal_too_early(event,time.time()):

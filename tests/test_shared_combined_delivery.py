@@ -156,7 +156,7 @@ class CombinedDeliveryTests(unittest.TestCase):
         offered={"body":{"source":owner,"target":target}}
         def eligible():
             return frame.dynamic_peer_available(self.runtime,offered,scope,2,"resident",env=env)
-        base={"members":1,"ecologyWrites":False,"controlRevision":2,
+        base={"members":1,"ecologyWrites":False,"controlRevision":2,"epoch":"d"*64,"revision":1,
               "authenticatedEndpoints":{target:{"address":"192.168.1.11","remainingMs":5000}}}
         shared_status.publish(self.runtime,scope,base)
         self.assertFalse(eligible())
@@ -195,6 +195,21 @@ class CombinedDeliveryTests(unittest.TestCase):
         atomic_private(self.parent,tx.canonical(mesh_group))
         self.assertTrue(eligible())
         self.assertEqual(len(combined.validate_mesh_lanes(mesh_group,owner,trust.pins,self.parent,policy=p)),4)
+        def authority():
+            return frame.dynamic_peer_admission(self.runtime,offered,scope,2,"resident",env=env)
+        ok,fence=authority()
+        self.assertTrue(ok);self.assertTrue(wire.hex64(fence))
+        good={**packet,"authenticatedMeshGenerations":{target:mesh}}
+        shared_status.publish(self.runtime,scope,good)
+        self.assertEqual(authority(),(True,fence))
+        shared_status.publish(self.runtime,scope,{**good,"revision":2})
+        self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
+        shared_status.publish(self.runtime,scope,{**good,"epoch":"e"*64})
+        self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
+        shared_status.publish(self.runtime,scope,{**good,"revision":True})
+        self.assertEqual(authority(),(False,None))
+        shared_status.publish(self.runtime,scope,good)
+        self.assertEqual(authority(),(True,fence))
         for row in rows:
             path=Path(row["config"]); original=frame.read_private(path,32768)
             bad={**original,"peerPort":original["peerPort"]+40}

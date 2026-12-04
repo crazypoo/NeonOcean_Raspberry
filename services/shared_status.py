@@ -1,4 +1,5 @@
 """Same-user IPC; network peers cannot write this file. No raw tokens in phone status."""
+import hashlib
 import json
 import os
 import stat
@@ -128,7 +129,7 @@ def authenticated_addresses(root,scope,revision,network,now=None,*,roster=None):
             for identity,row in status.get("authenticatedEndpoints",{}).items()
             if roster is None or evidence.get(identity)==roster}
 
-def active_group_addresses(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
+def _active_group_evidence(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
     """Require matching live component views before *new* managed debits.
 
     Partitions may form smaller mutually observed components; a missing
@@ -147,16 +148,45 @@ def active_group_addresses(root,scope,revision,network,owner,approved,now=None,*
     views=status.get("authenticatedTopologyViews",{})
     peers=set(endpoints)
     if not peers or not peers<=approved or set(rosters)!=peers or set(views)!=peers:
-        return {}
+        return {},status
     if mesh is not None:
         if mesh!=w.mesh_digest(roster) or status.get("localMeshGeneration")!=mesh:
-            return {}
+            return {},status
         generations=status.get("authenticatedMeshGenerations",{})
-        if set(generations)!=peers or any(d!=mesh for d in generations.values()): return {}
+        if set(generations)!=peers or any(d!=mesh for d in generations.values()): return {},status
     members=sorted({owner,*peers})
     if any(rosters[p]!=roster or views[p]["members"]!=members for p in peers):
-        return {}
-    return {p:private_endpoint(endpoints[p]["address"],network) for p in peers}
+        return {},status
+    return {p:private_endpoint(endpoints[p]["address"],network) for p in peers},status
+
+
+def active_group_addresses(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
+    addresses,_=_active_group_evidence(root,scope,revision,network,owner,approved,now,mesh=mesh)
+    return addresses
+
+
+def active_neighbor_authority(root,scope,revision,network,owner,approved,target,now=None,*,mesh=None):
+    """Private local fence for a new debit, not a distributed consensus epoch.
+
+    The observation session manager changes revision on admission/removal
+    and epoch on restart. Bind both plus the agreed component and addresses
+    so a refreshed heartbeat alone does not invalidate a prepared debit.
+    No token, peer identity or endpoint is added to the phone summary.
+    """
+    addresses,status=_active_group_evidence(root,scope,revision,network,owner,approved,now,mesh=mesh)
+    if target not in addresses: return None
+    members=sorted({owner,*addresses})
+    if abs(members.index(owner)-members.index(target))!=1: return None
+    epoch=status.get("epoch")
+    session_revision=status.get("revision")
+    if not w.hex64(epoch) or type(session_revision) is not int or not 0<=session_revision<2**53:
+        raise ValueError("shared topology session generation")
+    body={"domain":"NeonOcean-local-debit-topology-v1","scope":scope,
+          "controlRevision":revision,"sessionEpoch":epoch,"sessionRevision":session_revision,
+          "owner":owner,"target":target,"roster":w.roster_digest({owner,*approved}),
+          "mesh":mesh,"addresses":addresses}
+    return hashlib.sha256(json.dumps(body,sort_keys=True,separators=(",",":"),allow_nan=False).encode()).hexdigest()
+
 
 
 def active_neighbor_addresses(root,scope,revision,network,owner,approved,now=None,*,mesh=None):
