@@ -12,6 +12,7 @@ from . import shared_transaction as tx, shared_contract as wire, shared_identity
 from . import shared_runtime as runtime, shared_transfer_plan as plan, capacity_contract as capacity
 from .world_store import validate, validate_tree
 from .world_migration import THERMAL, validate_body_index
+from .shared_eligibility import TRANSFER_THERMAL
 from .ocean_catalog import query
 from .scale_roster import UUID
 from .shared_ledger_gate import require_inventory
@@ -95,7 +96,7 @@ def scope(owner,world_id,path_digest):
         raise ValueError("v2 world identity")
     return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None,archived_tombstone=None,pursuit_target=None,breeding_target=None,forward_of=None,breeding_species=None,retry_of=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None,archived_tombstone=None,pursuit_target=None,breeding_target=None,forward_of=None,breeding_species=None,retry_of=None,interaction=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
@@ -142,6 +143,11 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
             if breeding_species not in THERMAL: raise ValueError("v2 breeding species")
             body["breedingSpecies"]=breeding_species
     elif breeding_species is not None: raise ValueError("v2 breeding species without target")
+    if interaction is not None:
+        if entry_side is None or returning or retry_of is not None or pursuit_target is not None or breeding_target is not None:
+            raise ValueError("v2 interaction purpose conflict")
+        from .shared_boundary_encounter import interaction as check
+        body["interaction"]=check(interaction,subject)
     return signed("offer",body,key)
 
 def validate_activation(value):
@@ -154,7 +160,7 @@ def validate_activation(value):
 def read_offer(envelope,pins):
     body=envelope["body"]
     fields={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"}
-    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide","pursuitTarget","breedingTarget","forwardOf","breedingSpecies","retryOf"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide","pursuitTarget","breedingTarget","forwardOf","breedingSpecies","retryOf","interaction"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
@@ -175,6 +181,11 @@ def read_offer(envelope,pins):
         raise ValueError("v2 breeding target binding")
     if "breedingSpecies" in body and ("breedingTarget" not in body or not isinstance(body["breedingSpecies"],str) or body["breedingSpecies"] not in THERMAL):
         raise ValueError("v2 breeding species")
+    if "interaction" in body:
+        if "entrySide" not in body or any(k in body for k in ("returnOf","retryOf","pursuitTarget","breedingTarget")):
+            raise ValueError("v2 interaction purpose conflict")
+        from .shared_boundary_encounter import interaction
+        interaction(body["interaction"],body["subject"])
     from .shared_session import descriptor
     if descriptor(body["descriptor"])!=body["descriptor"]: raise ValueError("v2 offer descriptor")
     verified=verify("offer",envelope,body["target"],pins)
@@ -251,7 +262,8 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
     sid,desc=runtime.project(source,repo,now)
     if desc!=o["descriptor"]: raise ValueError("v2 source descriptor")
     p=plan.plan(source,target,o["subject"],repo,source_owner=owner,target_owner=o["target"],
-        source_epoch=world_scope,target_epoch=o["targetScope"],request_id=o["id"],now=now,returning=returning)
+        source_epoch=world_scope,target_epoch=o["targetScope"],request_id=o["id"],now=now,returning=returning,
+        extended=any(k in o for k in ("interaction","returnOf","forwardOf","retryOf")))
     if not p["candidate"]: raise ValueError("v2 source eligibility: "+",".join(p["reasons"]))
     data=source["data"];uid=o["subject"]
     c=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
@@ -264,6 +276,11 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
         from .shared_boundary_encounter import breeding_target
         if c["spec"]["id"]!=o.get("breedingSpecies","humpback_whale") or breeding_target(source,target,uid,repo,side=o["entrySide"],now=now,required=o["breedingTarget"])!=o["breedingTarget"]:
             raise ValueError("v2 breeding rendezvous no longer eligible")
+    if "interaction" in o:
+        from .shared_boundary_encounter import interaction_candidates
+        wanted=o["interaction"]
+        if interaction_candidates(source,target,uid,repo,side=o["entrySide"],now=now,required=wanted).get(wanted["kind"])!=wanted:
+            raise ValueError("v2 interaction no longer eligible")
     moved=p["manifest"]["moved"]
     body={"version":2,"offer":offered,"sourceScope":world_scope,
           "sourceHead":sid,"sourceDigest":plan.hash_snapshot(data),
@@ -302,6 +319,10 @@ def read_capsule(capsule,pins):
         raise ValueError("v2 pursuit capsule actor")
     if "breedingTarget" in o and (c["spec"]["id"]!=o.get("breedingSpecies","humpback_whale") or c.get("sex")!="male"):
         raise ValueError("v2 breeding capsule actor")
+    if c["spec"]["id"] not in THERMAL and (c["spec"]["id"] not in TRANSFER_THERMAL or not any(k in o for k in ("interaction","returnOf","forwardOf","retryOf"))):
+        raise ValueError("v2 extended species purpose")
+    if "interaction" in o and c["spec"]["id"]!=o["interaction"]["actorSpecies"]:
+        raise ValueError("v2 interaction capsule actor")
     return body,o
 
 def refusal_body(capsule):
@@ -331,10 +352,12 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     w,l,e,b=data["world"],data["life"],data["ecology"],data["balance"]
     c=deepcopy(body["creature"]);species=c["spec"]["id"]
     biome=query({"op":"ocean_biome","biomeId":desc["biome"]})["biome"]
-    if species not in THERMAL or not biome["runtime"]["ready"] or not biome["runtime"]["surfaceAccess"] or species not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"]) or species in w["installed_specs"] or species in capacity.PROXY_STOCKS:
+    if species not in TRANSFER_THERMAL or not biome["runtime"]["ready"] or not biome["runtime"]["surfaceAccess"] or species not in set(biome["seedPopulation"])|set(biome["availableSpecies"])|set(biome["visitorSpecies"]) or species in w["installed_specs"] or species in capacity.PROXY_STOCKS:
         raise ValueError("v2 target habitat")
-    if l["mode"]!="natural" or b["boundaryMode"]!="open" or not e["environment_enabled"] or e["quality"]<50 or e["oxygen"]<45 or not THERMAL[species][0]<=e["temperature"]<=THERMAL[species][1]:
+    if l["mode"]!="natural" or b["boundaryMode"]!="open" or not e["environment_enabled"] or e["quality"]<50 or e["oxygen"]<45 or not TRANSFER_THERMAL[species][0]<=e["temperature"]<=TRANSFER_THERMAL[species][1]:
         raise ValueError("v2 target water or policy")
+    if species not in THERMAL and not (type(e.get("salinity")) in (int,float) and 30<=e["salinity"]<=40):
+        raise ValueError("v2 target salinity")
     tombstone=l["lineage"].get(uid)
     if return_tombstone is not None:
         if (not returning or refund or tombstone is not None or return_tombstone.get("uuid")!=uid
@@ -361,7 +384,7 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     # targets. A refund or later move never carries the old hint.
     if not refund:
         from .shared_boundary_encounter import arrival_rendezvous
-        hint=arrival_rendezvous(before,o,c)
+        hint=arrival_rendezvous(before,o,c,repo)
         if hint is not None: c["sharedRendezvous"]=hint
     w["next_id"]=c["id"]+1
     w["creatures"].append(c)

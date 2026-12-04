@@ -143,6 +143,8 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False):
                     body,offer=cap.read_capsule(capsule,pair)
                     verify_receipt(arrival["receipt"],capsule,offer,pair)
                     target=offer.get("pursuitTarget") if kind=="creature.eco.capture" else offer.get("breedingTarget")
+                    if kind=="creature.eco.capture" and offer.get("interaction",{}).get("kind")=="pursuit":
+                        target=offer["interaction"]["target"]
                     if (offer["target"],offer["targetScope"],offer["subject"],target)!=(owner,auth["scope"],evidence["actor"],evidence["target"]):
                         continue
                     # Arrival history is persisted in the same transaction as

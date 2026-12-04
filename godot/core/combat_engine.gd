@@ -4,6 +4,7 @@ const Health=preload("res://core/health_history.gd")
 ## Arcade encounters. Goals are transient; retreat deadlines live in saved individuals.
 const Life=preload("res://core/life_engine.gd")
 const FoodWeb=preload("res://core/food_web.gd")
+const Rendezvous=preload("res://core/shared_rendezvous.gd")
 const LARGE=["whale","humpback","sperm","pilot","orca","shark"]
 const WHALES=["whale","humpback","sperm"]
 var intensity:int=2
@@ -83,6 +84,7 @@ func plan(live:Dictionary,eco,sim=null) -> void:
 			continue
 		var best:Dictionary={}
 		var distance:float=48400.0
+		var intended:=Rendezvous.target(c,"defense",eco.clock,live,eco.predation_enabled and eco.environment_enabled)
 		for orca in orcas:
 			if recovering(orca,eco.clock) or not eco.runtime_region_pair(c.spec,orca.spec):
 				continue
@@ -100,6 +102,10 @@ func plan(live:Dictionary,eco,sim=null) -> void:
 						mob=true
 						break
 			var d:float=c.pos.distance_squared_to(orca.pos)
+			if d>=48400.0:
+				continue
+			if orca.uuid==intended and not victim.is_empty() and c.sharedRendezvous.get("victim")==victim.uuid:
+				d*=Rendezvous.prefer(c,"defense",orca.uuid)
 			if d<distance and (direct or defending_young or rescue or mob or group_defense) and perceived_threat(sim,c,orca,victim,eco):
 				best=orca
 				distance=d

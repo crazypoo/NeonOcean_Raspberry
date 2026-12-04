@@ -1,5 +1,6 @@
 extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
+const Rendezvous=preload("res://core/shared_rendezvous.gd")
 var graph_kernel=null
 const Vitals=preload("res://core/vital_state.gd")
 ## Resource-based territories. All state uses UUID, never array indices.
@@ -123,6 +124,9 @@ func goal(c: Dictionary) -> Dictionary:
 			continue
 		var d: float = c.pos.distance_to(home_position(c,site))
 		var value: float = d+(0.0 if site.owner=="" else [240.0,100.0,35.0][intensity])
+		var hint:Variant=c.get("sharedRendezvous")
+		if hint is Dictionary and hint.get("kind")=="territory" and hint.get("site")==site.id and hint.get("target")==site.owner and float(hint.get("until",0))>clock:
+			value*=Rendezvous.prefer(c,"territory",str(site.owner))
 		if value<score:
 			best = site
 			score = value
@@ -215,6 +219,9 @@ func set_owner(site:Dictionary,uid:String) -> void:
 
 func step(sim, live: Dictionary, social, dt: float) -> void:
 	clock += dt
+	for c in live.values():
+		if c.has("sharedRendezvous"):
+			Rendezvous.target(c,"territory",clock,live,sim.life.mode=="natural" and sim.ecology.environment_enabled)
 	sync_sources(live,sim.ecology.biome_id,dt)
 	bind_native_owners(sim.native_motion)
 	for uid in _retreats.keys():

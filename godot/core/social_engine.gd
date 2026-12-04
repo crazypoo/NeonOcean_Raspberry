@@ -1,5 +1,6 @@
 extends RefCounted
 const Graph=preload("res://core/world_graph.gd")
+const Rendezvous=preload("res://core/shared_rendezvous.gd")
 var graph_kernel=null
 ## Bounded sparse relationship graph, keyed by stable UUID pairs.
 const MAX_RELATIONS := 768
@@ -61,6 +62,7 @@ func plan_groups(live:Dictionary,eco) -> void:
 			var policy:=organization(follower.spec)
 			var radius:float=float(policy.groupRadius)
 			var best:Dictionary={}
+			var intended:=Rendezvous.target(follower,"school",eco.clock,live,eco.environment_enabled)
 			for candidate in members:
 				if candidate.uuid==follower.uuid or candidate.spec!=follower.spec or candidate.stage not in ["adult","elder"] or float(candidate.health)<55.0 or float(candidate.energy)<30.0 or not higher_rank(candidate,follower):
 					continue
@@ -68,6 +70,9 @@ func plan_groups(live:Dictionary,eco) -> void:
 					continue
 				if policy.groupStyle=="family" and not (follower.parents.has(candidate.uuid) or candidate.parents.has(follower.uuid) or follower.parents.any(func(id):return candidate.parents.has(id))):
 					continue
+				if candidate.uuid==intended:
+					best=candidate
+					break
 				if best.is_empty() or higher_rank(candidate,best):
 					best=candidate
 			if not best.is_empty():

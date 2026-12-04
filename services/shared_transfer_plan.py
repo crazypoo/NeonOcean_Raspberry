@@ -61,10 +61,10 @@ def check(before,after,uid):
             raise ValueError("shared body flux")
     return moved
 
-def plan(source,target,uid,repo,*,source_owner,target_owner,source_epoch,target_epoch,request_id,now=None,returning=False):
+def plan(source,target,uid,repo,*,source_owner,target_owner,source_epoch,target_epoch,request_id,now=None,returning=False,extended=False):
     if not all(wire.hex64(v) for v in (source_owner,target_owner,source_epoch,target_epoch,request_id)) or source_owner==target_owner:
         raise ValueError("shared transfer identity")
-    decision=eligibility.preview(source,target,uid,repo,now,returning=returning)
+    decision=eligibility.preview(source,target,uid,repo,now,returning=returning,extended=extended)
     if not decision["candidate"]:
         return {"candidate":False,"reasons":decision["reasons"],"migrationAllowed":False,"ecologyWrites":False}
     a,b=source["data"],target["data"]

@@ -8,6 +8,11 @@ from .ocean_catalog import query
 from .scale_roster import UUID
 from .world_migration import THERMAL, validate_body_index
 
+# Only for an explicit shared encounter or its retained ownership trail.
+# Existing habitat_profile_audit_v1 modeled bounds; not empirical tolerances.
+TRANSFER_THERMAL={**THERMAL,"shark":(10,30),"sperm_whale":(2,28),"pilot_whale":(5,28),
+                  "common_octopus":(10,28),"clownfish":(22,31)}
+
 def active_rendezvous(data,resident):
     """A bounded local encounter preference, never a remote reservation.
 
@@ -17,17 +22,18 @@ def active_rendezvous(data,resident):
     """
     from .shared_contract import hex64
     hint=resident.get("sharedRendezvous")
-    if not isinstance(hint,dict) or set(hint)!={"version","kind","target","request","until"} or type(hint["version"]) is not int or hint["version"]!=1 or not hex64(hint["request"]):
+    if not isinstance(hint,dict) or set(hint)-{"version","kind","target","request","until","site","victim"} or not {"version","kind","target","request","until"}<=set(hint) or type(hint["version"]) is not int or hint["version"]!=1 or not hex64(hint["request"]):
         return None
     kind=hint["kind"];uid=hint["target"]
-    if kind not in ("pursuit","breeding") or not isinstance(uid,str) or not UUID.fullmatch(uid) or uid==resident["uuid"]:
+    if kind not in ("pursuit","breeding","defense","school","territory") or not isinstance(uid,str) or not UUID.fullmatch(uid) or uid==resident["uuid"]:
         return None
     life=data["life"];eco=data["ecology"]
     if life["mode"]!="natural" or eco.get("environment_enabled") is not True:
         return None
-    if kind=="pursuit" and eco.get("predation_enabled") is not True or kind=="breeding" and life.get("breeding_enabled") is not True:
+    if kind in ("pursuit","defense") and eco.get("predation_enabled") is not True or kind=="breeding" and life.get("breeding_enabled") is not True:
         return None
-    clock=(life if kind=="breeding" else eco)["clock"]
+    if kind=="territory" and not isinstance(hint.get("site"),str) or kind=="defense" and not isinstance(hint.get("victim"),str): return None
+    clock=(life if kind=="breeding" else data["territory"] if kind=="territory" else eco)["clock"]
     until=hint["until"]
     if type(until) not in (int,float) or not math.isfinite(until) or not clock<until<=clock+30.000001:
         return None
@@ -40,7 +46,7 @@ def active_rendezvous(data,resident):
     return hint
 
 
-def preview(source,target,uid,repo,now=None,*,returning=False):
+def preview(source,target,uid,repo,now=None,*,returning=False,extended=False):
     if not isinstance(uid,str) or not UUID.fullmatch(uid): raise ValueError("shared subject")
     source_sid,a=runtime.project(source,repo,now)
     target_sid,b=runtime.project(target,repo,now)
@@ -65,7 +71,8 @@ def preview(source,target,uid,repo,now=None,*,returning=False):
             reasons.append("active_local_encounter")
         # First supported transfer class reuses the audited whale/orca thermal
         # bounds. Unknown species cannot pass a generic water-quality check.
-        if species not in THERMAL:
+        thermal=TRANSFER_THERMAL if extended else THERMAL
+        if species not in thermal:
             reasons.append("species_transfer_not_supported")
         for desc,data in ((a,src),(b,dst)):
             biome=query({"op":"ocean_biome","biomeId":desc["biome"]})["biome"]
@@ -74,8 +81,12 @@ def preview(source,target,uid,repo,now=None,*,returning=False):
             if species in data["world"].get("installed_specs",{}) or species in capacity.PROXY_STOCKS:
                 reasons.append("unsupported_resource")
             e=data["ecology"]
-            if not e.get("environment_enabled") or e["quality"]<50 or e["oxygen"]<45 or (species in THERMAL and not THERMAL[species][0]<=e["temperature"]<=THERMAL[species][1]):
+            if not e.get("environment_enabled") or e["quality"]<50 or e["oxygen"]<45 or (species in thermal and not thermal[species][0]<=e["temperature"]<=thermal[species][1]):
                 reasons.append("water_conditions")
+            if species not in THERMAL and species in thermal and not (type(e.get("salinity")) in (int,float) and 30<=e["salinity"]<=40):
+                reasons.append("water_conditions")
+        if species not in THERMAL and any(uid in (v.get("owner"),v.get("challenger")) for v in src["territory"].get("contests",{}).values()):
+            reasons.append("active_territory_contest")
         if c.get("protected") or c.get("favorite") or c.get("companion_name") or c.get("stage")!="adult" or c.get("health",0)<75 or c.get("energy",0)<50 or c.get("satiety",0)<60 or c.get("brooding") or c.get("partner_uuid") or c.get("parents") or lineage.get("parents") or lineage.get("children"):
             reasons.append("subject_protected_or_dependent")
         if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in src["life"]["pairs"]+src["life"]["broods"]):

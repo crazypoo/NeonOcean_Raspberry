@@ -84,6 +84,28 @@ class BoundaryEncounterTests(unittest.TestCase):
             preview(a,b,UID,OTHER,REPO,kind="pursuit",now=1201)
 
 
+    def test_signed_interaction_shape_and_stale_target(self):
+        from services.shared_boundary_encounter import interaction, interaction_arrival
+        a,b=self.pair("pursuit")
+        prey=b["data"]["world"]["creatures"][0]
+        prey["spec"].update(id="seal",shape="seal")
+        b["data"]["life"]["lineage"][OTHER]["species_id"]="seal"
+        actor=deepcopy(a["data"]["world"]["creatures"][0])
+        actor.update(pos={"$vec2":[24,300]},satiety=70,action="cruise")
+        value={"kind":"pursuit","target":OTHER,"actorSpecies":"orca","targetSpecies":"seal"}
+        self.assertEqual(interaction(value,UID),value)
+        with self.assertRaises(ValueError): interaction({**value,"damage":50},UID)
+        with self.assertRaises(ValueError): interaction({**value,"target":UID},UID)
+        offer={"id":"a"*64,"subject":UID,"interaction":value,"entrySide":"left",
+               "descriptor":{"biome":__import__("services.shared_runtime",fromlist=["project"]).project(b,REPO,1001)[1]["biome"]}}
+        before=deepcopy((b["data"],actor))
+        hint=interaction_arrival(b["data"],offer,actor,REPO)
+        self.assertIsNotNone(hint)
+        self.assertEqual(hint["target"],OTHER)
+        self.assertEqual((b["data"],actor),before)
+        prey["protected"]=True
+        self.assertIsNone(interaction_arrival(b["data"],offer,actor,REPO))
+
     def test_regional_pinniped_selection_and_protection(self):
         from services.shared_boundary_encounter import pursuit_target
         a,b=self.pair("pursuit")

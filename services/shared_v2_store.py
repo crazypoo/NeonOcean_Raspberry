@@ -552,6 +552,9 @@ def receiver_admission(store,auth,offer,repo,now=None):
     if "pursuitTarget" in offer:
         from .shared_boundary_encounter import pursuit_receiver_ready
         if not pursuit_receiver_ready(current,offer,repo,now): raise ValueError("v2 prey rendezvous unavailable")
+    if "interaction" in offer:
+        from .shared_boundary_encounter import interaction_receiver_ready
+        if not interaction_receiver_ready(current,offer,repo,now): raise ValueError("v2 interaction unavailable")
     return True
 
 
@@ -703,7 +706,7 @@ def require_migration_isolation(current,data,event):
     if event["kind"] in ("import","refund"):
         resident=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
         expected=None
-        if event["kind"]=="import" and ("pursuitTarget" in offer or "breedingTarget" in offer):
+        if event["kind"]=="import" and any(k in offer for k in ("pursuitTarget","breedingTarget","interaction")):
             from .shared_boundary_encounter import arrival_rendezvous
             from .shared_resident_clock import rebase,snapshot_clocks
             actor=deepcopy(capsule["creature"])
@@ -711,7 +714,7 @@ def require_migration_isolation(current,data,event):
             if "entrySide" in offer:
                 actor["pos"]=cap.entry_position(actor,offer["entrySide"])
             actor["action"]="cruise"
-            expected=arrival_rendezvous(current,offer,actor)
+            expected=arrival_rendezvous(current,offer,actor,repo)
         if resident.get("sharedRendezvous")!=expected:
             raise ValueError("v2 migration rendezvous binding")
     moved=capsule["mass"]
@@ -896,7 +899,7 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
 def resident_purpose_counts(db,source,target):
     """Per-peer incoming purpose history, including cold rows; call under an anchored read."""
     from . import shared_resource_archive as archive
-    counts={"pursuit":0,"breeding":0,"migration":0}
+    counts={"pursuit":0,"defense":0,"school":0,"territory":0,"breeding":0,"migration":0}
     for table,cold in ((TABLE,False),(archive.RESIDENT_TABLE,True)):
         if cold and not archive.present(db,table): continue
         for payload,digest in db.execute("SELECT payload,digest FROM "+table+" WHERE kind IN ('import','refusal')"):
@@ -904,7 +907,7 @@ def resident_purpose_counts(db,source,target):
             if sha(raw)!=digest: raise ValueError("v2 purpose history digest")
             body=json.loads(raw)["capsule"]["body"]["offer"]["body"]
             if (body["source"],body["target"])!=(source,target): continue
-            purpose="pursuit" if "pursuitTarget" in body else "breeding" if "breedingTarget" in body else "migration"
+            purpose=body["interaction"]["kind"] if "interaction" in body else "pursuit" if "pursuitTarget" in body else "breeding" if "breedingTarget" in body else "migration"
             counts[purpose]+=1
     return counts
 
@@ -1006,19 +1009,26 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 if onward is not None:
                     try: cap.generation({"id":id,"source":source,"target":enrollment["owner"],"forwardOf":onward})
                     except ValueError: continue
-            if not preview(source_snapshot,target,uid,repo,now,returning=reference is not None or (retry is not None and "returnOf" in retry))["candidate"]: continue
+            fresh=reference is None and retry is None
+            interactions={}
+            if ecology_cycle and fresh and any(k not in choices for k in ("pursuit","defense","school","territory")):
+                from .shared_boundary_encounter import interaction_candidates
+                try: interactions=interaction_candidates(source_snapshot,target,uid,repo,side=entry_side,now=now)
+                except (ValueError,KeyError,TypeError,OverflowError): pass
+            historical=reference is not None or onward is not None or retry is not None
+            ordinary=preview(source_snapshot,target,uid,repo,now,returning=reference is not None or (retry is not None and "returnOf" in retry),extended=historical)["candidate"]
+            if not ordinary and not interactions: continue
             if entry_side is not None:
                 try: cap.entry_position(resident,entry_side)
                 except ValueError: continue
             prey=mate=None
-            fresh=reference is None and retry is None
-            if pursuit_only or (ecology_cycle and fresh and "pursuit" not in choices):
+            if ordinary and (pursuit_only or (ecology_cycle and fresh and "pursuit" not in choices)):
                 from .shared_boundary_encounter import pursuit_target
                 try: prey=pursuit_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
                 except ValueError:
                     if pursuit_only: continue
                 if pursuit_only and prey is None: continue
-            if breeding_only or (ecology_cycle and fresh and "breeding" not in choices):
+            if ordinary and (breeding_only or (ecology_cycle and fresh and "breeding" not in choices)):
                 from .shared_boundary_encounter import breeding_target
                 try: mate=breeding_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
                 except ValueError:
@@ -1032,8 +1042,10 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 if mate is not None:
                     choices.setdefault("breeding",(uid,{**common,"breeding_target":mate,
                         "breeding_species":resident["spec"]["id"] if resident["spec"]["id"]!="humpback_whale" else None}))
-                choices.setdefault("migration",(uid,common))
-                if len(choices)==3: break
+                for purpose,value in interactions.items():
+                    choices.setdefault(purpose,(uid,{**common,"interaction":value}))
+                if ordinary: choices.setdefault("migration",(uid,common))
+                if len(choices)==6: break
                 continue
             offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,**common,pursuit_target=prey,breeding_target=mate,
                 breeding_species=resident["spec"]["id"] if mate is not None and resident["spec"]["id"]!="humpback_whale" else None)
@@ -1043,7 +1055,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         if ecology_cycle:
             result=None
             if choices:
-                order=("pursuit","breeding","migration")
+                order=("pursuit","defense","school","territory","breeding","migration")
                 purpose=min(choices,key=lambda p:(counts[p],order.index(p)))
                 uid,options=choices[purpose]
                 offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,**options)

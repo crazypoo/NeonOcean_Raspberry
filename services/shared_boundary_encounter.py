@@ -254,7 +254,179 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
     return capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),amount=2)
 
 
-def arrival_rendezvous(data,offer,actor):
+# Signed encounter intent is a preference after a real ownership handoff.
+# It does not carry a health delta, death command, remote goal or resource.
+INTERACTIONS=("pursuit","defense","school","territory")
+
+
+def interaction(value,subject):
+    if not isinstance(value,dict): raise ValueError("shared interaction")
+    kind=value.get("kind")
+    fields={"kind","target","actorSpecies","targetSpecies"}
+    extra={"site"} if kind=="territory" else {"victim"} if kind=="defense" else set()
+    if kind not in INTERACTIONS or set(value)!=fields|extra:
+        raise ValueError("shared interaction fields")
+    if (not isinstance(value["target"],str) or not UUID.fullmatch(value["target"]) or value["target"]==subject
+            or not isinstance(value["actorSpecies"],str) or value["actorSpecies"] not in eligibility.TRANSFER_THERMAL
+            or not isinstance(value["targetSpecies"],str) or not 1<=len(value["targetSpecies"])<=80):
+        raise ValueError("shared interaction identity")
+    if kind=="territory" and (not isinstance(value["site"],str) or not 1<=len(value["site"])<=100):
+        raise ValueError("shared interaction site")
+    if kind=="defense" and (not isinstance(value["victim"],str) or not UUID.fullmatch(value["victim"])
+            or value["victim"] in (subject,value["target"])):
+        raise ValueError("shared interaction victim")
+    return value
+
+
+def food_web(repo,data):
+    path=Path(repo)/"godot"/"data"/"food_web_v1.json"
+    if path.stat().st_size>runtime.MAX_CATALOG: raise ValueError("boundary food web budget")
+    value=json.loads(path.read_bytes())
+    if value["revision"]!=data["foodWebRevision"]: raise ValueError("boundary food web revision")
+    return value
+
+
+def ready_actor(data,actor,kind):
+    eco=data["ecology"]
+    if (data["life"]["mode"]!="natural" or data["balance"]["boundaryMode"]!="open"
+            or eco.get("environment_enabled") is not True
+            or actor["spec"]["id"] not in eligibility.TRANSFER_THERMAL
+            or actor.get("action") not in ("cruise","idle","pursuit","follow","territory","defend","intervene")
+            or actor.get("combat_recover_until",0)>eco["clock"]):
+        return False
+    if kind in ("pursuit","defense") and not eco.get("predation_enabled"): return False
+    if kind=="pursuit" and (actor.get("satiety",100)>=80 or actor["uuid"] in eco.get("hunt_cooldown",{})): return False
+    if kind=="school" and (not actor["spec"].get("school") or actor.get("satiety",0)<60): return False
+    if kind=="territory" and (actor["spec"].get("shape") not in PREFERRED
+            or float(data["territory"].get("cooldowns",{}).get(actor["uuid"],0))>data["territory"]["clock"]
+            or actor["uuid"] in data["territory"].get("retreats",{})): return False
+    return True
+
+
+def interaction_target_ready(data,value,side,food,biome,actor=None):
+    """Target-local gates shared by selection, pre-debit and receipt.
+    The actor may be absent at the target before debit; signed species are
+    checked against the actual actor at source and again at import.
+    """
+    eco=data["ecology"];kind=value["kind"];species=value["actorSpecies"]
+    if (data["life"]["mode"]!="natural" or data["balance"]["boundaryMode"]!="open"
+            or eco.get("environment_enabled") is not True or side not in ("left","right")):
+        return False
+    try: other=resident(data,value["target"]);x,y=point(other["pos"])
+    except (ValueError,KeyError,TypeError): return False
+    if (other["spec"]["id"]!=value["targetSpecies"] or other["spec"]["id"] in data["world"]["installed_specs"]
+            or species in data["world"]["installed_specs"]
+            or (side=="left" and x>115) or (side=="right" and x<1165)
+            or any(s not in food["regions"].get(biome,[]) for s in (species,other["spec"]["id"]))):
+        return False
+    if actor is not None:
+        if actor["spec"]["id"]!=species or not ready_actor(data,actor,kind): return False
+        ax,ay=point(actor["pos"])
+        if math.hypot(ax-x,ay-y)>EDGE: return False
+    if kind in ("pursuit","defense") and not eco.get("predation_enabled"): return False
+    if kind=="pursuit":
+        if (food["feedingKind"].get(species)!="predation" or species==other["spec"]["id"]
+                or other["spec"]["id"] not in food["diet"].get(species,[])
+                or other.get("brooding") or other.get("partner_uuid")
+                or other.get("combat_recover_until",0)>eco["clock"]): return False
+        # A lone migrant does not bypass the native adult-whale pack rule.
+        if species=="orca" and other["spec"].get("shape") in ("whale","humpback","sperm"):
+            if not any(row["uuid"]!=other["uuid"] and row["spec"]["id"]=="orca" and row.get("stage")=="adult"
+                       and not row.get("protected") and not row.get("favorite") and not row.get("companion_name")
+                       and row.get("health",0)>=50 and row.get("energy",0)>=30 and row.get("satiety",100)<90
+                       and math.hypot(point(row["pos"])[0]-(24 if side=="left" else 1256),point(row["pos"])[1]-y)<=260
+                       for row in data["world"]["creatures"]): return False
+    elif kind=="defense":
+        if (species not in ("humpback_whale","sperm_whale","pilot_whale")
+                or other["spec"]["id"]!="orca" or other.get("combat_recover_until",0)>eco["clock"]
+                or eco.get("hunt_targets",{}).get(other["uuid"])!=value["victim"]): return False
+        try: victim=resident(data,value["victim"])
+        except ValueError: return False
+        if victim["spec"]["id"] not in food["diet"].get("orca",[]): return False
+        if species=="humpback_whale" and victim["spec"].get("shape") not in ("seal","whale","humpback","sperm","pilot","shark"): return False
+        if species=="sperm_whale" and victim["spec"]["id"]!="sperm_whale": return False
+        if species=="pilot_whale" and not any(row["uuid"]!=other["uuid"] and row["spec"]["id"]=="pilot_whale"
+                and row.get("health",0)>=50 and row.get("energy",0)>30 and math.hypot(point(row["pos"])[0]-x,point(row["pos"])[1]-y)<=200
+                for row in data["world"]["creatures"]): return False
+    elif kind=="school":
+        if (species!=other["spec"]["id"] or not other["spec"].get("school")
+                or other.get("health",0)<55 or other.get("energy",0)<30
+                or other.get("action") in ("escape","surface","retreat","combat_retreat","defend","intervene","pursuit")
+                or other.get("environment_risk") or actor is not None and actor["spec"]!=other["spec"]):
+            return False
+    else:
+        sites=[site for site in data["territory"]["sites"] if site.get("id")==value["site"]]
+        if len(sites)!=1: return False
+        site=sites[0];sx,sy=point(site["pos"]);radius=site["radius"]
+        if (site.get("owner")!=other["uuid"] or species!=other["spec"]["id"]
+                or site.get("kind") not in PREFERRED.get(other["spec"].get("shape"),())
+                or type(radius) not in (int,float) or not 20<=radius<=180
+                or math.hypot(x-sx,y-sy)>radius or (sx if side=="left" else 1280-sx)>radius
+                or site["id"] in data["territory"].get("contests",{})):
+            return False
+    return True
+
+
+def interaction_candidates(source,target,actor_uid,repo,*,side,now=None,required=None):
+    """Bounded deterministic candidate per purpose; no mutation."""
+    src,dst=source["data"],target["data"]
+    _,desc=runtime.project(target,repo,now)
+    actor=resident(src,actor_uid);ap=point(actor["pos"])
+    if side not in ("left","right") or (side=="left" and ap[0]<1165) or (side=="right" and ap[0]>115): return {}
+    species=actor["spec"]["id"]
+    if species not in eligibility.TRANSFER_THERMAL or not eligibility.preview(source,target,actor_uid,repo,now,extended=True)["candidate"]: return {}
+    food=food_web(repo,dst)
+    if food["revision"]!=src["foodWebRevision"]: return {}
+    options={}
+    for row in dst["world"]["creatures"]:
+        try: other=resident(dst,row["uuid"]);bp=point(other["pos"])
+        except ValueError: continue
+        distance=math.hypot(1280-ap[0]+bp[0] if side=="left" else ap[0]+1280-bp[0],ap[1]-bp[1])
+        if distance>EDGE: continue
+        for kind in INTERACTIONS:
+            if not ready_actor(src,actor,kind): continue
+            value={"kind":kind,"target":other["uuid"],"actorSpecies":species,"targetSpecies":other["spec"]["id"]}
+            if kind=="defense":
+                victim=dst["ecology"].get("hunt_targets",{}).get(other["uuid"])
+                if not victim or victim==actor_uid: continue
+                value["victim"]=victim
+            if kind=="territory":
+                sites=sorted(s["id"] for s in dst["territory"]["sites"] if s.get("owner")==other["uuid"])
+                if not sites: continue
+                value["site"]=sites[0]
+            if required is not None and value!=required: continue
+            try:
+                interaction(value,actor_uid)
+                # Use the mapped incoming position for all target admission.
+                mapped={**actor,"pos":{"$vec2":[24 if side=="left" else 1256,ap[1]]}}
+                if not interaction_target_ready(dst,value,side,food,desc["biome"],mapped): continue
+            except (ValueError,KeyError,TypeError,OverflowError): continue
+            score=(distance,other["uuid"])
+            if kind not in options or score<options[kind][0]: options[kind]=(score,value)
+    return {kind:row[1] for kind,row in options.items()}
+
+
+def interaction_receiver_ready(snapshot,offer,repo,now=None):
+    _,desc=runtime.project(snapshot,repo,now)
+    value=interaction(offer["interaction"],offer["subject"])
+    return (desc==offer["descriptor"] and interaction_target_ready(snapshot["data"],value,offer["entrySide"],
+            food_web(repo,snapshot["data"]),desc["biome"]))
+
+
+def interaction_arrival(data,offer,actor,repo):
+    try:
+        value=interaction(offer["interaction"],actor["uuid"])
+        if not interaction_target_ready(data,value,offer["entrySide"],food_web(repo,data),offer["descriptor"]["biome"],actor):
+            return None
+        kind=value["kind"];clock=data["territory" if kind=="territory" else "ecology"]["clock"]
+        result={"version":1,"kind":kind,"target":value["target"],"request":offer["id"],"until":float(clock)+30.0}
+        for k in ("site","victim"):
+            if k in value: result[k]=value[k]
+        return result
+    except (OSError,ValueError,KeyError,TypeError,OverflowError): return None
+
+
+def arrival_rendezvous(data,offer,actor,repo=None):
     """Deterministic owner-local admission of an optional encounter hint.
 
     The debit already owns the transfer. Losing a hunt or mate opportunity
@@ -263,6 +435,8 @@ def arrival_rendezvous(data,offer,actor):
     The signed offer's original catalog/diet checks ran before debit;
     the actual native planner still decides whether any contact occurs.
     """
+    if "interaction" in offer:
+        return interaction_arrival(data,offer,actor,repo) if repo is not None else None
     life=data["life"];eco=data["ecology"];world=data["world"]
     if (life["mode"]!="natural" or data["balance"]["boundaryMode"]!="open"
             or eco.get("environment_enabled") is not True):
