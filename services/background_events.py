@@ -92,6 +92,15 @@ def encounter_payload(event):
     elif kind=="creature.life.courtship":
         if uid!=target or event.get("partner_uuid")!=actor: return None
         outcome="courtship"
+    elif kind in ("creature.life.brood","creature.life.brood_loss","creature.life.birth"):
+        if event.get("parents")!=[target,actor]: return None
+        if kind=="creature.life.birth":
+            if not valid_request_id(uid) or uid in (actor,target): return None
+            outcome="birth"
+        else:
+            # Current migrated breeding pilot is a female-carried whale brood.
+            if uid!=target: return None
+            outcome="conception" if kind=="creature.life.brood" else "brood_loss"
     else: return None
     return canonical({"version":1,"request":request,"actor":actor,"target":target,"outcome":outcome})
 
@@ -103,7 +112,8 @@ def decode_encounter(raw,kind,uid):
     if not isinstance(body,dict) or set(body)!={"version","request","actor","target","outcome"} or type(body["version"]) is not int or body["version"]!=1:
         raise ValueError("shared encounter outbox schema")
     event={"type":kind,"uuid":uid,"sharedRequest":body["request"],"sharedActor":body["actor"],
-           "sharedTarget":body["target"],"target":body["target"],"partner_uuid":body["actor"],"sharedOutcome":body["outcome"]}
+           "sharedTarget":body["target"],"target":body["target"],"partner_uuid":body["actor"],"sharedOutcome":body["outcome"],
+           "parents":[body["target"],body["actor"]]}
     if encounter_payload(event)!=raw: raise ValueError("shared encounter outbox identity")
     return body
 
