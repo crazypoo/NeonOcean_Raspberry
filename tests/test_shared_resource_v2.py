@@ -509,6 +509,7 @@ class SharedResourceV2Tests(unittest.TestCase):
         from services import shared_resource_auto as auto
         d=deepcopy(self.read(self.src)["data"])
         d["regionalEnvironment"].update(clock=0,seasonal=0,event="")
+        d["world"]["current"]={"$vec2":[2.5,0]}
         n=d["ecology"]["nutrients"]
         d["regionalEnvironment"]["waterColumn"]=[{"id":"surface","minDepth":0,"maxDepth":100,
             "nutrients":n,"horizontalWeights":[.125]*8}]
@@ -517,11 +518,19 @@ class SharedResourceV2Tests(unittest.TestCase):
         view=auto.boundary_inventory(d,0)
         self.assertEqual(auto.validate_boundary(view,0),view)
         with self.assertRaises(ValueError): auto.validate_boundary(view,1)
-        d["regionalEnvironment"]["clock"]=43200
+        d["regionalEnvironment"]["clock"]=0  # actual scene velocity wins
+        d["world"]["current"]={"$vec2":[-3.5,0]}
         self.assertEqual(resource.boundary_fraction(d,0),0)
         self.assertGreater(resource.boundary_fraction(d,1),0)
         d["regionalEnvironment"]["event"]="storm"
+        d["world"]["current"]={"$vec2":[-9.0,2.0]}
+        self.assertAlmostEqual(resource.boundary_fraction(d,1),4.5/320)
+        d["world"]["current"]={"$vec2":[0,3.0]}
         self.assertEqual(auto.boundary_inventory(d,1),{"sourceIndex":1,"organic":[],"mineral":[]})
+        d["world"].pop("current")
+        self.assertEqual(resource.boundary_fraction(d,1),0)
+        d["world"]["current"]={"$vec2":[True,0]}
+        self.assertEqual(resource.boundary_fraction(d,0),0)
 
 
     def test_terminal_archive_preserves_checkpoint_and_duplicate_replay(self):
@@ -740,6 +749,7 @@ class SharedResourceV2Tests(unittest.TestCase):
         from services import shared_resource_auto as auto, shared_detritus_plan as organic
         d=deepcopy(self.read(self.src)["data"])
         d["regionalEnvironment"].update(clock=0,seasonal=0,event="")
+        d["world"]["current"]={"$vec2":[2.5,0]}
         small=[{"kind":"feces","amount":1,"pos":{"$vec2":[1250,250+i]}} for i in range(4)]
         carcass={"kind":"carcass","amount":12.5,"pos":{"$vec2":[1250,300]}}
         d["ecology"]["detritus"]=small+[carcass]
