@@ -145,6 +145,41 @@ class SharedResourceV2Tests(unittest.TestCase):
             finally:
                 server.close();worker.join(7)
 
+    def test_independent_resource_refusal_requires_exact_signed_debit(self):
+        from services import shared_escrow_recovery as recovery, shared_v2_frame as frame, shared_tls as tls
+        from services.shared_independent_release import atomic_private
+        from services.shared_transaction import canonical
+        offered=self.offered()
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)["debit"]
+        now=offered["body"]["expiresAt"]+resource.REFUSAL_GRACE
+        for root in (self.src,self.dst):
+            store=WorldStore(root)
+            try:
+                old=store.load();store.save(old["data"],now=now,expected_head=old["snapshotId"])
+            finally: store.close()
+        refused=self.apply(self.dst,self.bk,{"kind":"resource_refuse","debit":debit},now)["receipt"]
+        pem=tls.certificate(self.root/"b")[3].read_text()
+        runtime=self.root/"runtime";runtime.mkdir(mode=0o700)
+        config=self.root/"frame.json";policy=self.root/"policy.json"
+        atomic_private(config,canonical({"version":2,"confirmation":v2.CONFIRM,
+            "identityRoot":str(self.root/"a"),"worldRoot":str(self.src),"peerCertificate":pem}))
+        atomic_private(policy,canonical({"enabled":True,"address":"192.168.1.10",
+            "network":"192.168.1.0/24","port":5000,"certificates":[pem]}))
+        scope=Worlds(self.src).context()
+        def queue(receipt,guard=lambda:True):
+            return recovery.queue_resource_terminal(self.src,scope,self.ak,self.pins,debit,
+                receipt,policy,guard,runtime,config)
+        forged=deepcopy(refused);forged["proof"]="0"*128
+        with self.assertRaises(ValueError): queue(forged)
+        self.assertFalse(queue(refused,lambda:False))
+        self.assertFalse((runtime/"v2-frame-request.json").exists())
+        self.assertTrue(queue(refused))
+        request=frame.read_private(runtime/"v2-frame-request.json",frame.REQUEST_LIMIT)
+        self.assertEqual(request,{"kind":"resource_refund","debit":debit,"refusal":refused})
+        self.apply(self.src,self.ak,request,now)
+        self.assertEqual(self.read(self.src)["data"]["balance"]["stocks"]["krill"],100)
+        self.assertIsNone(recovery.pending(self.src,self.ak,self.pins,self.b,"resource"))
+
     def test_signature_tampering_and_admission_binding(self):
         offered=self.offered()
         proof=resource.admission(offered,self.bk,self.pins,self.activation,"c"*64,now=1001)
