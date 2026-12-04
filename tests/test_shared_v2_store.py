@@ -1752,3 +1752,42 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertEqual(v2.retained_kind(store.db,self.id),"export")
                 self.assertEqual(len(list(v2.resident_subject_payloads(store.db,UID))),2)
             finally: store.close()
+
+
+    def test_missing_invitation_recovered_from_committed_resident_and_historical_receipt(self):
+        import ipaddress
+        import threading
+        from services import shared_escrow_recovery as recovery, shared_tls as tls, shared_v2_link as link
+        from services import shared_settlement as settlement
+        from deployment.shared_v2_delivery import recover_donor_offer, recover_receiver_offer
+        offered=self.offer();capsule=self.export(offered)
+        self.assertEqual(recovery.pending(self.src,self.ak,self.pins,self.b,"resident"),capsule)
+        self.assertIsNone(recovery.pending(self.dst,self.bk,self.pins,self.a,"resident"))
+        donor_cfg={"discoverOfferPath":str(self.root/"lost-offer.json")}
+        donor_fc={"identityRoot":str(self.root/"a"),"peerCertificate":tls.certificate(self.root/"b")[3].read_text()}
+        self.assertEqual(recover_donor_offer(self.src,donor_cfg,donor_fc,lambda:True,"resident"),offered)
+        self.assertEqual(settlement.private_read(Path(donor_cfg["discoverOfferPath"])),offered)
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        receiver_fc={"identityRoot":str(self.root/"b"),"peerCertificate":tls.certificate(self.root/"a")[3].read_text()}
+        endpoint=link.SnapshotEndpoint(self.src,self.root/"a",tls.Trust([donor_fc["peerCertificate"]]),net,lambda:True)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            server=link.Listener(endpoint,"127.0.0.1",0)
+            worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+            try:
+                receiver_cfg={"selectedBundlePath":str(self.root/"lost-bundle.json"),"fetchSourceSnapshot":True,
+                              "peerAddress":"127.0.0.1","peerPort":server.port}
+                self.assertEqual(recover_receiver_offer(receiver_cfg,net,receiver_fc,lambda:True,"resident"),offered)
+                self.assertFalse(Path(receiver_cfg["selectedBundlePath"]).exists())
+                receipt=self.arrival(capsule)
+                settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)
+                self.assertIsNone(recover_receiver_offer(receiver_cfg,net,receiver_fc,lambda:True,"resident"))
+                query={"kind":"escrow_delivered_v2","id":self.id,"digest":cap.hash_value(offered)}
+                proof=recovery.historical(endpoint,query,"resident")
+                self.assertEqual(cap.verify("delivered",proof,self.a,self.pins)["receiptDigest"],cap.hash_value(receipt))
+                with self.assertRaises(ValueError): recovery.historical(endpoint,{**query,"digest":"0"*64},"resident")
+                target=link.Endpoint(self.dst,self.root/"b",tls.Trust([receiver_fc["peerCertificate"]]),offered,net,REPO,confirmation=self.confirm)
+                self.assertEqual(recovery.historical(target,{"kind":"escrow_query_v2","id":self.id,"digest":cap.hash_value(offered)},"resident")["payload"],receipt)
+                self.assertEqual(target.confirm_delivered("127.0.0.1",server.port),proof)
+            finally: server.close();worker.join(7)
+        self.assertFalse(self.read(self.src)["data"]["world"]["creatures"])
+        self.assertEqual(self.read(self.dst)["data"]["world"]["creatures"][0]["uuid"],UID)
