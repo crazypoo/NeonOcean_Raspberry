@@ -2098,3 +2098,48 @@ class SharedV2StoreTests(unittest.TestCase):
                 self.assertTrue(v2.guard(path,store.db))
                 self.assertEqual(v2.latest_roles(v2.events(store.db))[UID],(generation,role))
             finally: store.close()
+
+
+    def test_lifecycle_receipt_current_and_archived_death_without_remote_mutation(self):
+        import ipaddress
+        import threading
+        from services import shared_lifecycle_link as lifecycle, shared_v2_link as link, shared_tls as tls
+        capsule=self.export(self.offer());receipt=self.arrival(capsule)
+        def die(d):
+            d["world"]["creatures"]=[]
+            d["life"]["lineage"][UID].update(death_at=123,death_cause="predation",age_at_death=315576000)
+            d["archiveCandidates"]=[UID]
+        certs=[tls.certificate(self.root/x)[3].read_text() for x in ("a","b")]
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        trust=tls.Trust([certs[1]])
+        # Use the bootstrap listener to prove the query does not depend on
+        # which invitation is currently active in the receiving region.
+        endpoint=link.SnapshotEndpoint(self.dst,self.root/"b",tls.Trust([certs[0]]),net,lambda:True)
+        with patch.object(link.peer,"private_endpoint",return_value="127.0.0.1"):
+            listener=link.Listener(endpoint,"127.0.0.1",0)
+            worker=threading.Thread(target=listener.serve,daemon=True);worker.start()
+            try:
+                def fetch():
+                    return lifecycle.fetch(self.src,self.root/"a",trust,net,"127.0.0.1",listener.port,self.id)
+                alive=fetch()
+                self.assertEqual(alive["body"]["state"],"alive")
+                self.assertIsNone(alive["body"]["death"])
+                self.save(self.dst,die,1004)
+                dead=fetch()
+                self.assertEqual(dead["body"]["state"],"dead")
+                self.assertEqual(dead["body"]["death"]["cause"],"predation")
+                self.assertEqual(dead["body"]["death"]["evidence"],"current")
+                with self.assertRaises(ValueError):
+                    lifecycle.verify(capsule,dead,self.pins,"0"*64)
+                def prune(d):
+                    d["archiveCandidates"]=[]
+                    del d["life"]["lineage"][UID]
+                self.save(self.dst,prune,1005)
+                before=[self.read(x) for x in (self.src,self.dst)]
+                archived=fetch()
+                self.assertEqual(archived["body"]["state"],"dead")
+                self.assertEqual(archived["body"]["death"]["evidence"],"archive")
+                self.assertEqual(archived["body"]["death"]["lineageDigest"],dead["body"]["death"]["lineageDigest"])
+                self.assertEqual(self.arrival(capsule,1006),receipt)
+                self.assertEqual([self.read(x) for x in (self.src,self.dst)],before)
+            finally: listener.close();worker.join(7)
