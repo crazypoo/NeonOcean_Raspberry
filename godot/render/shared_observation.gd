@@ -304,6 +304,12 @@ static func tile_point(camera:Dictionary,position:Vector2) -> Vector2:
 	var canvas:Rect2=camera.canvas
 	return canvas.position+position/Vector2(1280.0,720.0)*canvas.size
 
+# Scene positions retain their local logical axes; sprite sizes use the
+# uniform physical scale separately, so mixed aspect tiles do not stretch fish.
+static func tile_scene_matrix(camera:Dictionary) -> Transform2D:
+	var canvas:Rect2=camera.canvas
+	return Transform2D(Vector2(canvas.size.x/1280.0,0.0),Vector2(0.0,canvas.size.y/720.0),canvas.position)
+
 static func tile_water_color(global_depth:float) -> Color:
 	return Color("#0b4159").lerp(Color("#020e24"),clampf(global_depth,0.0,1.0))
 
