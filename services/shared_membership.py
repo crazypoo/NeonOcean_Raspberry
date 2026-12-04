@@ -14,6 +14,8 @@ from . import shared_settlement as settlement, shared_transaction as tx
 
 NAME="topology-membership-v1.json"
 LIMIT=32768
+HISTORY_NAME="membership-history-progress-v1.json"
+HISTORY_LIMIT=262144
 
 
 def roster(value):
@@ -121,13 +123,28 @@ def initial(root,owner,members):
     return value
 
 
+def staged_history(root,state):
+    """A verified successor chain staged under the identity lock fences its
+    exact anchor. A stale stage after pointer publication is harmless.
+    Malformed evidence fails closed; normal operation needs no signature
+    verification here. Only the history receiver writes this private file."""
+    try: value=settlement.private_read(Path(root)/HISTORY_NAME,limit=HISTORY_LIMIT)
+    except FileNotFoundError: return False
+    if (not isinstance(value,dict) or set(value)!={"anchor","head","certificates"}
+            or not wire.hex64(value["head"]) or not isinstance(value["certificates"],list)
+            or not 1<=len(value["certificates"])<=MAX_HISTORY):
+        raise ValueError("shared membership staged history")
+    return value["anchor"]==state
+
+
 def require(root,owner,members,*,initialize=False):
     """Caller holds identity admission lock when initializing or voting."""
     state=read(root,owner)
     if state is None and initialize:
         state=initial(root,owner,members)
     if (state is None or state["members"]!=sorted(members)
-            or owner not in state["members"] or state["pending"] is not None):
+            or owner not in state["members"] or state["pending"] is not None
+            or staged_history(root,state)):
         raise ValueError("shared membership transition required")
     return state
 
@@ -196,8 +213,8 @@ def validate_history(anchor,certificates):
         body=verify_certificate(cert)
         if body["parent"]!=epoch or body["old"]!=members:
             raise ValueError("shared membership history discontinuity")
-        if anchor["owner"] not in body["new"]:
-            raise ValueError("shared membership retirement needs explicit rejoin")
+        # Absence is an authenticated retirement, not a new genesis.
+        # A later inclusion must itself carry a joint-majority certificate.
         if epoch==anchor["epoch"] and anchor["pending"] not in (None,body):
             raise ValueError("shared membership history conflicts with promise")
         epoch=digest(body);members=body["new"]
@@ -211,8 +228,11 @@ def activate_history(root,owner,anchor,certificates,approved,head):
     Intermediate rosters never become the active local authorization."""
     from . import shared_term_journal as journal
     epoch,members=validate_history(anchor,certificates)
-    if epoch!=head or members!=sorted(approved) or owner!=anchor["owner"]:
+    if (epoch!=head or owner!=anchor["owner"]
+            or (owner in members and members!=sorted(approved))):
         raise ValueError("shared membership history final policy")
+    # An authenticated removal may publish a tombstone even when the local
+    # trust policy still includes the owner. No round can use that state.
     with journal.admission(root) as held:
         if not held: raise ValueError("shared membership lock busy")
         current=read(root,owner)
@@ -258,6 +278,8 @@ def promise(root,key,owner,pub,body,approved):
     with journal.admission(root) as held:
         if not held: raise ValueError("shared membership lock busy")
         state=read(root,owner)
+        if state is not None and staged_history(root,state):
+            raise ValueError("shared membership staged successor")
         if state is None:
             if owner in body["old"]:
                 if sorted(approved)!=body["old"]: raise ValueError("shared old roster required")
@@ -285,6 +307,8 @@ def activate(root,owner,certificate,approved):
     with journal.admission(root) as held:
         if not held: raise ValueError("shared membership lock busy")
         state=read(root,owner);epoch=digest(body)
+        if state is not None and staged_history(root,state):
+            raise ValueError("shared membership staged successor")
         if state is not None and state["members"]==body["new"] and state["epoch"]==epoch and state["pending"] is None:
             retain_certificate(root,certificate,body)
             return state

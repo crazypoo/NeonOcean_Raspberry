@@ -57,6 +57,8 @@ class MembershipExchangeTests(unittest.TestCase):
             self.assertEqual(page["certificates"],[one])
             self.assertTrue(exchange.accept_history(devices[0],set(new),page))
             self.assertEqual(m.read(devices[0][0].parent,a),anchor)
+            with self.assertRaises(ValueError): m.require(devices[0][0].parent,a,old)
+            with self.assertRaises(ValueError): journal.vote(devices[0][0].parent,a,old,w.mesh_digest(w.roster_digest(old)),{x:{"epoch":"a"*64,"revision":1} for x in old},1)
             self.assertIsNone(exchange.step(devices[0],set(new))) # no direct competing promise
             cursor=exchange.history_cursor(devices[0])
             self.assertEqual(cursor,m.digest(first))
@@ -66,6 +68,65 @@ class MembershipExchangeTests(unittest.TestCase):
             self.assertEqual(m.retained_certificate(devices[0][0].parent,m.digest(first)),one)
             with self.assertRaises(ValueError): m.validate_history(anchor,[two,one])
             self.assertEqual(m.history_page(source,b,"f"*64)["certificates"],[])
+
+    def test_retired_identity_rejoins_with_parent_bound_joint_majority(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            devices=[keys.device(Path(tmp)/str(i)) for i in range(4)]
+            a,b,c,d=[row[1] for row in devices]
+            old=sorted([a,b,c,d]);reduced=sorted([b,c,d])
+            root=devices[0][0].parent;mesh=w.mesh_digest(w.roster_digest(old))
+            gen={x:{"epoch":"a"*64,"revision":1} for x in old}
+            retained=journal.vote(root,a,old,mesh,gen,1)
+            for key,owner,pub in devices[1:]: m.active_epoch(key.parent,owner,old)
+            remove={"version":1,"old":old,"new":reduced,"parent":m.genesis(old)}
+            votes={owner:m.promise(key.parent,key,owner,pub,remove,reduced)
+                   for key,owner,pub in devices[1:]}
+            certificate={"proposal":remove,"votes":votes}
+            for key,owner,pub in devices[1:]: m.activate(key.parent,owner,certificate,reduced)
+            # The absent owner can recover its tombstone via history even
+            # before its policy has been updated for the later rejoin.
+            page=m.history_page(devices[1][0].parent,b,retained["membershipEpoch"])
+            self.assertTrue(exchange.accept_history(devices[0],set(old),page))
+            retired=m.read(root,a)
+            self.assertEqual(retired["members"],reduced)
+            self.assertEqual(retired["epoch"],m.digest(remove))
+            with self.assertRaises(ValueError): m.require(root,a,old)
+            with self.assertRaises(ValueError): journal.vote(root,a,old,mesh,gen,2)
+            first=exchange.step(devices[1],set(old))
+            partial=exchange.step(devices[2],set(old),first)
+            self.assertFalse(m.joint_majority(partial)) # new roster needs three
+            joined=exchange.step(devices[0],set(old),partial)
+            self.assertTrue(m.joint_majority(joined))
+            state=m.require(root,a,old)
+            self.assertEqual(state["epoch"],m.digest(joined["proposal"]))
+            self.assertNotEqual(state["epoch"],retained["membershipEpoch"])
+            self.assertEqual(m.retained_certificate(root,retired["epoch"]),certificate)
+            with self.assertRaises(ValueError): journal.grant(root,a,old,retained)
+            with self.assertRaises(ValueError): journal.vote(root,a,old,mesh,gen,1)
+            new_vote=journal.vote(root,a,old,mesh,gen,2)
+            self.assertEqual(new_vote["membershipEpoch"],state["epoch"])
+
+    def test_missed_retirement_and_rejoin_chain_does_not_activate_intermediate_roster(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            devices=[keys.device(Path(tmp)/str(i)) for i in range(4)]
+            a,b,c,d=[row[1] for row in devices]
+            old=sorted([a,b,c,d]);reduced=sorted([b,c,d])
+            root=devices[0][0].parent
+            epoch=m.active_epoch(root,a,old);anchor=m.read(root,a)
+            remove={"version":1,"old":old,"new":reduced,"parent":epoch}
+            rejoin={"version":1,"old":reduced,"new":old,"parent":m.digest(remove)}
+            def signed(body):
+                return {"proposal":body,"votes":{owner:{"public":pub.hex(),"signature":keys.sign(key,m.transcript(body)).hex()}
+                        for key,owner,pub in devices[1:]}}
+            first=signed(remove);second=signed(rejoin)
+            head=m.digest(rejoin)
+            self.assertTrue(exchange.accept_history(devices[0],set(old),{"head":head,"certificates":[first]}))
+            self.assertEqual(m.read(root,a),anchor)
+            with self.assertRaises(ValueError): m.require(root,a,old)
+            with self.assertRaises(ValueError): m.activate(root,a,first,old)
+            self.assertTrue(exchange.accept_history(devices[0],set(old),{"head":head,"certificates":[second]}))
+            self.assertEqual(m.require(root,a,old)["epoch"],head)
+            self.assertEqual(m.retained_certificate(root,m.digest(remove)),first)
 
     def test_voted_join_genesis_is_not_replaced(self):
         with tempfile.TemporaryDirectory() as tmp:

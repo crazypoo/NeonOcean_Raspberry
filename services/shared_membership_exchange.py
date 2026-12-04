@@ -14,8 +14,8 @@ from .shared_independent_release import atomic_private
 ALPN="neonocean-membership-v1"
 LIMIT=16384
 NAME="membership-exchange-v1.json"
-HISTORY_NAME="membership-history-progress-v1.json"
-HISTORY_LIMIT=262144
+HISTORY_NAME=membership.HISTORY_NAME
+HISTORY_LIMIT=membership.HISTORY_LIMIT
 
 
 def load_progress(root):
@@ -71,7 +71,10 @@ def step(local,approved,incoming=None):
         # A new-only join needs predecessor evidence from an approved overlap
         # signer before it can be placed into a durable pending state.
         predecessor=set(incoming["votes"])&set(remote_body["old"])&approved
-        if (fresh or unused) and predecessor: candidate=remote_body
+        retired=(state is not None and owner not in state["members"]
+                 and owner not in remote_body["old"] and state["members"]==remote_body["old"]
+                 and state["epoch"]==remote_body["parent"] and state["pending"] is None)
+        if (fresh or unused or retired) and predecessor: candidate=remote_body
         elif state is not None and state["members"]==remote_body["new"] and state["epoch"]==membership.digest(remote_body):
             if membership.joint_majority(incoming):
                 membership.activate(root,owner,incoming,approved)
@@ -130,6 +133,7 @@ def accept_history(local,approved,page):
         raise ValueError("shared membership history page")
     state,progress=history_progress(root,owner)
     if state is None or not page["certificates"]: return False
+    if not wire.hex64(page["head"]): raise ValueError("shared membership history head")
     # Different peers may be at different heads. Never concatenate pages
     # belonging to incompatible branches; restart from the durable anchor.
     chain=list(progress["certificates"]) if progress is not None else []
@@ -141,8 +145,13 @@ def accept_history(local,approved,page):
     record={"anchor":state,"head":page["head"],"certificates":chain}
     raw=tx.canonical(record)
     if len(raw)>HISTORY_LIMIT: raise ValueError("shared membership history budget")
-    atomic_private(root/HISTORY_NAME,raw)
-    if epoch==page["head"] and members==sorted(approved):
+    # Same term lock as donor commit and voting: once the signed successor
+    # is staged, the old anchor cannot grant another local debit or vote.
+    with journal.admission(root) as held:
+        if not held: raise ValueError("shared membership history lock busy")
+        if membership.read(root,owner)!=state: raise ValueError("shared membership history anchor changed")
+        atomic_private(root/HISTORY_NAME,raw)
+    if epoch==page["head"] and (owner not in members or members==sorted(approved)):
         try: membership.activate_history(root,owner,state,chain,approved,epoch)
         except (OSError,ValueError): return True
     return True
