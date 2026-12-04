@@ -31,7 +31,7 @@ struct EnvironmentState {
 struct WorldJournal {
     enum Domain { Environment, Stock, Water, Material, Age, Graph, Domains };
     using Masks=std::array<uint32_t,Domains>;
-    static constexpr Masks full{0x3f,0x3f,0x7ffff,0x1ffff,0x1f,0xffff};
+    static constexpr Masks full{0x3f,0x3f,0xfffff,0x1ffff,0x1f,0xffff};
     int64_t revision=0;
     std::array<std::array<int64_t,32>,Domains> fields{};
     void mark(const Masks &masks){
@@ -83,7 +83,8 @@ struct NativeWorldState {
             m[WorldJournal::Stock]=stocks.ready!=world.stocks.ready?WorldJournal::full[WorldJournal::Stock]:mask(stocks.values,world.stocks.values);
             m[WorldJournal::Material]=ledger.ready!=world.material.ready?WorldJournal::full[WorldJournal::Material]:mask(ledger.values,world.material.values);
             m[WorldJournal::Water]=water.ready!=world.water.ready?WorldJournal::full[WorldJournal::Water]:
-                (uint32_t(water.total!=world.water.total)|(uint32_t(water.count!=world.water.count)<<1)|(mask(water.mass,world.water.mass)<<2)|(mask(water.fraction,world.water.fraction)<<10)|(uint32_t(water.spatial!=world.water.spatial)<<18));
+                (uint32_t(water.total!=world.water.total)|(uint32_t(water.count!=world.water.count)<<1)|(mask(water.mass,world.water.mass)<<2)|(mask(water.fraction,world.water.fraction)<<10)|(uint32_t(water.spatial!=world.water.spatial)<<18)|
+                 (uint32_t(water.boundary_direction!=world.water.boundary_direction||water.boundary_budget!=world.water.boundary_budget)<<19));
             world.journal.mark(m);
         }
     };
