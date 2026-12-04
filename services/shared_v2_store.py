@@ -703,7 +703,7 @@ def require_migration_isolation(current,data,event):
     if event["kind"] in ("import","refund"):
         resident=next(c for c in data["world"]["creatures"] if c["uuid"]==uid)
         expected=None
-        if event["kind"]=="import":
+        if event["kind"]=="import" and ("pursuitTarget" in offer or "breedingTarget" in offer):
             from .shared_boundary_encounter import arrival_rendezvous
             from .shared_resident_clock import rebase,snapshot_clocks
             actor=deepcopy(capsule["creature"])
