@@ -2300,3 +2300,25 @@ class SharedV2StoreTests(unittest.TestCase):
         self.assertTrue(managed["available"])
         self.assertEqual(managed["departures"],[])
 
+
+
+    def test_shared_activity_retains_departure_arrival_and_delivery_ids(self):
+        from services import shared_activity, shared_settlement as settlement
+        capsule=self.export(self.offer())
+        receipt=self.arrival(capsule)
+        source=Worlds(self.src).context();target=Worlds(self.dst).context()
+        pending=shared_activity.page(self.src,source,{self.b:self.pins[self.b]})
+        self.assertEqual([row["kind"] for row in pending["events"]],["resident_export"])
+        settlement.put_once(v2.directory(self.src),"v2-delivery-"+self.id+".json",receipt)
+        delivered=shared_activity.page(self.src,source,{self.b:self.pins[self.b]})
+        self.assertEqual({row["kind"] for row in delivered["events"]},{"resident_export","resident_delivery"})
+        self.assertIn(pending["events"][0],delivered["events"])
+        self.assertEqual(delivered,shared_activity.page(self.src,source,{self.b:self.pins[self.b]}))
+        received=shared_activity.page(self.dst,target,{self.a:self.pins[self.a]})
+        self.assertEqual([row["kind"] for row in received["events"]],["resident_import"])
+        self.assertEqual(received["events"][0]["resident"]["subject"],UID)
+        self.assertEqual(shared_activity.page(self.src,source,{})["events"],[])
+        first=delivered["events"][0]
+        tail=shared_activity.page(self.src,source,{self.b:self.pins[self.b]},
+                                  {k:first[k] for k in ("issuedAt","id")})
+        self.assertEqual(tail["events"],delivered["events"][1:])
