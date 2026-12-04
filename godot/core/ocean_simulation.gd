@@ -5,6 +5,8 @@ const Capacity=preload("res://core/capacity_contract.gd")
 const Visitors=preload("res://core/visitor_capacity.gd")
 # Transient projection only, never part of local creature, lineage or stock roots.
 var visitor_capacity=Visitors.new()
+const SharedGroupMotion=preload("res://core/shared_group_motion.gd")
+var shared_group_motion:Dictionary={}
 const MicroRuntime=preload("res://core/micro_runtime.gd")
 var micro_runtime=MicroRuntime.new()
 const Cognition=preload("res://core/cognition_runtime.gd")
@@ -134,6 +136,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	graph_kernel=null
 	lifecycle_fault=false
 	visitor_capacity.clear()
+	shared_group_motion.clear()
 	micro_runtime.clear()
 	cognition.clear()
 	region_index.clear()
@@ -1275,6 +1278,8 @@ func tick(dt: float = STEP) -> void:
 		return # do not advance a world with rejected graph writes
 	if not world_ready:
 		return
+	if not shared_group_motion.is_empty() and not SharedGroupMotion.active(shared_group_motion,Time.get_unix_time_from_system(),Time.get_ticks_msec()):
+		shared_group_motion.clear()
 	scale_lod.enabled=scale_lod_enabled
 	# Include command-side births/removals before detecting tick crossings.
 	if not region_index.matches_rows(creatures) and not region_index.sync(creatures):
@@ -1734,8 +1739,9 @@ func tick(dt: float = STEP) -> void:
 				observe_reason="local_ecology_goal"
 		# Renewable owner-local group coordination; never override survival.
 		if c.has("sharedGroup") or c.has("sharedGroupProposal") or c.has("sharedGroupLinks"):
-			var group_goal:Dictionary=preload("res://core/shared_school.gd").group_goal(c,life.mode=="natural" and ecology.environment_enabled and ecology.balance.boundary_mode(ecology)=="open")
-			if not group_goal.is_empty() and not anchored and not offscreen and not fleeing and not air_due and (c.action=="cruise" or (c.action=="follow" and observe_reason=="local_ecology_goal")):
+			var route:Dictionary=shared_group_motion.get("rows",{}).get(str(c.uuid),{})
+			var group_goal:Dictionary=preload("res://core/shared_school.gd").group_goal(c,life.mode=="natural" and ecology.environment_enabled and ecology.balance.boundary_mode(ecology)=="open",route)
+			if not group_goal.is_empty() and not anchored and not offscreen and not fleeing and not air_due and not refuge_due and (c.action=="cruise" or (c.action=="follow" and observe_reason=="local_ecology_goal")):
 				desired=(Vector2(group_goal.pos)-p).limit_length(speed)
 				c.action="follow"
 				observe_reason="shared_group_steering"

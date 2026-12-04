@@ -390,6 +390,7 @@ static func adopt(sim,candidate) -> void:
 	sim.world_ready=candidate.world_ready
 	sim.lifecycle_fault=false
 	sim.visitor_capacity.clear()
+	sim.shared_group_motion.clear()
 	sim.region_index.clear()
 	sim.region_index.sync(sim.creatures)
 	sim.region_scheduler=candidate.region_scheduler

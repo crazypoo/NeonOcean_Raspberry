@@ -121,7 +121,7 @@ def project(views,round_value,now):
         for z in graph.get(a,set()):
             if z in graph: graph[z].discard(a)
         graph.pop(a,None)
-    components=[];visited=set()
+    components=[];routes=[];visited=set()
     for seed in sorted(graph):
         if seed in visited or not graph[seed]: continue
         todo=[seed];nodes=set()
@@ -136,20 +136,36 @@ def project(views,round_value,now):
         members=sorted(nodes)
         leader=min(members,key=lambda n:(-ranks[n],n[2],n[0],n[1]))
         edge_ids=sorted({index[(a,z)]["request"] for a in nodes for z in graph[a] if z in nodes})
-        components.append({"id":cap.hash_value({"species":species[seed],"members":members}),
+        component_id=cap.hash_value({"species":species[seed],"members":members})
+        components.append({"id":component_id,
                            "species":species[seed],"members":len(nodes),"owners":len({n[0] for n in nodes}),
                            "leader":leader[2],"leaderOwner":leader[0],"evidenceDigest":cap.hash_value(edge_ids)})
+        # Deterministic shortest path to the elected leader using only
+        # reciprocal signed edges. No fabricated remote position.
+        depth={leader:0};queue=[leader]
+        for node in queue:
+            for peer in sorted(graph[node]):
+                if peer not in depth:
+                    depth[peer]=depth[node]+1;queue.append(peer)
+        for node in members:
+            peers=sorted(graph[node])
+            next_hop=peers[0] if node==leader else min(p for p in peers if depth[p]==depth[node]-1)
+            edge=index[(node,next_hop)]
+            routes.append({"owner":node[0],"scope":node[1],"subject":node[2],
+                           "species":edge["species"],"peer":edge["peer"],"peerOwner":edge["peerOwner"],
+                           "peerScope":edge["peerScope"],"group":edge["group"],"request":edge["request"],
+                           "leader":leader[2],"leaderOwner":leader[0],"component":component_id})
     return {"version":1,"complete":complete,"consistent":consistent,"observedOwners":len(views),"expectedOwners":len(round_value["members"]),
-            "components":components,"edgeDigest":cap.hash_value(reciprocal),
+            "components":components,"routes":sorted(routes,key=lambda row:(row["owner"],row["subject"])),"edgeDigest":cap.hash_value(reciprocal),
             "edgeExpiresAt":min((x["edge"]["expiresAt"] for x in reciprocal),default=None),"writes":False}
 
 class Cache:
     def __init__(self):
-        self.lock=Lock();self.round=None;self.views={};self.votes={}
+        self.lock=Lock();self.round=None;self.views={};self.votes={};self.conflicts={}
     def retain(self,round_value,*bodies):
         with self.lock:
             if self.round!=round_value:
-                self.round=round_value;self.views={};self.votes={}
+                self.round=round_value;self.views={};self.votes={};self.conflicts={}
             for b in bodies:
                 prior=self.views.get(b["owner"])
                 if prior is None or (b["head"],b["issuedAt"])>=(prior[0]["head"],prior[0]["issuedAt"]):
@@ -166,13 +182,18 @@ class Cache:
         body=decision.read_vote(proof,owner,pins,round_value,now)
         with self.lock:
             if self.round!=round_value: return
+            slot=body["decision"]["slot"]
+            if self.conflicts.get(owner,-1)>=slot: return
             old=self.votes.get(owner)
-            if old is not None and old["body"]["decision"]["slot"]==body["decision"]["slot"] and old!=proof:
-                # Conflicting signed observations must not be counted.
-                self.votes.pop(owner,None)
-                raise ValueError("shared group conflicting endorsement")
+            if old is not None:
+                prior_slot=old["body"]["decision"]["slot"]
+                if prior_slot>slot: return
+                if prior_slot==slot and old!=proof:
+                    self.votes.pop(owner,None)
+                    self.conflicts[owner]=slot
+                    raise ValueError("shared group conflicting endorsement")
             self.votes[owner]=proof
-    def summary(self,local_round,online,now=None):
+    def summary(self,local_round,online,now=None,*,owner=None,remaining=None):
         stamp=time.time() if now is None else now
         with self.lock:
             rv=self.round
@@ -188,6 +209,20 @@ class Cache:
                             "confirmedOwners":len(accepted),"expectedOwners":len(rv["members"]),"writes":False}
         if proposed and accepted==rv["members"]:
             result["decision"].update(digest=proposed["digest"],expiresAt=proposed["expiresAt"])
+            if owner in rv["members"] and isinstance(remaining,dict):
+                peers=set(rv["members"])-{owner}
+                # Every current term member must have fresh direct
+                # heartbeat evidence. Movement expires much sooner than
+                # the signed group membership or endorsement window.
+                if peers and peers<=set(remaining) and all(0<remaining[p]<=5000 for p in peers):
+                    expires=min(proposed["expiresAt"],stamp+3.0,
+                                min(b["issuedAt"]+TTL for b in bodies.values()),
+                                stamp+min(remaining[p] for p in peers)/1000)
+                    local=[row for row in result["routes"] if row["owner"]==owner]
+                    if expires>stamp and 0<len(local)<=MAX_ROWS:
+                        result["steering"]={"version":1,"digest":proposed["digest"],
+                                            "expiresAt":expires,"rows":local}
+        result.pop("routes",None)
         # Keep the private status mailbox small; no raw peer roster exported.
         result["componentCount"]=len(result["components"])
         result["components"]=result["components"][:8]

@@ -378,7 +378,16 @@ class Auto:
                 base["localRoster"]={"digest":self.server.roster,"approved":len(self.server.trust.pins)}
             context=getattr(self.server,"contact_scope",None)
             if context is not None:
-                view=context.group_views.summary(local_round,{self.server.identity[1],*endpoints})
+                # A retained signature is not a live connection. Require
+                # matching fresh term echoes before publishing motion hints.
+                active=base.get("localDurableRound")
+                ready={}
+                if active is not None:
+                    for peer,report in rounds.items():
+                        if peer in views and all(report.get(k)==active[k] for k in ("digest","term","membershipEpoch")):
+                            ready[peer]=min(report["remainingMs"],views[peer]["remainingMs"],endpoints[peer]["remainingMs"])
+                view=context.group_views.summary(active,{self.server.identity[1],*ready},
+                    owner=self.server.identity[1],remaining=ready)
                 if view is not None: base["ecologyGroupView"]=view
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))

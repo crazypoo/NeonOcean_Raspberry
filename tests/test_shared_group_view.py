@@ -26,6 +26,14 @@ class GroupViewTests(unittest.TestCase):
         component=result["components"][0]
         self.assertEqual((component["members"],component["owners"],component["leader"]),(3,3,W))
         self.assertEqual(result,view.project(dict(reversed(list(opening.items()))),RV,1010))
+    def test_routes_use_reciprocal_path_to_global_leader(self):
+        result=view.project(self.opening(),RV,1010)
+        routes={row["subject"]:row for row in result["routes"]}
+        self.assertEqual(routes[U]["peer"],V)
+        self.assertEqual(routes[V]["peer"],W)
+        self.assertEqual(routes[W]["peer"],V)
+        self.assertTrue(all(row["leader"]==W for row in routes.values()))
+        self.assertEqual(routes[U]["request"],"1"*64)
     def test_missing_expired_and_conflicting_receipt(self):
         opening=self.opening();opening.pop(C)
         result=view.project(opening,RV,1010)

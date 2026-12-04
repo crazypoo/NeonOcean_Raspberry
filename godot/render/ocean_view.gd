@@ -53,6 +53,7 @@ var graphics_revision: int=0
 var ecology_revision: int=0
 var combat_revision: int=0
 var ecology_poll_timer:=0.0
+var group_motion_timer:=0.0
 var graphics_timer:=0.0
 const BackgroundRuntime=preload("res://core/background_runtime.gd")
 var background_runtime=BackgroundRuntime.new()
@@ -361,6 +362,12 @@ func _process(delta: float) -> void:
 			visual_positions.clear()
 			capture_positions(render_world.creatures)
 			queue_redraw()
+		# Owner thread only, after any committed snapshot adoption and
+		# before synchronous ticks or the next async dispatch.
+		group_motion_timer+=maintenance_debt
+		if group_motion_timer>=0.5 or persistence.shared_v2_revision!=shared_revision:
+			group_motion_timer=0.0
+			poll_group_motion()
 		maintenance_debt=0.0
 		if not sim.world_ready:
 			uninitialized_seconds+=accumulator
@@ -651,6 +658,13 @@ func read_small_json(path: String) -> Dictionary:
 
 func shared_panel_safe() -> bool:
 	return (shared_panel_enabled or shared_atlas_enabled or shared_tile_enabled) and live_capture_safe() and not observation.child_filter and not observe_map_open and not debug_visible and not observation_album.pending and observation_album.worker==null and live_capture.lease_id.is_empty() and not live_capture.pending and live_capture.worker==null and not scope_cache.is_empty()
+
+func poll_group_motion() -> void:
+	if OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or runtime_dir.is_empty() or not sim.world_ready or scope_cache.is_empty() or foreground_scope()!=scope_cache:
+		sim.shared_group_motion.clear()
+		return
+	var revision:int=SharedObservation.owner_revision(OS.get_environment("NEONOCEAN_WORLD_MASTER"))
+	sim.shared_group_motion=preload("res://core/shared_group_motion.gd").read(runtime_dir.path_join("shared-observation-v1.json"),scope_cache,revision,Time.get_unix_time_from_system(),Time.get_ticks_msec(),sim.shared_group_motion)
 
 func poll_shared_observation() -> void:
 	if not shared_panel_safe() or runtime_dir.is_empty():
