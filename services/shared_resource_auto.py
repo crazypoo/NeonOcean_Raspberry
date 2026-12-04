@@ -112,12 +112,45 @@ def validate_boundary(value,source_index):
     return value
 
 
+def receiver_boundary_rows(data,kind,rows):
+    """Fit an unsigned proposal to the current receiver's actual capacity.
+
+    Never modify a signed offer/debit or split an organic particle. Mineral
+    bands remain in the donor's signed-order geometry, with proportional
+    reduction only before the receiver issues its new invitation.
+    """
+    if not rows: return []
+    organic.require_boundary(data)
+    if kind=="organic":
+        slots=max(0,organic.MAX_PARTICLES-len(data["ecology"]["detritus"]))
+        return rows[:slots]
+    if kind!="mineral": raise ValueError("resource auto boundary class")
+    geometry,grid=flux.cells({"data":data})
+    if [(r["id"],r["minDepth"],r["maxDepth"]) for r in rows]!=geometry:
+        return []
+    room=max(0.,100-math.fsum(v for band in grid for v in band))
+    # Use the stricter stored scalar too, retaining a tiny arithmetic margin
+    # rather than relying on the tolerance of the final ledger validation.
+    room=min(room,max(0.,100-stock.number(data["ecology"]["nutrients"],100)))
+    total=math.fsum(r["amount"] for r in rows)
+    if total<=room: return rows
+    room=max(0.,room-1e-9)
+    if room/stock.SCALE<resource.AUTO_MINERAL_MIN: return []
+    factor=room/total
+    fitted=[{**r,"amount":r["amount"]*factor} for r in rows]
+    if math.fsum(r["amount"] for r in fitted)/stock.SCALE<resource.AUTO_MINERAL_MIN:
+        return []
+    return fitted
+
+
 def candidates(data,inventory,id,source_index,*,boundary=False,rotation=0):
     """Round-robin among admissible resource classes on one owner mailbox."""
     options={"stock":choose(data,inventory["stocks"],id)}
     if boundary and "boundary" in inventory:
         view=validate_boundary(inventory["boundary"],source_index)
-        for kind in ("organic","mineral"): options[kind]=view[kind]
+        for kind in ("organic","mineral"):
+            try: options[kind]=receiver_boundary_rows(data,kind,view[kind])
+            except (ValueError,KeyError,TypeError): options[kind]=[]
     order=resource.KINDS
     for kind in order[rotation%len(order):]+order[:rotation%len(order)]:
         rows=options.get(kind)
