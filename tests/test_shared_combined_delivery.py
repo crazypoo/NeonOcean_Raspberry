@@ -169,6 +169,28 @@ class CombinedDeliveryTests(unittest.TestCase):
         # The roster gate is a new-debit gate, not an imported-credit gate.
         self.assertTrue(frame.managed_export_allowed(self.runtime,{"kind":"import"},scope,2,{}))
 
+    def test_roster_status_is_redacted_and_expires_with_endpoints(self):
+        from services import shared_status as status
+        a,b,c=["a"*64,"b"*64,"c"*64]
+        local="d"*64
+        scope={"worldId":"legacy","worldEpoch":3}
+        base={"members":3,"ecologyWrites":False,"controlRevision":2,
+              "localRoster":{"digest":local,"approved":4},
+              "authenticatedEndpoints":{p:{"address":"192.168.1."+str(i+10),"remainingMs":r}
+                  for i,(p,r) in enumerate(((a,1000),(b,4000),(c,5000)))},
+              "authenticatedRosters":{a:local,b:"e"*64}}
+        status.publish(self.runtime,scope,base,now=1000)
+        result=status.query(self.runtime,scope,now=1000,control_revision=2)
+        self.assertEqual(result["rosterStatus"],{"approved":4,"compatibleOnline":3,
+            "matching":1,"different":1,"legacy":1})
+        self.assertFalse(result["ecologyWrites"])
+        for private in ("localRoster","authenticatedEndpoints","authenticatedRosters"):
+            self.assertNotIn(private,result)
+        self.assertEqual(status.query(self.runtime,scope,now=1002,control_revision=2)["rosterStatus"],
+            {"approved":4,"compatibleOnline":2,"matching":0,"different":1,"legacy":1})
+        self.assertEqual(status.query(self.runtime,scope,now=1005,control_revision=2)["rosterStatus"],
+            {"approved":4,"compatibleOnline":0,"matching":0,"different":0,"legacy":0})
+
     def test_matching_roster_is_required_only_for_roster_bound_addresses(self):
         import ipaddress
         from services import shared_status, shared_contract as wire
