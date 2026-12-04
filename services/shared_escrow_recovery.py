@@ -157,11 +157,11 @@ RECEIPT_LIMIT=4096
 
 
 def receipt_reply(master,scope,key,owner,remote,pins,sock,guard):
-    """Return only an already committed target import receipt.
+    """Return only an already committed target import, resource credit or refusal receipt.
 
     This independent read-only route does not require an active migration
     lane or compatible current simulation descriptor. No source capsule,
-    refusal, snapshot, new invitation or mutation can be returned.
+    snapshot, new invitation or mutation can be returned.
     """
     if not guard(): raise ValueError("receipt recovery policy")
     request=tls.receive(sock,RECEIPT_LIMIT)
@@ -297,7 +297,8 @@ def queue_resource_terminal(master,scope,key,pins,debit,receipt,policy,guard,run
         if not admitted or not guard() or worlds.context()!=scope or worlds.transitioning(): return False
         root=worlds.world_root(scope["worldId"])
         cfg=frame.read_config(frame_config)
-        if cfg["worldRoot"]!=str(root.resolve()) or cfg["identityRoot"]!=str(Path(key).parent.resolve()):
+        from . import shared_identity as keys
+        if cfg["worldRoot"]!=str(root.resolve()) or keys.device(cfg["identityRoot"])[0]!=key:
             raise ValueError("resource recovery frame binding")
         if not frame.policy_allowed(frame_config,{"NEONOCEAN_SHARED_POLICY":str(policy)},peer=o["target"]):
             return False
