@@ -135,6 +135,40 @@ class CombinedDeliveryTests(unittest.TestCase):
         with self.assertRaises(ValueError): shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1003)
 
 
+    def test_automatic_debit_checks_current_local_and_remote_roster(self):
+        from services import shared_contract as wire, shared_tls as tls, shared_status
+        _,owner,_,_,_=tls.certificate(self.root/"donor")
+        _,target,_,certificate,_=tls.certificate(self.root/"receiver")
+        _,extra,_,third,_=tls.certificate(self.root/"third")
+        digest=wire.roster_digest([owner,target])
+        policy=self.root/"policy.json"
+        p={"enabled":True,"address":"192.168.1.10","network":"192.168.1.0/24",
+           "port":5000,"certificates":[certificate.read_text()]}
+        atomic_private(policy,tx.canonical(p))
+        lane={**self.base,"peerAddress":None,"discoverOfferPath":str(self.root/"offer"),
+              "fetchTargetSnapshot":True,"publishSourceSnapshot":True,"cycleOffers":True}
+        atomic_private(self.resident,tx.canonical(lane))
+        group={"version":3,"dynamicPeerAddresses":True,"topologyRoster":digest,
+               "lanes":[{"peer":target,"kind":"resident","direction":"source","config":str(self.resident)}]}
+        atomic_private(self.parent,tx.canonical(group))
+        env={"NEONOCEAN_SHARED_POLICY":str(policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.parent)}
+        scope={"worldId":"legacy","worldEpoch":3}
+        offered={"body":{"source":owner,"target":target}}
+        def eligible():
+            return frame.dynamic_peer_available(self.runtime,offered,scope,2,"resident",env=env)
+        base={"members":1,"ecologyWrites":False,"controlRevision":2,
+              "authenticatedEndpoints":{target:{"address":"192.168.1.11","remainingMs":5000}}}
+        shared_status.publish(self.runtime,scope,base)
+        self.assertFalse(eligible())
+        shared_status.publish(self.runtime,scope,{**base,"authenticatedRosters":{target:wire.roster_digest([owner,target,extra])}})
+        self.assertFalse(eligible())
+        shared_status.publish(self.runtime,scope,{**base,"authenticatedRosters":{target:digest}})
+        self.assertTrue(eligible())
+        atomic_private(policy,tx.canonical({**p,"certificates":[certificate.read_text(),third.read_text()]}))
+        self.assertFalse(eligible())
+        # The roster gate is a new-debit gate, not an imported-credit gate.
+        self.assertTrue(frame.managed_export_allowed(self.runtime,{"kind":"import"},scope,2,{}))
+
     def test_matching_roster_is_required_only_for_roster_bound_addresses(self):
         import ipaddress
         from services import shared_status, shared_contract as wire
