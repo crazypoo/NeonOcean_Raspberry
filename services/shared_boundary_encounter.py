@@ -296,7 +296,8 @@ def ready_actor(data,actor,kind):
         return False
     if kind in ("pursuit","defense") and not eco.get("predation_enabled"): return False
     if kind=="pursuit" and (actor.get("satiety",100)>=80 or actor["uuid"] in eco.get("hunt_cooldown",{})): return False
-    if kind=="school" and (not actor["spec"].get("school") or actor.get("satiety",0)<60): return False
+    if kind=="school" and (not actor["spec"].get("school") or actor.get("satiety",0)<60
+            or actor.get("health",0)<55 or actor.get("energy",0)<30 or actor.get("environment_risk")): return False
     if kind=="territory" and (eco.get("territory_enabled") is False or actor["spec"].get("shape") not in PREFERRED
             or float(data["territory"].get("cooldowns",{}).get(actor["uuid"],0))>data["territory"]["clock"]
             or actor["uuid"] in data["territory"].get("retreats",{})): return False
@@ -349,6 +350,10 @@ def interaction_target_ready(data,value,side,food,biome,actor=None):
                 and row.get("health",0)>=50 and row.get("energy",0)>30 and math.hypot(point(row["pos"])[0]-x,point(row["pos"])[1]-y)<=200
                 for row in data["world"]["creatures"]): return False
     elif kind=="school":
+        # Family-only groups cannot be assembled from unrelated founders.
+        # A source resident with parents is already excluded by migration.
+        organization=other["spec"].get("social",{}).get("organization",{})
+        if organization.get("groupStyle")=="family": return False
         if (species!=other["spec"]["id"] or not other["spec"].get("school")
                 or other.get("health",0)<55 or other.get("energy",0)<30
                 or other.get("action") in ("escape","surface","retreat","combat_retreat","defend","intervene","pursuit")
@@ -365,6 +370,9 @@ def interaction_target_ready(data,value,side,food,biome,actor=None):
                 or math.hypot(x-sx,y-sy)>radius or (sx if side=="left" else 1280-sx)>radius
                 or site["id"] in data["territory"].get("contests",{})):
             return False
+        if (other.get("action") in ("escape","surface","courtship","retreat","challenge") or other.get("partner_uuid")
+                or other["uuid"] in data["territory"].get("retreats",{})
+                or float(data["territory"].get("cooldowns",{}).get(other["uuid"],0))>data["territory"]["clock"]): return False
     return True
 
 

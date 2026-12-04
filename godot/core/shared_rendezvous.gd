@@ -61,7 +61,7 @@ static func birth_details(reservation:Dictionary,parents:Array) -> Dictionary:
 
 # An event is emitted only by the existing successful native-facing
 # encounter path. A selected target is not a completed encounter.
-static func complete(c:Dictionary,kind:String,uid:String,clock:float,live:Dictionary,enabled:bool) -> Dictionary:
+static func complete(c:Dictionary,kind:String,uid:String,clock:float,live:Dictionary,enabled:bool,terminal:bool=true) -> Dictionary:
 	if target(c,kind,clock,live,enabled,true)!=uid:
 		return {}
 	var hint:Dictionary=c.sharedRendezvous
@@ -70,5 +70,8 @@ static func complete(c:Dictionary,kind:String,uid:String,clock:float,live:Dictio
 		consume(c,kind)
 		return {}
 	var evidence:Dictionary={"sharedRequest":request,"sharedActor":str(c.uuid),"sharedTarget":uid}
-	consume(c,kind)
+	# A lethal-enabled hunt can require several contacts. Keep the original
+	# deadline (never extend it) through intermediate injuries.
+	if terminal:
+		consume(c,kind)
 	return evidence

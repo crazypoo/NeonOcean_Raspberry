@@ -213,6 +213,11 @@ func pursuit_capture(root:String) -> bool:
 		return false
 	sim.ecology.resolve_hunts(sim,live)
 	var injured:float=float(prey.health)
+	# Where a signed arrival hint exists, an injury cannot consume its
+	# terminal provenance before the subsequent native capture.
+	if request.has("request") and actor.get("sharedRendezvous",{}).get("request")!=request.request:
+		push_error("shared capture lost arrival provenance after injury")
+		return false
 	if injured>=100.0 or injured<=0.0 or sim.life.deaths!=opening_deaths or sim.lifecycle_fault:
 		push_error("shared capture nonlethal injury")
 		return false
@@ -229,6 +234,9 @@ func pursuit_capture(root:String) -> bool:
 	sim.ecology.hunt_cooldown.erase(actor.uuid)
 	sim.ecology.hunt_targets[actor.uuid]=prey.uuid
 	sim.ecology.resolve_hunts(sim,live)
+	if request.has("request") and actor.has("sharedRendezvous"):
+		push_error("shared capture terminal arrival not consumed")
+		return false
 	if sim.lifecycle_fault or sim.life.deaths!=opening_deaths+1 or sim.life.lineage[prey.uuid].get("death_cause")!="predation" or live.has(prey.uuid):
 		push_error("shared capture atomic death")
 		return false

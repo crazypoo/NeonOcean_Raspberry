@@ -95,6 +95,16 @@ func record_shared_schooling(sim,live:Dictionary,eco) -> void:
 		var peer:Dictionary=live[uid]
 		if peer.spec!=c.spec or not eco.runtime_region_pair(c.spec,peer.spec) or float(c.health)<55.0 or float(peer.health)<55.0 or float(c.energy)<30.0 or float(peer.energy)<30.0:
 			continue
+		var policy:Dictionary=organization(c.spec)
+		var style:String=str(policy.get("groupStyle","loose"))
+		if style=="family" and not (c.parents.has(peer.uuid) or peer.parents.has(c.uuid) or c.parents.any(func(id):return peer.parents.has(id))):
+			continue
+		# Organized schools must have a real planner relationship, not merely
+		# two nearby swimmers with coincident headings.
+		if style!="loose" and group_targets.get(c.uuid,"")!=uid and group_targets.get(uid,"")!=c.uuid:
+			continue
+		if bool(c.get("environment_risk",false)) or bool(peer.get("environment_risk",false)):
+			continue
 		if c.action not in ["cruise","follow"] or peer.action not in ["cruise","follow"] or c.pos.distance_squared_to(peer.pos)>2025.0:
 			continue
 		var v:Vector2=c.vel

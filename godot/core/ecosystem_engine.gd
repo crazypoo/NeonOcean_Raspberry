@@ -775,10 +775,23 @@ func resolve_hunts(sim, live: Dictionary) -> void:
 			# selection or an externally requested damage amount.
 			var Rendezvous=preload("res://core/shared_rendezvous.gd")
 			var participants:Dictionary={str(prey.uuid):prey}
-			var encounter:Dictionary=Rendezvous.complete(predator,"pursuit",str(prey.uuid),clock,participants,sim.life.mode=="natural" and predation_enabled and environment_enabled)
+			var shared_enabled:bool=sim.life.mode=="natural" and predation_enabled and environment_enabled
+			var killed:bool=lethal and float(prey.health)<=0.0
+			var terminal:bool=not lethal or killed
+			var encounter:Dictionary=Rendezvous.complete(predator,"pursuit",str(prey.uuid),clock,participants,shared_enabled,terminal)
 			if not encounter.is_empty():
-				encounter["sharedOutcome"]="killed" if lethal and float(prey.health)<=0.0 else "injured"
+				encounter["sharedOutcome"]="killed" if killed else "injured"
 				extra.merge(encounter)
+			# Each actual contributing pack member may own a different signed
+			# arrival. Attribute its participation without applying another
+			# injury or food credit, or increasing the capture counter.
+			for member in members:
+				if member.uuid==predator.uuid:
+					continue
+				var evidence:Dictionary=Rendezvous.complete(member,"pursuit",str(prey.uuid),clock,participants,shared_enabled,terminal)
+				if not evidence.is_empty():
+					evidence.merge({"target":prey.uuid,"sharedOutcome":"killed" if killed else "injured"})
+					sim.life.emit(sim,"creature.eco.shared_capture",member,"Team!",evidence)
 			var accepted_roles:Dictionary={}
 			if sim.cognition.supports_team(sim,predator) and members.size()>1:
 				extra["cognitionRoles"]=sim.cognition.committed_roles(members,pack_targets,str(prey.uuid),sim.cognition.clock_for(sim),accepted_roles)

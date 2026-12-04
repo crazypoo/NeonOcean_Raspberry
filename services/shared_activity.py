@@ -160,8 +160,8 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                     pair={owner:pins[owner],peer:pins[peer]}
                     body,offer=cap.read_capsule(capsule,pair)
                     verify_receipt(arrival["receipt"],capsule,offer,pair)
-                    target=offer.get("pursuitTarget") if kind=="creature.eco.capture" else offer.get("breedingTarget")
-                    if kind=="creature.eco.capture" and offer.get("interaction",{}).get("kind")=="pursuit":
+                    target=offer.get("pursuitTarget") if kind in ("creature.eco.capture","creature.eco.shared_capture") else offer.get("breedingTarget")
+                    if kind in ("creature.eco.capture","creature.eco.shared_capture") and offer.get("interaction",{}).get("kind")=="pursuit":
                         target=offer["interaction"]["target"]
                     if purpose is not None:
                         if offer.get("interaction",{}).get("kind")!=purpose: continue

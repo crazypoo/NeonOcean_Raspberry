@@ -85,7 +85,7 @@ def encounter_payload(event):
     kind=event.get("type");uid=event.get("uuid")
     if not isinstance(request,str) or not re.fullmatch(r"[0-9a-f]{64}",request): return None
     if not valid_request_id(actor) or not valid_request_id(target) or actor==target: return None
-    if kind=="creature.eco.capture":
+    if kind in ("creature.eco.capture","creature.eco.shared_capture"):
         if uid!=actor or event.get("target")!=target: return None
         outcome=event.get("sharedOutcome","encounter")
         if outcome not in ("encounter","injured","killed"): return None

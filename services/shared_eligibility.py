@@ -11,7 +11,20 @@ from .world_migration import THERMAL, validate_body_index
 # Only for an explicit shared encounter or its retained ownership trail.
 # Existing habitat_profile_audit_v1 modeled bounds; not empirical tolerances.
 TRANSFER_THERMAL={**THERMAL,"shark":(10,30),"sperm_whale":(2,28),"pilot_whale":(5,28),
-                  "common_octopus":(10,28),"clownfish":(22,31)}
+                  "common_octopus":(10,28),"clownfish":(22,31),
+                  # Explicit modeled bounds from habitat_profile_audit_v1.
+                  # Extended encounter/ownership trail only, not ordinary migration.
+                  "greenland_shark":(-2,10),"tiger_shark":(20,30),
+                  "dolphin":(8,30),"pacific_white_sided_dolphin":(6,21),
+                  "beluga":(-2,12),"harbor_porpoise":(2,20),
+                  "neon_fish":(18,29),"pacific_sardine":(9,24),
+                  "atlantic_herring":(3,18),"atlantic_mackerel":(5,20),
+                  "indian_mackerel":(22,31),"arctic_cod":(-2,7),
+                  "antarctic_silverfish":(-2,5),"capelin":(-2,10),
+                  "octopus":(5,29),"giant_pacific_octopus":(5,16),
+                  "crab":(8,30),"hermit_crab":(15,30),"seahorse":(15,29),
+                  "japanese_spider_crab":(5,18),"american_lobster":(0,20),
+                  "caribbean_spiny_lobster":(22,30)}
 
 def active_rendezvous(data,resident):
     """A bounded local encounter preference, never a remote reservation.

@@ -136,3 +136,19 @@ class BoundaryEncounterTests(unittest.TestCase):
         b["data"]["life"]["lineage"][OTHER]["species_id"]="gray_seal"
         prey["protected"]=True
         self.assertIsNone(pursuit_target(a,b,UID,REPO,side="left",now=1001))
+
+    def test_extended_thermal_profiles_match_audited_model(self):
+        import json
+        from services.shared_eligibility import TRANSFER_THERMAL
+        profiles=json.loads((REPO/"godot/data/habitat_profile_audit_v1.json").read_text())["entries"]
+        for species,bounds in TRANSFER_THERMAL.items():
+            self.assertEqual(list(bounds),profiles[species]["temperatureC"],species)
+
+    def test_pack_member_evidence_uses_own_arrival(self):
+        from services import background_events as events
+        event={"type":"creature.eco.shared_capture","uuid":UID,"target":OTHER,
+               "sharedRequest":"c"*64,"sharedActor":UID,"sharedTarget":OTHER,"sharedOutcome":"killed"}
+        raw=events.encounter_payload(event)
+        self.assertIsNotNone(raw)
+        self.assertEqual(events.decode_encounter(raw,event["type"],UID)["outcome"],"killed")
+        self.assertIsNone(events.encounter_payload({**event,"uuid":OTHER}))
