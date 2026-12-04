@@ -24,7 +24,7 @@ class Context:
         self.master=Path(master);self.scope=dict(scope);self.policy=Path(policy);self.repo=Path(repo)
         self.runtime=Path(runtime);self.frame_config=Path(frame_config);self.delivery=Path(delivery)
         self.epoch=epoch
-        self.cold_cursors={};self.recovery_turn=0
+        self.cold_cursors={};self.recovery_turns={}
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
                   "NEONOCEAN_SHARED_MEMBERSHIP_EPOCH":epoch}
     def root(self,key,remote,guard):
@@ -122,8 +122,8 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 receipt_only=False
                 # Alternate cold receipt-only recovery with normal contact.
                 # Never redeliver a retired attempt as a new strike.
-                context.recovery_turn+=1
-                if prior is None and context.recovery_turn%2==0:
+                context.recovery_turns[remote]=1-context.recovery_turns.get(remote,0)
+                if prior is None and context.recovery_turns[remote]==0:
                     prior,cursor=contact.cold_page(store.db,remote,context.cold_cursors.get(remote,""))
                     context.cold_cursors[remote]=cursor
                     receipt_only=prior is not None
