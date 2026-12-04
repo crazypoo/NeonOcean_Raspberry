@@ -12,6 +12,20 @@ struct WaterState {
     static constexpr int columns=8;
     using Horizontal=std::array<double,columns>;
     std::array<Horizontal,limit> spatial{};
+    // -2: legacy/absent, -1: explicitly empty, 0: right, 1: left.
+    // Opportunity is a scheduling limit, not another mass pool.
+    int boundary_direction=-2;
+    std::array<double,limit> boundary_budget{};
+    void reset_boundary(bool absent=false){boundary_direction=absent?-2:-1;boundary_budget.fill(0);}
+    bool restore_boundary(int direction,const double *amounts,int n){
+        if(direction< -2||direction>1||(direction<0?n!=0:(count<=0||n!=count||!amounts)))return false;
+        std::array<double,limit> next{};
+        for(int i=0;i<n;++i){
+            if(!std::isfinite(amounts[i])||amounts[i]<0||amounts[i]>10)return false;
+            next[i]=amounts[i];
+        }
+        boundary_direction=direction;boundary_budget=next;return true;
+    }
     static Horizontal uniform(){Horizontal out{};out.fill(1.0/columns);return out;}
     // Fractions partition the existing layer mass; not an additional pool.
     bool restore_spatial(const double *values,int n){
@@ -36,6 +50,8 @@ struct WaterState {
         if(n&&std::abs(sum-opening)>0.0001)return false;
         total=opening;count=n;mass=values;fraction=parts;ready=true;
         for(auto &row:spatial)row=uniform();
+        reset_boundary();
+        if(n==0)reset_boundary(true);
         return true;
     }
     bool mix(double rate){
@@ -88,6 +104,24 @@ struct WaterState {
         }
         if(std::abs(after-before)>1e-7*std::max(1.0,before))return false;
         spatial=weights;mass=next;return true;
+    }
+    bool advect_shared(double vx,double vy,double dt){
+        if(!ready||count<=0||!std::isfinite(vx)||!std::isfinite(vy)||!std::isfinite(dt)||dt<=0){
+            reset_boundary();return false;
+        }
+        const int direction=vx>0?0:vx<0?1:-1;
+        const int cell=direction==0?columns-1:0;
+        const double portion=std::min(0.1,std::min(std::abs(vx),4.5)*dt/320.0);
+        std::array<double,limit> added{};
+        if(direction>=0)for(int i=0;i<count;++i)added[i]=mass[i]*spatial[i][cell]*portion;
+        if(!advect_2d(vx,vy,dt)){reset_boundary();return false;}
+        if(direction<0){reset_boundary();return true;}
+        auto prior=boundary_budget;
+        const bool same=boundary_direction==direction;
+        reset_boundary();boundary_direction=direction;
+        for(int i=0;i<count;++i)
+            boundary_budget[i]=std::min(std::min(10.0,mass[i]*spatial[i][cell]*0.1),(same?prior[i]:0.0)+added[i]);
+        return true;
     }
     bool transfer(MaterialState &ledger,double expected,int index,double requested,bool deposit,bool external,const double *opening,double &applied){
         if(!ready||!ledger.ready||total!=expected||!std::isfinite(requested)||requested<0||index< -1||index>=count||(count>0&&index<0))return false;
