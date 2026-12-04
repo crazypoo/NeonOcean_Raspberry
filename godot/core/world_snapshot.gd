@@ -417,6 +417,12 @@ static func adopt(sim,candidate) -> void:
 		sim.bind_native_membership()
 		sim.bind_native_vitals()
 		sim.bind_native_graph()
+	# A reference/old-ABI runtime cannot carry forward positive restored
+	# native opportunity. Detached staging must not become a live owner.
+	var column=sim.ecology.habitat.column
+	if not column.rows.is_empty() and (column.native_kernel==null or not column.native_kernel.has_method("water_boundary_checkpoint")):
+		if not column.shared_boundary_budget.is_empty() or OS.get_environment("NEONOCEAN_SHARED_RESOURCE_FRAME")=="1":
+			column.reset_shared_boundary()
 
 static func restore(sim,data: Dictionary,diagnostic:Dictionary={}) -> bool:
 	var candidate=prepare(sim,data,false,diagnostic)
