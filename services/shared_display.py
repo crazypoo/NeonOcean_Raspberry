@@ -103,7 +103,7 @@ def tile_agreement(preview_value,status,local_roster,local_revision):
     endpoints=status.get("authenticatedEndpoints",{})
     rosters=status.get("authenticatedRosters",{})
     tiles=status.get("authenticatedTileRevisions",{})
-    return (set(endpoints)==peers and set(rosters)==peers and set(tiles)==peers
+    return (status.get("members")==len(peers) and set(endpoints)==peers and set(rosters)==peers and set(tiles)==peers
             and all(rosters[p]==local_roster and tiles[p]==local_revision for p in peers))
 
 
