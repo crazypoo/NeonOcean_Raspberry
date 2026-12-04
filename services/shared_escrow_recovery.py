@@ -124,3 +124,90 @@ def fetch(identity_root,trust,network,address,port,kind):
     if cap.verify("pending-escrow-recovery",answer["proof"],remote,pins)!=expected:
         raise ValueError("escrow recovery proof binding")
     return read_payload(payload,kind,remote,owner,pins)
+
+
+RESIDENT_QUERIES={"escrow_query_v2","escrow_refused_v2","escrow_refunded_v2","escrow_delivered_v2"}
+RESOURCE_QUERIES={"resource_query_v2","resource_refunded_v2","resource_settled_v2","resource_cancelled_v2"}
+
+
+def historical(endpoint,request,kind):
+    """Resolve a committed historical proof by exact ID and offer digest.
+
+    A rotating or bootstrap listener may serve an earlier transaction only
+    when that transaction belongs to its authenticated peer and active
+    owner scope. No network request changes a world or creates a receipt.
+    """
+    queries=RESIDENT_QUERIES if kind=="resident" else RESOURCE_QUERIES
+    digest_key="digest" if kind=="resident" else "offerDigest"
+    if (not isinstance(request,dict) or request.get("kind") not in queries
+            or set(request)!={"kind","id",digest_key} or not wire.hex64(request["id"])
+            or not wire.hex64(request[digest_key])):
+        return None
+    endpoint.require_policy()
+    worlds=Worlds(endpoint.master)
+    root=worlds.world_root(endpoint.scope["worldId"])
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,endpoint.scope,endpoint.key)
+        id=request["id"];op=request["kind"]
+        if kind=="resident":
+            row_kind=v2.retained_kind(store.db,id)
+            if row_kind not in ("export","import","refusal"): return None
+            event=v2.existing(store.db,id,row_kind)
+            capsule=event["capsule"];body,o=cap.read_capsule(capsule,endpoint.pins)
+            if cap.hash_value(body["offer"])!=request[digest_key]: raise ValueError("historical resident offer digest")
+            source=row_kind=="export"
+            if (o["source"] if source else o["target"])!=endpoint.owner or (o["target"] if source else o["source"])!=endpoint.remote or (body["sourceScope"] if source else o["targetScope"])!=auth["scope"]:
+                raise ValueError("historical resident owner scope")
+            from .shared_v2_link import verify_receipt
+            from . import shared_settlement as settlement
+            if source:
+                refund=v2.existing(store.db,v2.refund_id(capsule),"refund")
+                if refund is not None:
+                    refused=v2.verify_terminal_event(refund)
+                    cap.verify_refusal(capsule,refused,endpoint.pins)
+                    if op=="escrow_refunded_v2":
+                        result=cap.signed("refunded",{"version":2,"id":id,"offerDigest":request[digest_key],"refusalDigest":cap.hash_value(refused)},endpoint.key)
+                    elif op=="escrow_query_v2": result={**request,"kind":"escrow_result_v2","payload":None}
+                    else: return None
+                else:
+                    try: receipt=settlement.private_read(v2.directory(root)/("v2-delivery-"+id+".json"))
+                    except FileNotFoundError: receipt=None
+                    if receipt is not None: verify_receipt(receipt,capsule,o,endpoint.pins)
+                    if op=="escrow_delivered_v2" and receipt is not None:
+                        result=cap.signed("delivered",{"version":2,"id":id,"offerDigest":request[digest_key],"receiptDigest":cap.hash_value(receipt)},endpoint.key)
+                    elif op=="escrow_query_v2": result={**request,"kind":"escrow_result_v2","payload":capsule}
+                    else: return None
+            elif row_kind=="import" and op=="escrow_query_v2":
+                result={**request,"kind":"escrow_result_v2","payload":verify_receipt(event["receipt"],capsule,o,endpoint.pins)}
+            elif row_kind=="refusal" and op=="escrow_refused_v2":
+                result=cap.verify_refusal(capsule,v2.verify_terminal_event(event),endpoint.pins)
+            else: return None
+        else:
+            rows={k:journal.existing(store.db,k,id) for k in journal.KINDS}
+            found=[r for r in rows.values() if r is not None]
+            if not found: return None
+            for event in found:
+                o,_,historical_pins=journal.verify(event)
+                journal.bind_owner(event,o,historical_pins,auth)
+                offered=event["debit"] if event["kind"]=="resource_cancel" else event["debit"]["body"]["offer"]
+                if historical_pins!=endpoint.pins or cap.hash_value(offered)!=request[digest_key]:
+                    raise ValueError("historical resource owner or offer binding")
+            debit=rows["resource_debit"];credit=rows["resource_credit"];refused=rows["resource_refuse"]
+            settled=rows["resource_settle"];refund=rows["resource_refund"];cancel=rows["resource_cancel"]
+            if op=="resource_settled_v2" and settled is not None:
+                result=cap.signed("resource-v2-settled",{"version":2,"id":id,"offerDigest":request[digest_key],"receiptDigest":cap.hash_value(settled["receipt"])},endpoint.key)
+            elif op=="resource_refunded_v2" and refund is not None: result=refund["receipt"]
+            elif op=="resource_cancelled_v2" and cancel is not None: result=cancel["receipt"]
+            elif op=="resource_query_v2":
+                payload=None
+                if credit is not None: payload=credit["receipt"]
+                elif refused is not None: payload=refused["receipt"]
+                elif debit is not None and refund is None: payload=debit["debit"]
+                result={**request,"kind":"resource_result_v2","payload":payload}
+            else: return None
+    finally: store.close()
+    endpoint.require_policy()
+    if worlds.context()!=endpoint.scope or worlds.transitioning(): raise ValueError("historical escrow activation changed")
+    return result
