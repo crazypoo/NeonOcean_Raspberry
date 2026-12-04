@@ -23,6 +23,15 @@ MAX_GENERATION=31
 
 def generation(offer):
     """Legacy first transfer=0, legacy return=1; subsequent returns explicit."""
+    if "forwardOf" in offer:
+        ref=offer["forwardOf"]
+        if ("returnOf" in offer or not isinstance(ref,dict)
+                or set(ref)!={"id","capsuleDigest","generation","previousSource","sourceScope","receiptDigest"}
+                or not all(wire.hex64(ref[k]) for k in ("id","capsuleDigest","previousSource","sourceScope","receiptDigest"))
+                or ref["id"]==offer["id"] or ref["previousSource"] in (offer["source"],offer["target"])
+                or type(ref["generation"]) is not int or not 1<=ref["generation"]<=MAX_GENERATION):
+            raise ValueError("v2 forward generation")
+        return ref["generation"]
     prior=offer.get("returnOf")
     if prior is None: return 0
     if not isinstance(prior,dict) or set(prior) not in ({"id","capsuleDigest"},{"id","capsuleDigest","generation"}):
@@ -65,7 +74,7 @@ def scope(owner,world_id,path_digest):
         raise ValueError("v2 world identity")
     return hash_value({"owner":owner,"world":world_id,"pathDigest":path_digest})
 
-def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None,archived_tombstone=None,pursuit_target=None,breeding_target=None):
+def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=None,target_activation=None,entry_side=None,archived_tombstone=None,pursuit_target=None,breeding_target=None,forward_of=None):
     owner=wire.identity(keys.public_key(key))
     if not all(wire.hex64(v) for v in (source,id,world_scope)) or source==owner or not isinstance(subject,str) or not UUID.fullmatch(subject):
         raise ValueError("v2 offer identity")
@@ -85,6 +94,10 @@ def offer(snapshot,repo,key,world_scope,source,subject,id,now=None,*,return_of=N
         "headDigest":plan.hash_snapshot(data),"headSavedAt":snapshot["savedAt"],
         "issuedAt":stamp,"expiresAt":stamp+OFFER_SECONDS,"descriptor":desc}
     if return_of is not None: body["returnOf"]=return_of
+    if forward_of is not None:
+        body["forwardOf"]=forward_of
+        generation(body)
+        if entry_side is None or target_activation is None: raise ValueError("v2 forward requires activated seam")
     if target_activation is not None: body["targetActivation"]=validate_activation(target_activation)
     if entry_side is not None:
         if entry_side not in ("left","right") or target_activation is None: raise ValueError("v2 entry side or activation")
@@ -109,13 +122,16 @@ def validate_activation(value):
 def read_offer(envelope,pins):
     body=envelope["body"]
     fields={"version","id","source","target","targetScope","subject","head","headDigest","headSavedAt","issuedAt","expiresAt","descriptor"}
-    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide","pursuitTarget","breedingTarget"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
+    if not fields<=set(body) or set(body)-fields-{"returnOf","targetActivation","entrySide","pursuitTarget","breedingTarget","forwardOf"} or type(body["version"]) is not int or body["version"]!=2 or not all(wire.hex64(body[k]) for k in ("id","source","target","targetScope","headDigest")) or body["source"]==body["target"] or not isinstance(body["subject"],str) or not UUID.fullmatch(body["subject"]) or type(body["head"]) is not int or not 1<=body["head"]<=tx.MAX_REV:
         raise ValueError("v2 offer fields")
     if any(type(body[k]) not in (int,float) or not math.isfinite(body[k]) or body[k]<0 for k in ("headSavedAt","issuedAt","expiresAt")) or body["expiresAt"]!=body["issuedAt"]+OFFER_SECONDS or not 0<=body["issuedAt"]-body["headSavedAt"]<=120:
         raise ValueError("v2 offer clock binding")
     if "returnOf" in body:
         if body["returnOf"] is None: raise ValueError("v2 return generation")
         generation(body)
+    if "forwardOf" in body:
+        generation(body)
+        if "entrySide" not in body or "targetActivation" not in body: raise ValueError("v2 forward requires activated seam")
     if "targetActivation" in body: validate_activation(body["targetActivation"])
     if "entrySide" in body and (body["entrySide"] not in ("left","right") or "targetActivation" not in body): raise ValueError("v2 entry side or activation")
     if "pursuitTarget" in body and ("entrySide" not in body or "returnOf" in body or not isinstance(body["pursuitTarget"],str) or not UUID.fullmatch(body["pursuitTarget"]) or body["pursuitTarget"]==body["subject"]):
@@ -185,6 +201,7 @@ def debit(source,target,offered,key,pins,world_scope,repo,now=None,*,returning=F
     o=read_offer(offered,pins);owner=wire.identity(keys.public_key(key))
     if returning!=("returnOf" in o): raise ValueError("v2 return authorization")
     if owner!=o["source"] or not wire.hex64(world_scope): raise ValueError("v2 source owner")
+    if "forwardOf" in o and o["forwardOf"]["sourceScope"]!=world_scope: raise ValueError("v2 forward source scope")
     stamp=time.time() if now is None else now
     if type(stamp) not in (int,float) or not math.isfinite(stamp) or not o["issuedAt"]-CLOCK_SKEW<=stamp<o["expiresAt"]:
         raise ValueError("v2 offer expired or clock skew")
@@ -224,6 +241,7 @@ def read_capsule(capsule,pins):
     if set(body)!={"version","offer","sourceScope","sourceHead","sourceDigest","creature","lineage","visual","clocks","mass"} or type(body["version"]) is not int or body["version"]!=2 or not wire.hex64(body["sourceScope"]) or not wire.hex64(body["sourceDigest"]) or type(body["sourceHead"]) is not int or not 1<=body["sourceHead"]<=tx.MAX_REV:
         raise ValueError("v2 escrow fields")
     o=read_offer(body["offer"],pins);verify("escrow",capsule,o["source"],pins)
+    if "forwardOf" in o and o["forwardOf"]["sourceScope"]!=body["sourceScope"]: raise ValueError("v2 forward capsule scope")
     c=body["creature"];row=body["lineage"]
     validate_tree(body)
     if c["uuid"]!=o["subject"] or row["uuid"]!=o["subject"] or c["spec"]["id"]!=row["species_id"] or row.get("death_at") is not None or row.get("removed_at") is not None or c.get("parents") or row.get("parents") or row.get("children"):
