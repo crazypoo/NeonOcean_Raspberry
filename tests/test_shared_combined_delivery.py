@@ -133,3 +133,20 @@ class CombinedDeliveryTests(unittest.TestCase):
         invalid={**base,"authenticatedEndpoints":{peer:{"address":"8.8.8.8","remainingMs":4000}}}
         shared_status.publish(self.runtime,scope,invalid,now=1002)
         with self.assertRaises(ValueError): shared_status.authenticated_addresses(self.runtime,scope,2,net,now=1003)
+
+
+    def test_ecology_cycle_requires_live_repeating_seam_and_no_exclusive_purpose(self):
+        from deployment import shared_v2_delivery as delivery
+        self.resident_cfg={**self.base,"selectedBundlePath":str(self.root/"bundle"),
+                           "fetchSourceSnapshot":True,"publishTargetSnapshot":True,
+                           "entrySide":"left","ecologyCycle":True}
+        self.write_configs()
+        cfg,_=delivery.config(self.resident)
+        self.assertTrue(cfg["cycleOffers"])
+        self.assertTrue(cfg["ecologyCycle"])
+        original=self.resident_cfg.copy()
+        for change in ({"pursuitOnly":True},{"breedingOnly":True},{"cycleOffers":False},
+                       {"entrySide":None},{"ecologyCycle":"true"}):
+            self.resident_cfg={**original,**change}
+            self.write_configs()
+            with self.assertRaises(ValueError): delivery.config(self.resident)

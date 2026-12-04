@@ -1648,6 +1648,9 @@ class SharedV2StoreTests(unittest.TestCase):
         offered=selected["offer"]
         self.assertEqual(offered["body"]["pursuitTarget"],OTHER)
         self.assertEqual(offered["body"]["subject"],UID)
+        mixed=v2.select_offer(target,self.bk,self.a,before[0],self.id,REPO,
+            confirmation=self.confirm,now=1001,entry_side="left",ecology_cycle=True)
+        self.assertEqual(mixed,selected)
         self.assertEqual([self.read(source),self.read(target)],before)
         from services.shared_boundary_encounter import pursuit_receiver_ready
         self.assertTrue(pursuit_receiver_ready(before[1],offered["body"],REPO,1001))

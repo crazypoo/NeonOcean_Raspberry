@@ -825,7 +825,23 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
     if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
 
-def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False,breeding_only=False,allow_forwards=False):
+def resident_purpose_counts(db,source,target):
+    """Per-peer incoming purpose history, including cold rows; call under an anchored read."""
+    from . import shared_resource_archive as archive
+    counts={"pursuit":0,"breeding":0,"migration":0}
+    for table,cold in ((TABLE,False),(archive.RESIDENT_TABLE,True)):
+        if cold and not archive.present(db,table): continue
+        for payload,digest in db.execute("SELECT payload,digest FROM "+table+" WHERE kind IN ('import','refusal')"):
+            raw=archive.unpack(payload) if cold else payload
+            if sha(raw)!=digest: raise ValueError("v2 purpose history digest")
+            body=json.loads(raw)["capsule"]["body"]["offer"]["body"]
+            if (body["source"],body["target"])!=(source,target): continue
+            purpose="pursuit" if "pursuitTarget" in body else "breeding" if "breedingTarget" in body else "migration"
+            counts[purpose]+=1
+    return counts
+
+
+def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False,breeding_only=False,allow_forwards=False,ecology_cycle=False):
     """Owner-local automatic selection against an exact private source snapshot.
 
     Selects unused eligible founders, or explicitly enabled prior-owner returns. Returns a signed
@@ -844,6 +860,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
     if type(breeding_only) is not bool or (breeding_only and (entry_side is None or allow_returns or pursuit_only)):
         raise ValueError("v2 breeding selection requires first-transfer facing seam")
     if type(allow_forwards) is not bool or (allow_forwards and entry_side is None): raise ValueError("v2 forward selection requires facing seam")
+    if type(ecology_cycle) is not bool or (ecology_cycle and (entry_side is None or pursuit_only or breeding_only)):
+        raise ValueError("v2 ecology cycle requires a facing seam and no exclusive purpose")
     store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
     try:
         store.db.execute("BEGIN")
@@ -853,6 +871,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         if resident_active_count(store.db)>=MAX_EVENTS: raise ValueError("v2 resident journal capacity")
         target=store.load()
         validate(source_snapshot["data"])
+        choices={}
+        counts=resident_purpose_counts(store.db,source,enrollment["owner"]) if ecology_cycle else None
         # Bound work to the validated population. Deterministic selection
         # prevents competing workers from choosing different subjects.
         for resident in sorted(source_snapshot["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
@@ -908,23 +928,44 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             if entry_side is not None:
                 try: cap.entry_position(resident,entry_side)
                 except ValueError: continue
-            prey=None
-            if pursuit_only:
+            prey=mate=None
+            fresh=reference is None and retry is None
+            if pursuit_only or (ecology_cycle and fresh and "pursuit" not in choices):
                 from .shared_boundary_encounter import pursuit_target
                 try: prey=pursuit_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
-                except ValueError: continue
-                if prey is None: continue
-            mate=None
-            if breeding_only:
+                except ValueError:
+                    if pursuit_only: continue
+                if pursuit_only and prey is None: continue
+            if breeding_only or (ecology_cycle and fresh and "breeding" not in choices):
                 from .shared_boundary_encounter import breeding_target
                 try: mate=breeding_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
-                except ValueError: continue
-                if mate is None: continue
-            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey,breeding_target=mate,forward_of=onward,
-                breeding_species=resident["spec"]["id"] if mate is not None and resident["spec"]["id"]!="humpback_whale" else None,retry_of=retry)
+                except ValueError:
+                    if breeding_only: continue
+                if breeding_only and mate is None: continue
+            common=dict(return_of=reference,target_activation=activation,entry_side=entry_side,
+                        archived_tombstone=archived,forward_of=onward,retry_of=retry)
+            if ecology_cycle:
+                if prey is not None:
+                    choices.setdefault("pursuit",(uid,{**common,"pursuit_target":prey}))
+                if mate is not None:
+                    choices.setdefault("breeding",(uid,{**common,"breeding_target":mate,
+                        "breeding_species":resident["spec"]["id"] if resident["spec"]["id"]!="humpback_whale" else None}))
+                choices.setdefault("migration",(uid,common))
+                if len(choices)==3: break
+                continue
+            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,**common,pursuit_target=prey,breeding_target=mate,
+                breeding_species=resident["spec"]["id"] if mate is not None and resident["spec"]["id"]!="humpback_whale" else None)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None
+        if ecology_cycle:
+            result=None
+            if choices:
+                order=("pursuit","breeding","migration")
+                purpose=min(choices,key=lambda p:(counts[p],order.index(p)))
+                uid,options=choices[purpose]
+                offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,**options)
+                result={"offer":offered,"targetSnapshot":target}
     finally: store.close()
     if target_activation(master,scope)!=activation: raise ValueError("v2 target scope changed")
     return result

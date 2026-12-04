@@ -157,6 +157,8 @@ class SharedBreedingPreviewTests(unittest.TestCase):
             source=read(src)
             selected=v2.select_offer(dst,bk,aid,source,"b"*64,REPO,confirmation=v2.CONFIRM,now=1001,entry_side="left",breeding_only=True)
             self.assertEqual(selected["offer"]["body"]["breedingTarget"],self.OTHER)
+            mixed=v2.select_offer(dst,bk,aid,source,"b"*64,REPO,confirmation=v2.CONFIRM,now=1001,entry_side="left",ecology_cycle=True)
+            self.assertEqual(mixed,selected)
             bad=copy.deepcopy(selected["offer"])
             bad["body"]["breedingTarget"]="f"*8+"-ffff-4fff-8fff-"+"f"*12
             with self.assertRaises(ValueError): cap.read_offer(bad,pins)
@@ -174,6 +176,12 @@ class SharedBreedingPreviewTests(unittest.TestCase):
             self.assertEqual(arrived["life"]["broods"],self.dst["life"]["broods"])
             self.assertEqual(read(src)["data"]["world"]["creatures"],[])
             self.assertEqual(planner.totals(arrived),{"digest":4,"gut":6,"body":25})
+            store=WorldStore(dst,readonly=True)
+            try:
+                store.db.execute("BEGIN")
+                self.assertEqual(v2.resident_purpose_counts(store.db,aid,bid),{"pursuit":0,"breeding":1,"migration":0})
+                self.assertEqual(v2.resident_purpose_counts(store.db,bid,aid),{"pursuit":0,"breeding":0,"migration":0})
+            finally: store.close()
 
     def test_supported_whale_rendezvous_binds_species_without_creating_offspring(self):
         from services import shared_v2_store as v2, shared_v2_capsule as cap

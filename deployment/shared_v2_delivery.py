@@ -22,7 +22,7 @@ from services import shared_control
 def config(path):
     cfg=settlement.private_read(path)
     required={"version","network","address","port","peerAddress","peerPort"}
-    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
+    if not isinstance(cfg,dict) or (not required<=set(cfg) or set(cfg)-required-{"resourceOffer","resourceDiscoverPath","resourceAutoTargetPath","resourceSourceIndex","resourceCycle","resourceRefuseExpired","resourceBoundary","offer","targetSnapshotPath","publishTargetSnapshot","fetchTargetSnapshot","discoverOfferPath","selectSourceSnapshotPath","selectedBundlePath","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","entrySide","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff","ecologyCycle"}) or type(cfg["version"]) is not int or cfg["version"]!=2:
         raise ValueError("v2 delivery config")
     net=ipaddress.IPv4Network(cfg["network"],strict=True)
     for k in ("address","peerAddress"): link.peer.private_endpoint(cfg[k],net)
@@ -50,7 +50,7 @@ def config(path):
         raise ValueError("resource delivery configuration must be exclusive")
     if "targetSnapshotPath" in cfg and (not isinstance(cfg["targetSnapshotPath"],str) or not Path(cfg["targetSnapshotPath"]).is_absolute()):
         raise ValueError("v2 local target snapshot path")
-    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff"):
+    for flag in ("publishTargetSnapshot","fetchTargetSnapshot","cycleOffers","publishSourceSnapshot","fetchSourceSnapshot","refundRefused","refuseExpiredEscrow","returnOffers","pursuitOnly","breedingOnly","allowBreedingHandoff","forwardOffers","allowForwardHandoff","ecologyCycle"):
         if flag in cfg and type(cfg[flag]) is not bool: raise ValueError("v2 snapshot distribution flag")
     if cfg.get("publishTargetSnapshot") and (not (cfg.get("targetSnapshotPath") or cfg.get("selectedBundlePath")) or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 snapshot distribution role")
@@ -88,6 +88,10 @@ def config(path):
         raise ValueError("v2 pursuit selection requires first-transfer seam")
     if cfg.get("breedingOnly") and ("entrySide" not in cfg or "selectedBundlePath" not in cfg or cfg.get("returnOffers") or cfg.get("pursuitOnly")):
         raise ValueError("v2 breeding selection requires first-transfer seam")
+    if cfg.get("ecologyCycle") and not (cfg.get("entrySide") and cfg.get("selectedBundlePath")
+            and cfg.get("fetchSourceSnapshot") and cfg.get("cycleOffers")
+            and not cfg.get("pursuitOnly") and not cfg.get("breedingOnly")):
+        raise ValueError("v2 ecology cycle requires live source and repeating seam selection")
     if cfg.get("allowBreedingHandoff") and not (cfg.get("targetSnapshotPath") or cfg.get("fetchTargetSnapshot")):
         raise ValueError("v2 breeding donor requires target snapshot")
     if cfg.get("forwardOffers") and not (cfg.get("fetchSourceSnapshot") and cfg.get("selectedBundlePath") and cfg.get("entrySide")):
@@ -184,7 +188,7 @@ def resolve_selected_bundle(master,cfg,key,pins,repo,confirmation,policy_guard,*
     except FileNotFoundError:
         source=next(iter(set(pins)-{wire.identity(keys.public_key(key))}))
         snapshot=source_fetch() if source_fetch is not None else frame.read_private(Path(cfg["selectSourceSnapshotPath"]),frame.REQUEST_LIMIT)
-        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")),allow_forwards=bool(cfg.get("forwardOffers")))
+        bundle=v2.select_offer(master,key,source,snapshot,secrets.token_hex(32),repo,confirmation=confirmation,allow_returns=bool(cfg.get("returnOffers")),entry_side=cfg.get("entrySide"),pursuit_only=bool(cfg.get("pursuitOnly")),breeding_only=bool(cfg.get("breedingOnly")),allow_forwards=bool(cfg.get("forwardOffers")),ecology_cycle=bool(cfg.get("ecologyCycle")))
         if bundle is None: raise ValueError("v2 no eligible candidate")
         if not policy_guard(): raise ValueError("v2 sharing paused")
         raw=tx.canonical(bundle)
