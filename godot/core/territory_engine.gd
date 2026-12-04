@@ -245,6 +245,21 @@ func step(sim, live: Dictionary, social, dt: float) -> void:
 		if c.has("sharedRendezvous"):
 			Rendezvous.target(c,"territory",clock,live,sim.life.mode=="natural" and sim.ecology.environment_enabled)
 	sync_sources(live,sim.ecology.biome_id,dt)
+	# No expired marker survives an ordinary simulation interval. A failed
+	# reservation does not revoke the committed migration itself.
+	for c in live.values():
+		if not c.has("sharedTerritoryClaim"):
+			continue
+		var marker:Variant=c.get("sharedTerritoryClaim")
+		var retained:bool=false
+		if marker is Dictionary and sim.life.mode=="natural" and sim.ecology.environment_enabled:
+			for site in _sites:
+				if site.id==marker.get("site") and site.owner=="":
+					var lease:=active_remote_lease(site)
+					retained=not lease.is_empty() and arrival_matches(c,site,lease)
+					break
+		if not retained:
+			c.erase("sharedTerritoryClaim")
 	bind_native_owners(sim.native_motion)
 	for uid in _retreats.keys():
 		if not live.has(uid) or float(_retreats[uid].until)<=clock:

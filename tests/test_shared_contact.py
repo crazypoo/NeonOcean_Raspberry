@@ -299,7 +299,8 @@ class IndependentContactTests(unittest.TestCase):
         value["ecology"]["territory_enabled"]=True
         t=value["territory"]
         t.update(sites=[{"id":"edge_cave","kind":"cave","pos":row["pos"],"radius":80.0,"owner":OTHER,"source":"","away_since":-1.0}],contests={},cooldowns={},retreats={})
-        b={"territorySite":"edge_cave","id":"a"*64,"source":self.a,"target":self.b,"actor":UID,"actorSpecies":"common_octopus","expiresAt":1046}
+        b={"territorySite":"edge_cave","id":"a"*64,"source":self.a,"target":self.b,"actor":UID,"actorSpecies":"common_octopus","expiresAt":1046,
+           "sourceScope":self.source["scope"],"targetScope":self.target["scope"],"victim":OTHER}
         d={"territoryStrength":140.0,"at":1002}
         opening=deepcopy(value)
         after,outcome=territory.resolve(value,row,d,b,1004)
@@ -308,7 +309,9 @@ class IndependentContactTests(unittest.TestCase):
         self.assertEqual(after["territory"]["sites"][0]["owner"],"")
         lease=after["territory"]["sites"][0]["remoteLease"]
         self.assertEqual(lease["subject"],UID)
-        self.assertLessEqual(lease["expiresAt"],1022)
+        self.assertEqual(lease["expiresAt"],1064)
+        self.assertEqual(lease["sourceScope"],self.source["scope"])
+        self.assertEqual(lease["defender"],OTHER)
         self.assertEqual(after["balance"],value["balance"])
         self.assertEqual(after["life"],value["life"])
         self.assertEqual(territory.resolve(value,row,{**d,"territoryStrength":0},b,1004),(value,"miss"))

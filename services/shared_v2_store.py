@@ -979,7 +979,11 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         counts=resident_purpose_counts(store.db,source,enrollment["owner"]) if ecology_cycle else None
         # Bound work to the validated population. Deterministic selection
         # prevents competing workers from choosing different subjects.
-        for resident in sorted(source_snapshot["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
+        reserved_subjects={lease["subject"] for site in target["data"]["territory"]["sites"]
+                           if isinstance((lease:=site.get("remoteLease")),dict) and lease.get("version")==2
+                           and lease.get("device")==source and lease.get("targetScope")==enrollment["scope"]
+                           and isinstance(lease.get("subject"),str)} if ecology_cycle else set()
+        for resident in sorted(source_snapshot["data"]["world"]["creatures"],key=lambda row:(row["uuid"] not in reserved_subjects,row["uuid"])):
             uid=resident["uuid"]
             previous=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
             reference=None
@@ -1095,6 +1099,8 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             if choices:
                 order=("pursuit","defense","school","territory","breeding","migration")
                 purpose=min(choices,key=lambda p:(counts[p],order.index(p)))
+                if "territory" in choices and "claimRequest" in choices["territory"][1].get("interaction",{}):
+                    purpose="territory"
                 uid,options=choices[purpose]
                 offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,**options)
                 result={"offer":offered,"targetSnapshot":target}

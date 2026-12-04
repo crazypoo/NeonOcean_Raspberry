@@ -149,5 +149,6 @@ def validate_claims(current,after,event):
         if not event or event["kind"]!="import" or event["subject"]!=c["uuid"]:
             raise ValueError("territory arrival claim requires exact import")
         body=event["capsule"]["body"]
-        if marker!=arrival_claim(current,body["offer"]["body"],body["sourceScope"]):
+        expected=arrival_claim(current,body["offer"]["body"],body["sourceScope"])
+        if expected is None or marker!=expected:
             raise ValueError("territory arrival claim binding")
