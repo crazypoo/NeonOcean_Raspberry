@@ -96,7 +96,10 @@ def events(db,*,verify_resources=True):
     if resources: resource.verify_groups(resources)
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
-        if [r[4] if len(r)==5 else 0 for r in chain]!=list(range(len(chain))):
+        first=records[chain[0][0]]
+        first_offer=first["capsule"]["body"]["offer"]["body"]
+        offset=cap.generation(first_offer) if first["kind"] in ("import","refusal") and "forwardOf" in first_offer else 0
+        if [r[4] if len(r)==5 else 0 for r in chain]!=list(range(offset,offset+len(chain))):
             raise ValueError("v2 journal generation integrity")
         for left,right in zip(chain,chain[1:]):
             first,second=records[left[0]],records[right[0]]
@@ -108,7 +111,11 @@ def events(db,*,verify_resources=True):
                 raise ValueError("v2 terminal migration chain")
             else:
                 kind="import" if second["kind"]=="refusal" else second["kind"]
-                verify_return_pair(first,kind,offer,body["sourceScope"] if kind=="export" else offer["targetScope"],source_scope=body["sourceScope"])
+                if "forwardOf" in offer:
+                    if kind!="export": raise ValueError("v2 unexpected forward arrival history")
+                    verify_forward_pair(first,offer,body["sourceScope"])
+                else:
+                    verify_return_pair(first,kind,offer,body["sourceScope"] if kind=="export" else offer["targetScope"],source_scope=body["sourceScope"])
     return summary
 
 def checkpoint(envelope,sid,digest,log):
@@ -310,16 +317,75 @@ def verify_return_pair(previous,kind,offer,local_scope,*,source_scope=None):
         raise ValueError("v2 return ownership generation binding")
     return True
 
+def forward_reference(previous):
+    """Current holder's exact committed arrival; never derived from a visitor."""
+    if previous["kind"]!="import": raise ValueError("v2 forward requires committed arrival")
+    body=previous["capsule"]["body"];old=body["offer"]["body"]
+    n=cap.generation(old)+1
+    if n>cap.MAX_GENERATION: raise ValueError("v2 forward generation capacity")
+    return {"id":old["id"],"capsuleDigest":cap.hash_value(previous["capsule"]),
+            "generation":n,"previousSource":old["source"],"sourceScope":old["targetScope"],
+            "receiptDigest":cap.hash_value(previous["receipt"])}
+
+
+def verify_forward_pair(previous,offer,local_scope):
+    old=previous["capsule"]["body"]["offer"]["body"]
+    if (previous["subject"]!=offer["subject"] or offer["source"]!=old["target"]
+            or local_scope!=old["targetScope"] or offer["target"] in (old["source"],old["target"])
+            or offer["forwardOf"]!=forward_reference(previous)):
+        raise ValueError("v2 forward ownership generation binding")
+
+
 def authorize_generation(db,kind,offer,local_scope,*,source_scope=None):
-    rows=[(raw,) for raw in resident_subject_payloads(db,offer["subject"])]
+    rows=[json.loads(raw) for raw in resident_subject_payloads(db,offer["subject"])]
+    if "forwardOf" in offer:
+        generation=cap.generation(offer);ref=offer["forwardOf"]
+        if kind=="import":
+            # A forward arrival may only enter a world that has never
+            # owned/refused this UUID. No arbitrary revisit or history skip.
+            if rows or local_scope!=offer["targetScope"] or (source_scope is not None and source_scope!=ref["sourceScope"]):
+                raise ValueError("v2 forward destination ownership conflict")
+            return generation
+        if kind!="export" or not rows or any(row["kind"] in ("refund","refusal") for row in rows):
+            raise ValueError("v2 forward source arrival unavailable")
+        previous=max(rows,key=lambda row:cap.generation(row["capsule"]["body"]["offer"]["body"]))
+        verify_forward_pair(previous,offer,local_scope)
+        return generation
     if "returnOf" not in offer:
         if rows: raise ValueError("v2 subject or transaction already used")
         return False
     if not rows: raise ValueError("v2 return ownership generation unavailable")
-    if any(json.loads(row[0])["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
-    previous=max((json.loads(row[0]) for row in rows),key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
+    if any(row["kind"] in ("refund","refusal") for row in rows): raise ValueError("v2 terminal refund subject")
+    previous=max(rows,key=lambda event:cap.generation(event["capsule"]["body"]["offer"]["body"]))
     verify_return_pair(previous,kind,offer,local_scope,source_scope=source_scope)
     return cap.generation(offer)
+
+
+def forward_candidates(store,auth,remote,*,limit=32):
+    """Return bounded signed-snapshot hints, only for present imported founders.
+
+    The source writer rechecks the exact anchored arrival at debit. A hint
+    is not a transferable receipt or an independent ownership permit.
+    """
+    current=store.load()
+    result={}
+    for c in sorted(current["data"]["world"]["creatures"],key=lambda row:row["uuid"]):
+        uid=c["uuid"]
+        rows=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
+        if not rows or any(e["kind"] in ("refund","refusal") for e in rows): continue
+        event=max(rows,key=lambda e:cap.generation(e["capsule"]["body"]["offer"]["body"]))
+        if event["kind"]!="import": continue
+        old=event["capsule"]["body"]["offer"]["body"]
+        if old["target"]!=auth["owner"] or old["targetScope"]!=auth["scope"] or old["source"]==remote or cap.generation(old)>=cap.MAX_GENERATION: continue
+        # The local receipt must bind this exact durable capsule.
+        receipt=event["receipt"]
+        expected={"version":2,"id":old["id"],"capsuleDigest":cap.hash_value(event["capsule"]),"targetScope":auth["scope"]}
+        if cap.verify("imported",receipt,auth["owner"],{auth["owner"]:bytes.fromhex(auth["public"])})!=expected:
+            raise ValueError("v2 forward arrival receipt")
+        result[uid]=forward_reference(event)
+        if len(result)>=limit: break
+    return result
+
 
 def target_activation(master,scope=None):
     from .worlds import Worlds
@@ -348,7 +414,8 @@ def receiver_admission(store,auth,offer,repo,now=None):
     if resident_active_count(store.db)>=MAX_EVENTS:
         raise ValueError("v2 receiver admission history capacity")
     uid=offer["subject"]
-    returning=authorize_generation(store.db,"import",offer,auth["scope"])
+    authorize_generation(store.db,"import",offer,auth["scope"])
+    returning="returnOf" in offer
     if any(c["uuid"]==uid for c in d["world"]["creatures"]): raise ValueError("v2 receiver admission resident exists")
     tombstone=life["lineage"].get(uid)
     if returning:
@@ -608,7 +675,7 @@ def append(db,event,sid,data,stamp):
         db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
         db.execute("INSERT OR REPLACE INTO metadata VALUES(\'migration_floor\',?)",(str(sid),))
         return
-    if event["kind"]=="refund" or "returnOf" in event["capsule"]["body"]["offer"]["body"]:
+    if event["kind"]=="refund" or any(k in event["capsule"]["body"]["offer"]["body"] for k in ("returnOf","forwardOf")):
         # Migrate the legacy UNIQUE(subject) table inside the same SQLite
         # transaction as the first return and retained checkpoint publication.
         # Old readers reject the second subject record rather than resurrect it.
@@ -675,7 +742,7 @@ def offer(master,key,source,subject,id,repo,*,confirmation,now=None,bind_activat
     if worlds.context()!=scope or worlds.transitioning() or (bind_activation and result["body"]["targetActivation"]!=target_activation(master,scope)): raise ValueError("v2 target scope changed")
     return result
 
-def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False,breeding_only=False):
+def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=None,allow_returns=False,entry_side=None,pursuit_only=False,breeding_only=False,allow_forwards=False):
     """Owner-local automatic selection against an exact private source snapshot.
 
     Selects unused eligible founders, or explicitly enabled prior-owner returns. Returns a signed
@@ -693,6 +760,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
         raise ValueError("v2 pursuit selection requires a facing seam and first transfer")
     if type(breeding_only) is not bool or (breeding_only and (entry_side is None or allow_returns or pursuit_only)):
         raise ValueError("v2 breeding selection requires first-transfer facing seam")
+    if type(allow_forwards) is not bool or (allow_forwards and entry_side is None): raise ValueError("v2 forward selection requires facing seam")
     store=WorldStore(worlds.world_root(scope["worldId"]),readonly=True)
     try:
         store.db.execute("BEGIN")
@@ -708,6 +776,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
             uid=resident["uuid"]
             previous=[json.loads(raw) for raw in resident_subject_payloads(store.db,uid)]
             reference=None
+            onward=None
             archived=None
             if previous:
                 if not allow_returns or any(e["kind"] in ("refusal","refund") for e in previous): continue
@@ -725,6 +794,14 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 reference=cap.next_reference(old["capsule"])
             elif store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
                 continue
+            if not previous:
+                onward=source_snapshot.get("forwardCandidates",{}).get(uid) if allow_forwards else None
+                # An imported founder requires an exact current-holder hint.
+                source_row=source_snapshot["data"]["life"]["lineage"].get(uid,{})
+                if source_row.get("migration_from") and onward is None: continue
+                if onward is not None:
+                    try: cap.generation({"id":id,"source":source,"target":enrollment["owner"],"forwardOf":onward})
+                    except ValueError: continue
             if not preview(source_snapshot,target,uid,repo,now,returning=reference is not None)["candidate"]: continue
             if entry_side is not None:
                 try: cap.entry_position(resident,entry_side)
@@ -741,7 +818,7 @@ def select_offer(master,key,source,source_snapshot,id,repo,*,confirmation,now=No
                 try: mate=breeding_target(source_snapshot,target,uid,repo,side=entry_side,now=now)
                 except ValueError: continue
                 if mate is None: continue
-            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey,breeding_target=mate)
+            offered=cap.offer(target,repo,key,enrollment["scope"],source,uid,id,now,return_of=reference,target_activation=activation,entry_side=entry_side,archived_tombstone=archived,pursuit_target=prey,breeding_target=mate,forward_of=onward)
             result={"offer":offered,"targetSnapshot":target}
             break
         else: result=None
@@ -840,7 +917,7 @@ def export(master,key,pins,offered,target_snapshot,repo,*,confirmation,now=None)
             raise ValueError("v2 offer cancelled before debit")
         current=store.load()
         returning=authorize_generation(store.db,"export",o,enrollment["scope"])
-        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning=bool(returning))
+        after,capsule=cap.debit(current,target_snapshot,offered,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o)
         event={"id":o["id"],"kind":"export","subject":o["subject"],"capsule":capsule,"receipt":None}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return capsule
@@ -856,11 +933,11 @@ def import_resident(master,key,pins,capsule,repo,*,confirmation,now=None):
             if old["capsule"]!=capsule: raise ValueError("v2 import replay conflict")
             return old["receipt"]
         returning=authorize_generation(store.db,"import",o,enrollment["scope"],source_scope=body["sourceScope"])
-        if not returning and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
+        if "returnOf" not in o and store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(o["subject"],)).fetchone():
             raise ValueError("v2 archived subject conflict")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(returning),
-                         return_tombstone=return_archive_tombstone(store,current,o) if returning else None)
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o,
+                         return_tombstone=return_archive_tombstone(store,current,o) if "returnOf" in o else None)
         receipt=cap.signed("imported",{"version":2,"id":o["id"],"capsuleDigest":cap.hash_value(capsule),"targetScope":o["targetScope"]},key)
         event={"id":o["id"],"kind":"import","subject":o["subject"],"capsule":capsule,"receipt":receipt}
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
@@ -938,7 +1015,7 @@ def refund_resident(master,key,pins,capsule,proof,repo,*,confirmation,now=None):
         delivery=directory(store.root)/("v2-delivery-"+o["id"]+".json")
         if delivery.exists() or delivery.is_symlink(): raise ValueError("v2 refund already delivered")
         current=store.load()
-        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning=bool(cap.generation(o)),refusal=proof,
+        after=cap.credit(current,capsule,key,pins,enrollment["scope"],repo,now,returning="returnOf" in o,refusal=proof,
                          refund_tombstone=refund_archive_tombstone(store,current,capsule))
         store.save(after,now=now,expected_head=current["snapshotId"],_v2_event=event)
         return proof
