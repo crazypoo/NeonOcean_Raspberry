@@ -132,8 +132,12 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
     if "selectedBundlePath" in cfg:
         fetch=(lambda:link.fetch_source_snapshot(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
             net,cfg["peerAddress"],cfg["peerPort"])) if cfg.get("fetchSourceSnapshot") else None
-        selected=delivery.resolve_selected_bundle(master,cfg,key,pins,repo,fc["confirmation"],guard,source_fetch=fetch)
-        offered=selected["offer"]
+        recovered=delivery.recover_receiver_offer(cfg,net,fc,guard,"resident")
+        if recovered is not None:
+            offered=recovered;cfg={**cfg,"_recoveredCommittedOffer":True}
+        else:
+            selected=delivery.resolve_selected_bundle(master,cfg,key,pins,repo,fc["confirmation"],guard,source_fetch=fetch)
+            offered=selected["offer"]
     else:
         offered=delivery.resolve_bootstrap_offer(master,cfg,net,fc,guard)
     cfg={**cfg,"offer":offered}
@@ -141,7 +145,7 @@ def prepare_resident(master,cfg,net,fc,key,pins,repo,guard):
         offered,net,repo,confirmation=fc["confirmation"])
     endpoint.policy_guard=guard
     endpoint.publish_source_snapshot=bool(cfg.get("publishSourceSnapshot"))
-    if cfg.get("publishTargetSnapshot"):
+    if cfg.get("publishTargetSnapshot") and not cfg.get("_recoveredCommittedOffer"):
         if endpoint.role!="target": raise ValueError("combined resident publisher role")
         def approved_bundle():
             if not guard(): raise ValueError("combined resident publisher policy")
@@ -160,7 +164,7 @@ def prepare_resources(master,cfg,net,fc,key,pins,repo,guard):
         offered=delivery.resolve_auto_target(master,cfg,net,fc,key,pins,repo,guard)
     elif cfg.get("resourceCycle"):
         offered=delivery.bootstrap_resource_source(master,cfg,net,fc,repo,guard)
-    else: offered=delivery.resolve_resource_offer(cfg,net,fc,guard)
+    else: offered=delivery.recover_donor_offer(master,cfg,fc,guard,"resource") or delivery.resolve_resource_offer(cfg,net,fc,guard)
     if offered is None: return None
     endpoint=resource_link.Endpoint(master,fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),
         offered,net,repo,confirmation=fc["confirmation"],policy_guard=guard)
