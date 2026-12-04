@@ -335,6 +335,8 @@ func restore_native_world() -> bool:
 	var input:Dictionary={"ids":life.native_age_ids,"vitals":rows,"width":14 if with_motion else 10,"ages":life.native_age_rows,"slots":layout,"stocks":opening,"material":ecology.balance.native_material_opening(),"environment":PackedFloat64Array([ecology.oxygen,ecology.quality,ecology.temperature,ecology.salinity,ecology.aeration,ecology.light]),"water":water_rows,"nutrients":ecology.nutrients,"graph":_graph_binding_roots()}
 	if kernel.has_method("water_spatial"):
 		input["waterSpatial"]=column.packed_spatial()
+	if kernel.has_method("water_boundary_checkpoint"):
+		input["waterBoundary"]=column.packed_boundary()
 	var revision:int=kernel.world_restore(input,rng,life.rng)
 	if revision<0:
 		return false
@@ -350,6 +352,9 @@ func restore_native_world() -> bool:
 	ecology.balance.material.native_kernel=kernel
 	column.native_kernel=kernel
 	column.native_total=ecology.nutrients
+	column._boundary_restore.clear()
+	if not kernel.has_method("water_boundary_checkpoint") and not column.rows.is_empty():
+		column.reset_shared_boundary()
 	ecology.environment_kernel=kernel
 	graph_kernel=kernel
 	life.graph_kernel=kernel
