@@ -110,7 +110,7 @@ class Auto:
             with server.lock:
                 server.sessions.expire()
                 if remote_id in server.sessions.rows: return
-            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None,terms=server.mesh_digest is not None))
+            proof=tls.handshake(secured,identity,server.trust,server.gate,initiator=True,enabled=True,local_offer=w.offer(server.projection_enabled,delta=True,roster=server.roster is not None,tile=server.tile_revision is not None,view=server.roster is not None,mesh=server.mesh_digest is not None,leased_rounds=server.mesh_digest is not None))
             limit=proof["agreed"]["maxFrameBytes"]
             other=peer.exchange(secured,server.descriptor,limit,True)
             roster=peer.exchange_roster(secured,server.roster,limit,True) if w.ROSTER_CAP in proof["agreed"]["capabilities"] else None
@@ -127,9 +127,9 @@ class Auto:
                 if tile is not None: server.sessions.rows[remote_id]["tileRevision"]=tile
                 if mesh is not None: server.sessions.rows[remote_id]["meshGeneration"]=mesh
                 server.sessions.rows[remote_id]["authenticatedAddress"]=peer.private_endpoint(secured.getpeername()[0],server.network)
-            seq=0;last_sent=None
+            seq=0;last_sent=None;round_echo=None
             view_enabled=w.VIEW_CAP in proof["agreed"]["capabilities"]
-            round_enabled=w.TERM_CAP in proof["agreed"]["capabilities"]
+            round_enabled=w.LEASE_ROUND_CAP in proof["agreed"]["capabilities"]
             while not server.stop.is_set():
                 seq+=1
                 msg={"kind":"heartbeat","session":ready["session"],"sequence":seq}
@@ -140,7 +140,8 @@ class Auto:
                 if view_enabled:
                     with server.lock: msg["topologyView"]=server.topology_view()
                 if round_enabled:
-                    with server.lock: msg["topologyRound"]=server.round_report()
+                    with server.lock:
+                        msg["topologyRound"],round_expected=w.round_exchange(server.round_report(),round_echo)
                 server.require_policy()
                 tls.send(secured,msg,limit)
                 if extended: last_sent=full
@@ -154,7 +155,7 @@ class Auto:
                     if not server.sessions.heartbeat(remote_id,local_token,seq): return
                     if extended: projection.accept(server.sessions.rows[remote_id],ack["projection"],remote_id,time.monotonic())
                     if view_enabled: server.accept_topology_view(remote_id,ack["topologyView"])
-                    if round_enabled: server.accept_round_report(remote_id,ack["topologyRound"])
+                    if round_enabled: round_echo=server.accept_round_report(remote_id,ack["topologyRound"],round_expected)
                 if server.stop.wait(min(3,ready["lease"]/3)): return
         except (ValueError,OSError,EOFError,TypeError,KeyError,RecursionError): pass
         finally:
@@ -299,7 +300,7 @@ class Auto:
                     if view_ms>0: views[identity]={"members":row["topologyView"],"remainingMs":view_ms}
                     round_ms=min(remaining,int((row.get("topologyRoundDeadline",0)-now)*1000))
                     if round_ms>0 and "topologyRound" in row:
-                        if w.TERM_CAP in row["agreed"]["capabilities"]:
+                        if w.LEASE_ROUND_CAP in row["agreed"]["capabilities"]:
                             rounds[identity]={**row["topologyRound"],"remainingMs":round_ms}
             if endpoints: base["authenticatedEndpoints"]=endpoints
             if rosters: base["authenticatedRosters"]=rosters

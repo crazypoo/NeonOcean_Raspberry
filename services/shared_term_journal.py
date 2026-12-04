@@ -7,12 +7,18 @@ evidence. Never silently overwrite damaged records or roll a term backwards.
 import fcntl
 import os
 import stat
+import time
+import uuid
+from pathlib import Path
 from contextlib import contextmanager
 
 from . import shared_contract as wire, shared_identity as keys
 from . import shared_settlement as settlement, shared_transaction as tx
 
 LIMIT=16384
+HOLD_NAME="topology-authority-hold-v1.json"
+HOLD_SECONDS=24
+MIN_GRANT_SECONDS=12
 
 
 def location(root,approved):
@@ -59,6 +65,68 @@ def admission(root):
         if fd is not None: os.close(fd)
 
 
+def boot_id():
+    # Supported Pi runtime is Linux; absent boot identity fails closed.
+    return str(uuid.UUID(Path("/proc/sys/kernel/random/boot_id").read_text().strip()))
+
+
+def read_hold(root,owner):
+    try: value=settlement.private_read(keys.private_dir(root)/HOLD_NAME,limit=LIMIT)
+    except FileNotFoundError: return None
+    if (not isinstance(value,dict) or set(value)!={"version","owner","roster","term","digest","boot","untilNs"}
+            or type(value["version"]) is not int or value["version"]!=1 or value["owner"]!=owner
+            or not wire.hex64(value["roster"]) or not wire.hex64(value["digest"])
+            or type(value["term"]) is not int or not 1<=value["term"]<2**53
+            or type(value["untilNs"]) is not int or not 0<value["untilNs"]<2**63
+            or not isinstance(value["boot"],str) or str(uuid.UUID(value["boot"]))!=value["boot"]):
+        raise ValueError("shared authority hold")
+    return value
+
+
+def hold_remaining(value,boot,now_ns):
+    if value is None: return 0
+    if value["boot"]!=boot:
+        # A reboot destroys the prior monotonic origin. Conservatively
+        # wait the full hold interval from this boot before switching.
+        return max(0,HOLD_SECONDS*10**9-now_ns)
+    return max(0,value["untilNs"]-now_ns)
+
+
+def matches_hold(value,record):
+    return value is not None and all(value[k]==record[k] for k in ("owner","roster","term","digest"))
+
+
+def grant(root,owner,approved,record):
+    """Retain a bounded local promise before echoing active term authority.
+    Identical holds are renewed in batches rather than fsyncing each heartbeat.
+    """
+    from .shared_independent_release import atomic_private
+    root=keys.private_dir(root)
+    with admission(root) as held:
+        if not held: raise ValueError("shared authority lock busy")
+        current=read(root,owner,approved)
+        if current is None or current!=record: raise ValueError("shared authority vote changed")
+        boot=boot_id();now=time.monotonic_ns()
+        old=read_hold(root,owner)
+        remaining=hold_remaining(old,boot,now)
+        if remaining and (old["boot"]!=boot or not matches_hold(old,record)):
+            raise ValueError("shared prior authority draining")
+        if matches_hold(old,record) and old["boot"]==boot and remaining>=MIN_GRANT_SECONDS*10**9:
+            return old
+        value={"version":1,"owner":owner,"roster":record["roster"],"term":record["term"],
+               "digest":record["digest"],"boot":boot,"untilNs":now+HOLD_SECONDS*10**9}
+        atomic_private(root/HOLD_NAME,tx.canonical(value))
+        return value
+
+
+def active_hold(root,owner,record):
+    if record is None: return False
+    value=read_hold(root,owner)
+    boot=boot_id()
+    return (matches_hold(value,record) and value["boot"]==boot
+            and hold_remaining(value,boot,time.monotonic_ns())>0)
+
+
 def vote(root,owner,approved,mesh,generations,term):
     from .shared_independent_release import atomic_private
     approved=set(approved);root=keys.private_dir(root)
@@ -78,6 +146,11 @@ def vote(root,owner,approved,mesh,generations,term):
                 previous=old["generations"].get(member)
                 if previous and previous["epoch"]==value["epoch"] and previous["revision"]>value["revision"]:
                     raise ValueError("shared term member revision regressed")
+        hold=read_hold(root,owner)
+        if hold is not None:
+            boot=boot_id();remaining=hold_remaining(hold,boot,time.monotonic_ns())
+            if remaining and (hold["boot"]!=boot or not matches_hold(hold,candidate)):
+                raise ValueError("shared prior authority draining")
         raw=tx.canonical(candidate)
         if len(raw)>LIMIT: raise ValueError("shared term record budget")
         atomic_private(path,raw)

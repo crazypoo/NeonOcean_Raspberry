@@ -233,12 +233,21 @@ class CombinedDeliveryTests(unittest.TestCase):
         self.assertEqual(actual(),(False,None))
         gen={owner:{"epoch":good["epoch"],"revision":good["revision"]},
              target:{"epoch":"a"*64,"revision":1}}
-        journal.vote(root,owner,{owner,target},mesh,gen,1)
-        self.assertEqual(actual(),(True,fence))
-        journal.vote(root,owner,{owner,target},mesh,gen,2)
-        self.assertEqual(actual(),(False,None))
-        shared_status.publish(self.runtime,scope,confirmed(good,term=2))
-        self.assertTrue(actual()[0])
+        first=journal.vote(root,owner,{owner,target},mesh,gen,1)
+        self.assertEqual(actual(),(False,None)) # a vote is not an authority hold
+        from unittest.mock import patch
+        boot="11111111-1111-1111-1111-111111111111"
+        with patch.object(journal,"boot_id",return_value=boot),patch.object(journal.time,"monotonic_ns",return_value=100*10**9):
+            journal.grant(root,owner,{owner,target},first)
+            self.assertEqual(actual(),(True,fence))
+            with self.assertRaises(ValueError): journal.vote(root,owner,{owner,target},mesh,gen,2)
+        with patch.object(journal,"boot_id",return_value=boot),patch.object(journal.time,"monotonic_ns",return_value=125*10**9):
+            second=journal.vote(root,owner,{owner,target},mesh,gen,2)
+            journal.grant(root,owner,{owner,target},second)
+        with patch.object(journal,"boot_id",return_value=boot),patch.object(journal.time,"monotonic_ns",return_value=125*10**9):
+            self.assertEqual(actual(),(False,None))
+            shared_status.publish(self.runtime,scope,confirmed(good,term=2))
+            self.assertTrue(actual()[0])
         self.assertTrue(authority()[0]);self.assertNotEqual(authority()[1],fence)
         mixed={**good,"authenticatedTopologyRounds":{target:{**good["authenticatedTopologyRounds"][target],"term":2}}}
         shared_status.publish(self.runtime,scope,mixed)

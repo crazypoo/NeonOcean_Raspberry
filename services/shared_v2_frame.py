@@ -326,6 +326,7 @@ def dynamic_peer_admission(runtime,offered,scope,revision,kind,env=os.environ,*,
             if require_retained:
                 from . import shared_term_journal as journal
                 retained=journal.read(identity_root,source,{source,*current.pins})
+                if not journal.active_hold(identity_root,source,retained): return False,None
             fence=active_neighbor_authority(runtime,scope,revision,network,source,current.pins,remote,
                 mesh=cfg.get("topologyMesh"),retained=retained,require_retained=require_retained)
             if fence is None: return False,None

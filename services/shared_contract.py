@@ -36,6 +36,10 @@ DURABLE_ROUND_FULL=tuple(sorted(MESH_FULL+(DURABLE_ROUND_CAP,)))
 TERM_CAP="topology_round_v3"
 TERM_EXTENDED=tuple(sorted(MESH_EXTENDED+(TERM_CAP,)))
 TERM_FULL=tuple(sorted(MESH_FULL+(TERM_CAP,)))
+LEASE_ROUND_CAP="topology_round_v4"
+LEASE_ROUND_EXTENDED=tuple(sorted(MESH_EXTENDED+(LEASE_ROUND_CAP,)))
+LEASE_ROUND_FULL=tuple(sorted(MESH_FULL+(LEASE_ROUND_CAP,)))
+ROUND_CHALLENGE_SECONDS=8
 HEX64=re.compile(r"[0-9a-f]{64}\Z")
 
 def hex64(value):
@@ -117,15 +121,43 @@ def validate_term_report(value):
     return dict(value)
 
 
-def agreed_capabilities(caps):
-    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL),list(TERM_EXTENDED),list(TERM_FULL))
+def round_exchange(report,echo,now=None):
+    if echo is not None and not hex64(echo): raise ValueError("shared round echo")
+    token=challenge()
+    return {"report":validate_term_report(report),"challenge":token,"echo":echo},(token,time.monotonic() if now is None else now)
 
-def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False,terms=False):
+
+def read_round_exchange(packet,expected,now=None):
+    """Anchor incoming authority to a challenge issued on this TLS stream.
+    A first unsolicited heartbeat can bootstrap term metadata, not authority.
+    """
+    now=time.monotonic() if now is None else now
+    if (not isinstance(packet,dict) or set(packet)!={"report","challenge","echo"}
+            or not hex64(packet["challenge"])):
+        raise ValueError("shared round exchange")
+    report=validate_term_report(packet["report"])
+    if expected is None:
+        if packet["echo"] is not None: raise ValueError("shared unexpected round echo")
+        report={**report,"digest":None}
+        deadline=now+5
+    else:
+        token,issued=expected
+        if packet["echo"]!=token or not 0<=now-issued<ROUND_CHALLENGE_SECONDS:
+            raise ValueError("shared stale round challenge")
+        deadline=min(now+5,issued+ROUND_CHALLENGE_SECONDS)
+    return report,packet["challenge"],deadline
+
+
+def agreed_capabilities(caps):
+    return caps in (list(CAPABILITIES),list(SUPPORTED),list(EXTENDED),list(ROSTER_EXTENDED),list(TILE_EXTENDED),list(VIEW_EXTENDED),list(FULL_EXTENDED),list(MESH_EXTENDED),list(MESH_FULL),list(ROUND_EXTENDED),list(ROUND_FULL),list(DURABLE_ROUND_EXTENDED),list(DURABLE_ROUND_FULL),list(TERM_EXTENDED),list(TERM_FULL),list(LEASE_ROUND_EXTENDED),list(LEASE_ROUND_FULL))
+
+def offer(projection=False,delta=False,roster=False,tile=False,view=False,mesh=False,rounds=False,durable_rounds=False,terms=False,leased_rounds=False):
     caps=ROSTER_EXTENDED if projection and delta and roster else EXTENDED if projection and delta else SUPPORTED if projection else CAPABILITIES
     if ROSTER_CAP in caps: caps=tuple(sorted(caps+((TILE_CAP,) if tile else ())+((VIEW_CAP,) if view else ())))
     if mesh and VIEW_CAP in caps: caps=tuple(sorted(caps+(MESH_CAP,)))
     if MESH_CAP in caps:
-        if terms: caps=tuple(sorted(caps+(TERM_CAP,)))
+        if leased_rounds: caps=tuple(sorted(caps+(LEASE_ROUND_CAP,)))
+        elif terms: caps=tuple(sorted(caps+(TERM_CAP,)))
         elif durable_rounds: caps=tuple(sorted(caps+(DURABLE_ROUND_CAP,)))
         elif rounds: caps=tuple(sorted(caps+(ROUND_CAP,)))
     return {"version":VERSION,"capabilities":list(caps),"maxVisitors":MAX_VISITORS,"maxFrameBytes":MAX_FRAME_BYTES,"leaseSeconds":LEASE_SECONDS}
@@ -145,7 +177,7 @@ def validate_offer(value):
 
 def negotiate(local,remote):
     a,b=validate_offer(local),validate_offer(remote)
-    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)|set(TERM_FULL)))
+    caps=sorted(set(a["capabilities"])&set(b["capabilities"])&(set(ROUND_FULL)|set(DURABLE_ROUND_FULL)|set(TERM_FULL)|set(LEASE_ROUND_FULL)))
     if "observe_v1" not in caps: raise ValueError("no compatible shared capability")
     if min(a["maxFrameBytes"],b["maxFrameBytes"])<4096 and PROJECTION_CAP in caps: caps.remove(PROJECTION_CAP)
     if PROJECTION_CAP not in caps and DELTA_CAP in caps: caps.remove(DELTA_CAP)
@@ -155,9 +187,12 @@ def negotiate(local,remote):
             if optional in caps: caps.remove(optional)
     if VIEW_CAP not in caps and MESH_CAP in caps: caps.remove(MESH_CAP)
     if MESH_CAP not in caps:
+        for optional in (ROUND_CAP,DURABLE_ROUND_CAP,TERM_CAP,LEASE_ROUND_CAP):
+            if optional in caps: caps.remove(optional)
+    if LEASE_ROUND_CAP in caps:
         for optional in (ROUND_CAP,DURABLE_ROUND_CAP,TERM_CAP):
             if optional in caps: caps.remove(optional)
-    if TERM_CAP in caps:
+    elif TERM_CAP in caps:
         for optional in (ROUND_CAP,DURABLE_ROUND_CAP):
             if optional in caps: caps.remove(optional)
     elif ROUND_CAP in caps and DURABLE_ROUND_CAP in caps: caps.remove(ROUND_CAP)

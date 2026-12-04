@@ -107,6 +107,46 @@ class SharedContractTests(unittest.TestCase):
             journal.location(root,approved).write_bytes(b"{}")
             with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,other,3)
 
+    def test_challenge_bound_authority_and_durable_hold_drain(self):
+        from unittest.mock import patch
+        from services import shared_term_journal as journal
+        a,b="a"*64,"b"*64
+        approved={a,b};roster=w.roster_digest(approved);mesh=w.mesh_digest(roster)
+        gen={a:{"epoch":"1"*64,"revision":1},b:{"epoch":"2"*64,"revision":1}}
+        digest=w.topology_round(roster,mesh,gen)["digest"]
+        report={**gen[a],"term":1,"digest":digest,"voteDigest":digest}
+        hello,expected=w.round_exchange(report,None,100)
+        inactive,token,_=w.read_round_exchange(hello,None,101)
+        self.assertIsNone(inactive["digest"])
+        ack,_=w.round_exchange(report,token,102)
+        active,_,deadline=w.read_round_exchange(ack,expected,103)
+        self.assertEqual(active,report);self.assertEqual(deadline,108)
+        with self.assertRaises(ValueError): w.read_round_exchange(ack,expected,108)
+        with self.assertRaises(ValueError): w.read_round_exchange(ack,("f"*64,100),103)
+        new=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,leased_rounds=True)
+        old=w.offer(True,True,roster=True,tile=True,view=True,mesh=True,terms=True)
+        self.assertTrue(w.agreed_capabilities(new["capabilities"]))
+        self.assertIn(w.LEASE_ROUND_CAP,w.negotiate(new,new)["capabilities"])
+        self.assertNotIn(w.LEASE_ROUND_CAP,w.negotiate(new,old)["capabilities"])
+        boot1="11111111-1111-1111-1111-111111111111"
+        boot2="22222222-2222-2222-2222-222222222222"
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            first=journal.vote(root,a,approved,mesh,gen,1)
+            with patch.object(journal,"boot_id",return_value=boot1),patch.object(journal.time,"monotonic_ns",return_value=100*10**9):
+                hold=journal.grant(root,a,approved,first)
+                self.assertTrue(journal.active_hold(root,a,first))
+                self.assertEqual(journal.grant(root,a,approved,first),hold)
+                with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,gen,2)
+            with patch.object(journal,"boot_id",return_value=boot2),patch.object(journal.time,"monotonic_ns",return_value=5*10**9):
+                self.assertFalse(journal.active_hold(root,a,first))
+                with self.assertRaises(ValueError): journal.vote(root,a,approved,mesh,gen,2)
+            with patch.object(journal,"boot_id",return_value=boot2),patch.object(journal.time,"monotonic_ns",return_value=25*10**9):
+                second=journal.vote(root,a,approved,mesh,gen,2)
+                self.assertFalse(journal.active_hold(root,a,second))
+                journal.grant(root,a,approved,second)
+                self.assertTrue(journal.active_hold(root,a,second))
+
     def test_live_topology_view_negotiates_independently_of_display(self):
         view=w.offer(True,True,roster=True,view=True)
         tile=w.offer(True,True,roster=True,tile=True)
