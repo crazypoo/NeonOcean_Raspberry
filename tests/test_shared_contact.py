@@ -175,3 +175,25 @@ class IndependentContactTests(unittest.TestCase):
         revoked=leave.summarize(self.src,scope,{})
         self.assertEqual(revoked["contactBreakdown"]["unverified"],1)
         self.assertEqual(revoked["contactBreakdown"]["pending"],1)
+
+    def test_extended_species_contract_and_legacy_proof(self):
+        offer=self.offer()
+        old=contact.read_offer(offer,self.pins)
+        self.assertEqual(contact.offer_pair(old),("orca","seal"))
+        snap=self.load(self.dst)
+        pos=self.load(self.src)["data"]["world"]["creatures"][0]["pos"]["$vec2"]
+        extended=contact.make_offer(snap,REPO,self.bk,self.pins,self.target,self.activation,self.a,
+            self.source["scope"],UID,"pursuit",pos,"b"*64,1001,actor_species="orca")
+        self.assertIsNotNone(extended)
+        body=contact.read_offer(extended,self.pins)
+        self.assertEqual(body["version"],2)
+        self.assertEqual(contact.offer_pair(body),("orca","seal"))
+        attempt=self.frame(self.src,self.ak,self.source,{"kind":"contact_attempt","offer":extended},1002)
+        result=self.frame(self.dst,self.bk,self.target,{"kind":"contact_result","attempt":attempt["attempt"]},1004)
+        self.assertEqual(result["result"]["body"]["outcome"],"hit")
+        self.assertEqual(self.load(self.dst)["data"]["world"]["creatures"][0]["health"],84.0)
+        self.assertIn("california_sea_lion",contact.targets("pursuit","orca"))
+        self.assertNotIn("blue_whale",contact.targets("pursuit","orca"))
+        self.assertNotIn("orca",contact.targets("pursuit","shark"))
+        with self.assertRaises(ValueError):
+            contact.offer_pair({**body,"targetSpecies":"blue_whale"})

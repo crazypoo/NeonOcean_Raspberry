@@ -94,7 +94,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                 outcome="attempted" if result is None else result["outcome"]
                 add({"id":event_id,"request":offer["id"],"kind":"contact_"+outcome,"peer":peer,
                      "issuedAt":attempt["at"] if result is None else result["at"],
-                     "resident":{"subject":offer["actor"],"species":contact.species_pair(offer["purpose"])[0],"generation":0},
+                     "resident":{"subject":offer["actor"],"species":contact.offer_pair(offer)[0],"generation":0},
                      "encounterTarget":offer["victim"],"contactPurpose":offer["purpose"],
                      "contactRole":"target" if kind=="contact_result" else "source"})
                 continue

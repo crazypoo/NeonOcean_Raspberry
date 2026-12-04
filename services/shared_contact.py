@@ -66,9 +66,13 @@ def actor_ready(data,row,kind):
             and row["uuid"] not in e.get("hunt_cooldown",{})
             and (kind!="pursuit" or numeric(row.get("satiety"),0,79.999)))
 
-def target_ready(data,row,kind,victim):
+def target_ready(data,row,kind,victim,actor_species=None):
     if kind=="pursuit":
-        return row["spec"]["id"]=="seal" and row["spec"].get("shape")=="seal"
+        species=row["spec"]["id"]
+        if actor_species is None:
+            return species=="seal" and row["spec"].get("shape")=="seal"
+        shape="seal" if species in boundary.PURSUIT_PREY else "shark" if species in SHARKS else "turtle"
+        return species in targets(kind,actor_species) and row["spec"].get("shape")==shape
     if row["spec"]["id"]!="orca" or data["ecology"].get("hunt_targets",{}).get(row["uuid"])!=victim:
         return False
     try:
@@ -82,17 +86,45 @@ def species_pair(kind):
     if kind=="defense": return "humpback_whale","orca"
     raise ValueError("contact purpose")
 
+# Extended independent-owner contact remains nonlethal. Adult whale pack
+# requirements and group defense stay with the native co-located engine.
+SHARKS=frozenset(("shark","tiger_shark","greenland_shark"))
+TURTLES=frozenset(("sea_turtle","green_sea_turtle","hawksbill_turtle"))
+
+def targets(kind,actor):
+    if kind=="pursuit" and actor=="orca":
+        return boundary.PURSUIT_PREY|SHARKS|TURTLES
+    if kind=="pursuit" and actor in SHARKS:
+        return boundary.PURSUIT_PREY|TURTLES
+    if kind=="defense" and actor=="humpback_whale":
+        return frozenset(("orca",))
+    return frozenset()
+
+def offer_pair(b):
+    if b["version"]==1:
+        return species_pair(b["purpose"])
+    a,t=b["actorSpecies"],b["targetSpecies"]
+    if not isinstance(a,str) or not isinstance(t,str) or t not in targets(b["purpose"],a):
+        raise ValueError("contact species pair")
+    return a,t
+
+def catalog_pair(food,biome,kind,a,t):
+    return (a in food["regions"].get(biome,[]) and t in food["regions"].get(biome,[])
+            and (food["feedingKind"].get(a)=="predation" and t in food["diet"].get(a,[])
+                 if kind=="pursuit" else t in food.get("defense",{}).get(a,[])))
+
 def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","source","target","sourceScope","targetScope","targetActivation","descriptor",
             "actor","victim","purpose","protectedVictim","sourcePosition","targetPosition","issuedAt","expiresAt","nonce"}
-    if (set(b)!=fields or type(b["version"]) is not int or b["version"]!=1
+    if b.get("version")==2: fields|={"actorSpecies","targetSpecies"}
+    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2)
             or not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope","nonce"))
             or b["source"]==b["target"] or not uid(b["actor"]) or not uid(b["victim"]) or b["actor"]==b["victim"]
             or not numeric(b["issuedAt"],0,253402300799) or b["expiresAt"]!=b["issuedAt"]+TTL):
         raise ValueError("contact offer fields")
     if b["id"]!=cap.hash_value({"domain":"contact-offer-v1",**{k:v for k,v in b.items() if k!="id"}}): raise ValueError("contact offer id")
-    species_pair(b["purpose"])
+    offer_pair(b)
     if b["purpose"]=="defense":
         if not uid(b["protectedVictim"]) or b["protectedVictim"] in (b["actor"],b["victim"]): raise ValueError("contact defended resident")
     elif b["protectedVictim"] is not None: raise ValueError("contact unexpected defended resident")
@@ -109,40 +141,45 @@ def local_descriptor(snapshot,repo,b,now):
     _,desc=runtime.project(snapshot,repo,now)
     if desc!=b["descriptor"] or not compatible(snapshot["data"]): raise ValueError("contact local ecology")
     food=boundary.food_web(repo,snapshot["data"])
-    a,t=species_pair(b["purpose"])
-    if any(x not in food["regions"].get(desc["biome"],[]) for x in (a,t)): raise ValueError("contact habitat")
-    if b["purpose"]=="pursuit" and (food["feedingKind"].get(a)!="predation" or t not in food["diet"].get(a,[])): raise ValueError("contact diet")
-    if b["purpose"]=="defense" and t not in food.get("defense",{}).get(a,[]): raise ValueError("contact defense catalog")
+    a,t=offer_pair(b)
+    if not catalog_pair(food,desc["biome"],b["purpose"],a,t): raise ValueError("contact catalog pair")
 
-def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,purpose,position,nonce,now):
+def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,purpose,position,nonce,now,*,actor_species=None):
     a,t=species_pair(purpose)
+    allowed=frozenset((t,)) if actor_species is None else targets(purpose,actor_species)
+    a=a if actor_species is None else actor_species
+    if not allowed: raise ValueError("contact actor species")
     data=snapshot["data"]
     if not wire.hex64(source_scope) or not wire.hex64(nonce) or not uid(actor) or source==auth["owner"]: raise ValueError("contact proposal identity")
     side=seam(source,auth["owner"]);position=point(position)
     if not edge(position,side,True) or not compatible(data): return None
     _,desc=runtime.project(snapshot,repo,now)
+    food=boundary.food_web(repo,data)
     options=[]
     for row in data["world"]["creatures"]:
-        if row["spec"]["id"]!=t or row["uuid"]==actor: continue
+        t=row["spec"]["id"]
+        if t not in allowed or row["uuid"]==actor or not catalog_pair(food,desc["biome"],purpose,a,t): continue
         try:
             row=resident(data,row["uuid"],t);p=boundary.point(row["pos"])
             if not edge(p,side,False) or distance(position,p,side)>REACH: continue
             victim=data["ecology"].get("hunt_targets",{}).get(row["uuid"]) if purpose=="defense" else None
-            if not target_ready(data,row,purpose,victim): continue
+            if not target_ready(data,row,purpose,victim,actor_species): continue
         except (ValueError,KeyError,TypeError): continue
-        options.append((distance(position,p,side),row["uuid"],p,victim))
+        options.append((distance(position,p,side),row["uuid"],p,victim,t))
     if not options: return None
-    _,target,pos,victim=min(options)
+    _,target,pos,victim,t=min(options)
     b={"version":1,"source":source,"target":auth["owner"],"sourceScope":source_scope,"targetScope":auth["scope"],
        "targetActivation":activation,"descriptor":desc,"actor":actor,"victim":target,"purpose":purpose,"protectedVictim":victim,
        "sourcePosition":position,"targetPosition":pos,"issuedAt":now,"expiresAt":now+TTL,"nonce":nonce}
+    if actor_species is not None:
+        b.update(version=2,actorSpecies=a,targetSpecies=t)
     b["id"]=cap.hash_value({"domain":"contact-offer-v1",**b})
     local_descriptor(snapshot,repo,b,now)
     return cap.signed("contact-offer-v1",b,key)
 
 def source_candidate(data,b,now):
     if not compatible(data) or not b["issuedAt"]<=now<b["expiresAt"]: raise ValueError("contact offer expired or disabled")
-    row=resident(data,b["actor"],species_pair(b["purpose"])[0]);p=boundary.point(row["pos"])
+    row=resident(data,b["actor"],offer_pair(b)[0]);p=boundary.point(row["pos"])
     side=seam(b["source"],b["target"])
     if not actor_ready(data,row,b["purpose"]) or not edge(p,side,True) or distance(p,b["targetPosition"],side)>REACH:
         raise ValueError("contact actor moved or unavailable")
@@ -181,16 +218,18 @@ def target_candidate(data,d,b,now,activation):
     if (not compatible(data) or activation!=b["targetActivation"] or not d["at"]<=now<min(b["expiresAt"],d["at"]+CONTACT_TTL)):
         return data,"miss"
     try:
-        c=resident(data,b["victim"],species_pair(b["purpose"])[1]);p=boundary.point(c["pos"])
+        c=resident(data,b["victim"],offer_pair(b)[1]);p=boundary.point(c["pos"])
         side=seam(b["source"],b["target"])
-        if not target_ready(data,c,b["purpose"],b["protectedVictim"]) or not edge(p,side,False) or distance(d["position"],p,side)>REACH:
+        if not target_ready(data,c,b["purpose"],b["protectedVictim"],b.get("actorSpecies")) or not edge(p,side,False) or distance(d["position"],p,side)>REACH:
             return data,"miss"
     except (ValueError,KeyError,TypeError): return data,"miss"
     result=deepcopy(data);result.pop("commitJournal",None)
     row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
     # Explicit conservative nonlethal gameplay contact, no nutritional gain.
     # Never fake native lethal capture by setting health to zero.
-    damage=min(6.0 if b["purpose"]=="pursuit" else 4.0,float(row["health"])-FLOOR)
+    amount=6.0 if b["purpose"]=="pursuit" else 4.0
+    if b.get("targetSpecies") in TURTLES: amount=3.0
+    damage=min(amount,float(row["health"])-FLOOR)
     row["health"]=float(row["health"])-damage
     row["stress"]=min(100.0,float(row["stress"])+8.0)
     h=row.setdefault("health_history",{"damage":{},"burden":{},"recovery":0.0,"last":""})
@@ -252,6 +291,7 @@ def audit_record(value,auth,pins):
     return {"id":value["id"],"request":b["id"],"kind":value["kind"],
             "source":b["source"],"target":b["target"],"actor":b["actor"],
             "victim":b["victim"],"purpose":b["purpose"],
+            "actorSpecies":offer_pair(b)[0],"targetSpecies":offer_pair(b)[1],
             "attemptAt":d["at"],"outcome":r["outcome"] if r is not None else None,
             "resultAt":r["at"] if r is not None else None}
 

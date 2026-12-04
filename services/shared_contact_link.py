@@ -15,6 +15,8 @@ from .worlds import Worlds
 from .world_store import WorldStore
 
 ALPN="neonocean-contact-v1"
+ALPN_V2="neonocean-contact-v2"
+PROTOCOLS=(ALPN_V2,ALPN)
 LIMIT=16384
 
 class Context:
@@ -54,7 +56,10 @@ def reply(context,sock,local,remote,pins,guard):
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
     if kind=="contact_offer":
-        if set(request)!={"kind","nonce","sourceScope","actor","purpose","position"}:
+        extended=sock.selected_alpn_protocol()==ALPN_V2
+        expected={"kind","nonce","sourceScope","actor","purpose","position"}
+        if extended: expected.add("actorSpecies")
+        if set(request)!=expected or extended and not isinstance(request["actorSpecies"],str):
             raise ValueError("contact offer request")
         offered=None
         if context.authority(key,owner,remote,guard):
@@ -64,7 +69,7 @@ def reply(context,sock,local,remote,pins,guard):
                 auth=v2.owner_scope(store,context.scope,key);current=store.load()
                 contact.capacity(store.db,"contact_result")
                 offered=contact.make_offer(current,context.repo,key,pins,auth,v2.target_activation(context.master,context.scope),
-                    remote,request["sourceScope"],request["actor"],request["purpose"],request["position"],nonce,time.time())
+                    remote,request["sourceScope"],request["actor"],request["purpose"],request["position"],nonce,time.time(),actor_species=request.get("actorSpecies"))
             finally: store.close()
         context.root(key,remote,guard)
         tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":offered},LIMIT)
@@ -72,6 +77,7 @@ def reply(context,sock,local,remote,pins,guard):
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
+    if b["version"]==2 and sock.selected_alpn_protocol()!=ALPN_V2: raise ValueError("contact version negotiation")
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
     store=WorldStore(root,readonly=True)
     try:
@@ -98,11 +104,12 @@ def exchange(context,identity_root,trust,network,address,port,guard):
     from .shared_peer import private_endpoint
     if not guard() or type(port) is not int or not 1<=port<=65535: return False
     ctx,local=tls.context(identity_root,trust,False)
-    key,owner,pub=local;ctx.set_alpn_protocols([ALPN])
+    key,owner,pub=local;ctx.set_alpn_protocols(list(PROTOCOLS))
     with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
         with ctx.wrap_socket(raw,server_hostname=None) as sock:
             remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
-            if remote==owner or sock.selected_alpn_protocol()!=ALPN or not guard(): return False
+            if remote==owner or sock.selected_alpn_protocol() not in PROTOCOLS or not guard(): return False
+            extended=sock.selected_alpn_protocol()==ALPN_V2
             pins={owner:pub,remote:remote_pub}
             root=context.root(key,remote,guard)
             store=WorldStore(root,readonly=True)
@@ -114,11 +121,12 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 receipt_only=False
                 if prior is not None:
                     d,b,_,_=contact.verify(prior,auth)
+                    if b["version"]==2 and not extended: return False
                     if time.time()<min(b["expiresAt"],d["at"]+contact.CONTACT_TTL):
                         # Do not deliver a live hit after the source has moved
                         # away or lost its resident. After expiry only miss.
                         try:
-                            row=contact.resident(current["data"],b["actor"],contact.species_pair(b["purpose"])[0])
+                            row=contact.resident(current["data"],b["actor"],contact.offer_pair(b)[0])
                             p=boundary.point(row["pos"])
                             if not contact.edge(p,contact.seam(owner,remote),True) or contact.distance(p,b["targetPosition"],contact.seam(owner,remote))>contact.REACH:
                                 receipt_only=True
@@ -130,16 +138,21 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                     contact.capacity(store.db,"contact_attempt")
                     side=contact.seam(owner,remote);options=[]
                     for row in current["data"]["world"]["creatures"]:
-                        purpose={"orca":"pursuit","humpback_whale":"defense"}.get(row["spec"]["id"])
+                        species=row["spec"]["id"]
+                        purpose={"orca":"pursuit","humpback_whale":"defense"}.get(species)
+                        if extended and species in contact.SHARKS: purpose="pursuit"
                         if purpose is None: continue
                         try:
                             row=contact.resident(current["data"],row["uuid"],row["spec"]["id"])
                             p=boundary.point(row["pos"])
                             if contact.edge(p,side,True) and contact.actor_ready(current["data"],row,purpose):
-                                options.append((1280-p[0] if side=="left" else p[0],row["uuid"],purpose,p))
+                                options.append((1280-p[0] if side=="left" else p[0],row["uuid"],purpose,p,species))
                         except (ValueError,KeyError,TypeError): continue
                     if not options: return False
-                    _,actor,purpose,position=min(options)
+                    # Rotate eligible actors across polls instead of repeatedly
+                    # selecting the nearest animal with no compatible target.
+                    options.sort()
+                    _,actor,purpose,position,species=options[int(time.monotonic()//5)%len(options)]
             finally: store.close()
             nonce=secrets.token_hex(32)
             if attempt is not None:
@@ -157,14 +170,18 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 request={"kind":"contact_ack","attempt":attempt,"result":result}
             else:
                 if not context.authority(key,owner,remote,guard): return False
-                tls.send(sock,{"kind":"contact_offer","nonce":nonce,"sourceScope":auth["scope"],"actor":actor,
-                    "purpose":purpose,"position":position},LIMIT)
+                proposal={"kind":"contact_offer","nonce":nonce,"sourceScope":auth["scope"],"actor":actor,
+                    "purpose":purpose,"position":position}
+                if extended: proposal["actorSpecies"]=species
+                tls.send(sock,proposal,LIMIT)
                 response=tls.receive(sock,LIMIT)
                 if set(response)!={"kind","nonce","offer"} or response["kind"]!="contact_offer_result" or response["nonce"]!=nonce:
                     raise ValueError("contact offer response")
                 offered=response["offer"]
                 if offered is None: return False
                 b=contact.read_offer(offered,pins)
+                if b["version"]!=(2 if extended else 1) or contact.offer_pair(b)[0]!=species:
+                    raise ValueError("contact offer species/version binding")
                 if (b["source"],b["target"],b["sourceScope"],b["actor"],b["purpose"],b["sourcePosition"],b["nonce"])!=(owner,remote,auth["scope"],actor,purpose,position,nonce):
                     raise ValueError("contact offer request binding")
                 if not context.authority(key,owner,remote,guard): return False
