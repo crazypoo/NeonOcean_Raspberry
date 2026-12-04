@@ -1266,6 +1266,42 @@ class SharedV2StoreTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"requires enrollment"): inspect(plain,{})
         self.assertFalse(v2.directory(plain).exists())
 
+    def test_receipt_recovery_over_observation_port_without_transfer_lane(self):
+        import ipaddress
+        import threading
+        from services import shared_escrow_recovery as recovery, shared_peer as peer
+        from services import shared_tls as tls, shared_runtime as runtime, shared_settlement as settlement
+        offer=self.offer();capsule=self.export(offer)
+        src_scope=Worlds(self.src).context();dst_scope=Worlds(self.dst).context()
+        net=ipaddress.IPv4Network("192.168.1.0/24")
+        _,desc=runtime.project(self.read(self.dst),REPO,1001)
+        donor_trust=tls.Trust([tls.certificate(self.root/"b")[3].read_text()])
+        target_trust=tls.Trust([tls.certificate(self.root/"a")[3].read_text()])
+        policy=self.root/"policy.json"
+        receipt_path=v2.directory(self.src)/("v2-delivery-"+self.id+".json")
+        with patch.object(peer,"private_endpoint",return_value="127.0.0.1"):
+            server=peer.Server(self.root/"b",target_trust,"127.0.0.1",net,desc,
+                               ordered=True,receipt_scope=(self.dst,dst_scope))
+            worker=threading.Thread(target=server.serve,daemon=True);worker.start()
+            def recover():
+                return recovery.recover_receipt(self.src,src_scope,self.root/"a",donor_trust,
+                    net,"127.0.0.1",server.port,policy,lambda:True)
+            try:
+                before=self.read(self.src)
+                self.assertFalse(recover())
+                self.assertFalse(receipt_path.exists())
+                receipt=self.arrival(capsule)
+                target=self.read(self.dst)
+                self.assertTrue(recover())
+                self.assertEqual(settlement.private_read(receipt_path),receipt)
+                self.assertEqual(self.read(self.src),before)
+                self.assertEqual(self.read(self.dst),target)
+                self.assertFalse(recover())
+                self.assertIsNone(recovery.pending(self.src,self.ak,self.pins,self.b,"resident"))
+                self.assertFalse(server.sessions.rows)
+            finally:
+                server.close();worker.join(7)
+
     def test_owner_audit_validates_delivery_receipt_signature(self):
         import ipaddress
         from services import shared_v2_link as link, shared_tls as tls
