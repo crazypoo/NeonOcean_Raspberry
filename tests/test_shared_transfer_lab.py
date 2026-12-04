@@ -186,6 +186,16 @@ class SharedBreedingPreviewTests(unittest.TestCase):
             self.assertEqual(hint["target"],self.OTHER)
             self.assertIn("active_local_encounter",preview(read(dst),read(src),UID,REPO,1002,returning=True)["reasons"])
             self.assertEqual(pending_mate_claims(arrived),{self.OTHER})
+            from services.shared_boundary_encounter import arrival_rendezvous
+            opening=selected["targetSnapshot"]["data"]
+            self.assertEqual(arrival_rendezvous(opening,selected["offer"]["body"],actor),hint)
+            for changes in ({"pos":{"$vec2":[640,220]}},{"brooding":True},
+                            {"satiety":40},{"partner_uuid":UID},{"stress":60}):
+                late=copy.deepcopy(opening)
+                late["world"]["creatures"][0].update(changes)
+                self.assertIsNone(arrival_rendezvous(late,selected["offer"]["body"],actor))
+            late=copy.deepcopy(opening);late["life"]["breeding_enabled"]=False
+            self.assertIsNone(arrival_rendezvous(late,selected["offer"]["body"],actor))
             third={**selected["offer"]["body"],"subject":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"}
             self.assertFalse(breeding_receiver_ready(read(dst),third,REPO,now=1002))
             # No permanent reservation. Expired or disabled hints release
