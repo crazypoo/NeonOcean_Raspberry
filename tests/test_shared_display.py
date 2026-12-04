@@ -84,6 +84,22 @@ class SharedDisplayTests(unittest.TestCase):
         self.assertIsNone(d.preview(cfg,topology(A,B,C),A))
         t=topology(A,B);t["regions"][1]["compatible"]=False
         self.assertIsNone(d.preview(cfg,t,A))
+    def test_tile_agreement_requires_all_current_authenticated_members(self):
+        cfg=config(screen(A,[0,0]),screen(B,[170,0]),screen(C,[340,0]))
+        view=d.preview(cfg,topology(A,B,C),A)
+        revision=view["revision"];roster="e"*64
+        status={"members":2,"authenticatedEndpoints":{B:{},C:{}},
+                "authenticatedRosters":{B:roster,C:roster},
+                "authenticatedTileRevisions":{B:revision,C:revision}}
+        self.assertTrue(d.tile_agreement(view,status,roster,revision))
+        for key in ("authenticatedEndpoints","authenticatedRosters","authenticatedTileRevisions"):
+            missing=copy.deepcopy(status);missing[key].pop(C)
+            self.assertFalse(d.tile_agreement(view,missing,roster,revision))
+        mismatch=copy.deepcopy(status);mismatch["authenticatedTileRevisions"][C]="f"*64
+        self.assertFalse(d.tile_agreement(view,mismatch,roster,revision))
+        self.assertFalse(d.tile_agreement(view,{**status,"members":3},roster,revision))
+        self.assertFalse(d.tile_agreement(view,status,roster,"f"*64))
+
     def test_private_config(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"layout.json"
