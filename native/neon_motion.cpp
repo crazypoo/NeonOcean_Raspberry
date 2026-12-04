@@ -1153,6 +1153,35 @@ public:
                 if(hereditary_genome(row.get("genome",Variant()))&&row.has("parents")&&UtilityFunctions::is_same(row["parents"],canonical))return false;
             }
         }
+        if(domain=="pairs"||domain=="broods"){
+            Array root=graph_roots[domain],views=graph_views[domain];
+            if(canonical.get_type()==Variant::ARRAY&&UtilityFunctions::is_same(canonical,root)){
+                if(op==2&&value.get_type()==Variant::DICTIONARY&&Dictionary(value).has("sharedBreedingOrigin"))return false;
+                if(op==5&&value.get_type()==Variant::ARRAY){
+                    Array proposed=value;
+                    for(int i=0;i<proposed.size();++i){
+                        Variant item=proposed[i];
+                        if(item.get_type()!=Variant::DICTIONARY||!Dictionary(item).has("sharedBreedingOrigin"))continue;
+                        bool retained=false;
+                        for(int j=0;j<views.size();++j)if(UtilityFunctions::is_same(views[j],item)){retained=true;break;}
+                        if(!retained)return false;
+                    }
+                }
+            }
+            if(canonical.get_type()==Variant::DICTIONARY){
+                Dictionary row=canonical;
+                if((op==0||op==1)&&key==String("sharedBreedingOrigin"))return false;
+                if(op==6&&value.get_type()==Variant::DICTIONARY&&Dictionary(value).has("sharedBreedingOrigin"))return false;
+                if(op==7&&row.has("sharedBreedingOrigin"))return false;
+            }
+            for(int i=0;i<root.size();++i){
+                if(Variant(root[i]).get_type()!=Variant::DICTIONARY)continue;
+                Dictionary row=root[i];
+                if(!row.has("sharedBreedingOrigin"))continue;
+                Variant source=row["sharedBreedingOrigin"],found;
+                if(graph_target(source,source,canonical,found))return false;
+            }
+        }
         if(domain=="broods"){
             Dictionary lineage=graph_roots["lineage"];
             if(canonical.get_type()==Variant::ARRAY){
