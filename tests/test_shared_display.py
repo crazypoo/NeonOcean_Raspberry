@@ -34,6 +34,32 @@ class SharedDisplayTests(unittest.TestCase):
         self.assertEqual(m,d.layout(config(*reversed(rows))))
         a,b,c=m["screens"]
         self.assertAlmostEqual(c["worldUnitsPerPixel"][0],a["worldUnitsPerPixel"][0])
+    def test_exact_facing_seams_with_offset_and_wide_bezel(self):
+        cfg=config(screen(B,[0,0],bezel=[5,5,80,5]),
+                   screen(A,[245,20],bezel=[80,5,5,5]),
+                   screen(C,[245,120]))
+        view=d.preview(cfg,topology(A,B,C),B)
+        result=d.seams(cfg,view)
+        self.assertEqual(result["revision"],view["revision"])
+        edges={(e["first"],e["second"]):e for e in result["edges"]}
+        self.assertEqual(edges[(B,A)]["axis"],"horizontal")
+        self.assertEqual(edges[(A,C)]["axis"],"vertical")
+        self.assertNotIn((B,C),edges)
+        rects={r["peer"]:r["rect"] for r in view["screens"]}
+        self.assertEqual(edges[(B,A)]["span"],[max(rects[B][1],rects[A][1]),
+            min(rects[B][1]+rects[B][3],rects[A][1]+rects[A][3])])
+        bad=copy.deepcopy(view);bad["revision"]="f"*64
+        with self.assertRaises(ValueError): d.seams(cfg,bad)
+        reverse=config(*reversed(cfg["screens"]))
+        self.assertEqual(d.seams(reverse,view),result)
+
+    def test_touching_chassis_without_active_overlap(self):
+        cfg=config(screen(A,[0,0],bezel=[5,5,5,100]),
+                   screen(B,[170,100],bezel=[5,5,5,5]))
+        view=d.preview(cfg,topology(A,B),A)
+        self.assertEqual(d.layout(cfg)["edges"],[[A,B,"horizontal"]])
+        self.assertEqual(d.seams(cfg,view)["edges"],[])
+
     def test_invalid_geometry(self):
         for value in (config(screen(A,[0,0]),screen(B,[169,0])),
                       config(screen(A,[0,0]),screen(B,[171,0])),
