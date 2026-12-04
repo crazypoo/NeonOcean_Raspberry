@@ -171,10 +171,31 @@ class CombinedDeliveryTests(unittest.TestCase):
         shared_status.publish(self.runtime,scope,{**matching,"authenticatedTopologyViews":{
             target:{"members":sorted([owner,target]),"remainingMs":4000}}})
         self.assertTrue(eligible())
+        mesh=wire.mesh_digest(digest)
+        atomic_private(self.parent,tx.canonical({**group,"topologyMesh":mesh}))
+        self.assertFalse(eligible())  # roster/view-only peer is not V4-ready
+        views={target:{"members":sorted([owner,target]),"remainingMs":4000}}
+        packet={**matching,"authenticatedTopologyViews":views,"localMeshGeneration":mesh}
+        shared_status.publish(self.runtime,scope,{**packet,"authenticatedMeshGenerations":{target:"f"*64}})
+        self.assertFalse(eligible())
+        shared_status.publish(self.runtime,scope,{**packet,"authenticatedMeshGenerations":{target:mesh}})
+        self.assertTrue(eligible())
+        shared_status.publish(self.runtime,scope,{**packet,"localMeshGeneration":"f"*64,"authenticatedMeshGenerations":{target:mesh}})
+        self.assertFalse(eligible())
         atomic_private(policy,tx.canonical({**p,"certificates":[certificate.read_text(),third.read_text()]}))
         self.assertFalse(eligible())
         # The roster gate is a new-debit gate, not an imported-credit gate.
         self.assertTrue(frame.managed_export_allowed(self.runtime,{"kind":"import"},scope,2,{}))
+
+    def test_bootstrap_rotation_does_not_prefer_first_pair_forever(self):
+        from deployment.shared_combined_delivery import bootstrap_order
+        self.assertEqual(bootstrap_order(0,0),[])
+        self.assertEqual(bootstrap_order(16,14),[14,15,*range(14)])
+        cursor=0;selected=[]
+        for _ in range(4):
+            chosen=bootstrap_order(16,cursor)[:4]
+            selected.extend(chosen);cursor=(chosen[-1]+1)%16
+        self.assertEqual(selected,list(range(16)))
 
     def test_live_component_requires_every_observed_peer_to_agree_and_expires(self):
         import ipaddress
