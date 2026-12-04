@@ -151,11 +151,15 @@ def check_auto_policy(data,b,direction):
         return
     if not b.get("autoStock"): return
     balances=data["balance"]["stocks"];amounts={}
+    targets=None
+    if direction=="admission":
+        from .shared_feeding_plan import live_stock_targets
+        targets=live_stock_targets(data,AUTO_LOW)
     for row in b["rows"]: amounts[row["stock"]]=amounts.get(row["stock"],0)+row["amount"]
     for kind,amount in amounts.items():
         if direction=="debit" and balances[kind]-amount<AUTO_RESERVE-1e-8:
             raise ValueError("resource automatic donor reserve")
-        if direction=="admission" and balances[kind]+amount>AUTO_LOW+1e-8:
+        if direction=="admission" and balances[kind]+amount>targets[kind]+1e-8:
             raise ValueError("resource automatic target demand")
 
 
