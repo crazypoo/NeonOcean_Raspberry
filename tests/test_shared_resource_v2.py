@@ -464,6 +464,17 @@ class SharedResourceV2Tests(unittest.TestCase):
             credit=self.apply(self.dst,self.bk,{"kind":"resource_credit","debit":debit["debit"]},stamp+1)
             self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":credit["receipt"]},stamp+2)
             stamp+=3
+            # Cold-archive every received terminal row between offers.
+            # Rotation must still progress stock -> organic -> mineral.
+            from services import shared_resource_archive as archive
+            store=WorldStore(self.dst)
+            try:
+                snap=store.load()
+                with patch.object(archive,"ACTIVE_THRESHOLD",1):
+                    store.save(snap["data"],now=stamp,expected_head=snap["snapshotId"])
+                self.assertEqual(v2.resource_capacity(v2.events(store.db),store.db),(0,0))
+                self.assertTrue(archive.present(store.db))
+            finally: store.close()
             for root in (self.src,self.dst): require_inventory(self.read(root)["data"])
             self.assertAlmostEqual(opening,sum(self.read(root)["data"]["balance"]["sixPoolGate"]["current"] for root in (self.src,self.dst)))
         status=summarize(self.src,Worlds(self.src).context(),self.pins)
@@ -634,3 +645,45 @@ class SharedResourceV2Tests(unittest.TestCase):
         for d in after:
             self.assertEqual(d["world"]["creatures"],[])
             require_inventory(d)
+
+
+    def test_automatic_multi_stock_batch_preserves_aggregate_mass_and_replay(self):
+        from services import shared_resource_auto as auto
+        store=WorldStore(self.src)
+        try:
+            opening=store.load()
+            addition=[{"id":char*64,"stock":kind,"amount":100}
+                      for char,kind in (("d","phyto"),("e","zoo"))]
+            candidate=stock.local_candidate(opening["data"],addition,direction="credit")
+            store.save(candidate["data"],now=1000,expected_head=opening["snapshotId"])
+        finally: store.close()
+        before=[self.read(root) for root in (self.src,self.dst)]
+        donor={k:before[0]["data"]["balance"]["stocks"][k] for k in stock.TRANSPORT}
+        rows=auto.choose(before[1]["data"],donor,self.id)
+        self.assertEqual({r["stock"] for r in rows},set(stock.TRANSPORT))
+        self.assertEqual(sum(r["amount"] for r in rows),resource.AUTO_BATCH)
+        self.assertEqual(rows,auto.choose(before[1]["data"],dict(reversed(list(donor.items()))),self.id))
+        narrow=deepcopy(before[1]["data"])
+        narrow["balance"]["importUsed"]=stock.IMPORT_LIMIT-1.5
+        partial=auto.choose(narrow,donor,self.id)
+        self.assertEqual(len(partial),1)
+        self.assertEqual(partial[0]["amount"],1.5)
+        offered=resource.offer(before[1],REPO,self.bk,self.pins,source=self.a,
+            source_scope=self.scopes[self.src],target_scope=self.scopes[self.dst],
+            activation=self.activation,id=self.id,kind="stock",rows=rows,
+            source_index=0,now=1001,auto_stock=True)
+        debit=self.apply(self.src,self.ak,{"kind":"resource_debit","offer":offered},1001)
+        req={"kind":"resource_credit","debit":debit["debit"]}
+        received=self.apply(self.dst,self.bk,req,1002)
+        self.assertEqual(self.apply(self.dst,self.bk,req,1003),received)
+        self.apply(self.src,self.ak,{"kind":"resource_settle","debit":debit["debit"],"receipt":received["receipt"]},1003)
+        after=[self.read(root) for root in (self.src,self.dst)]
+        for row in rows:
+            k=row["stock"];amount=row["amount"]
+            self.assertAlmostEqual(before[0]["data"]["balance"]["stocks"][k]-after[0]["data"]["balance"]["stocks"][k],amount)
+            self.assertAlmostEqual(after[1]["data"]["balance"]["stocks"][k]-before[1]["data"]["balance"]["stocks"][k],amount)
+        for old,new in zip(before,after):
+            self.assertEqual(old["data"]["world"],new["data"]["world"])
+            require_inventory(new["data"])
+        self.assertAlmostEqual(sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in before),
+                               sum(s["data"]["balance"]["sixPoolGate"]["current"] for s in after))

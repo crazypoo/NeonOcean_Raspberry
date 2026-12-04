@@ -8,7 +8,7 @@ import math
 import secrets
 import time
 from . import shared_resource_v2 as resource, shared_stock_plan as stock
-from . import shared_v2_store as v2, shared_runtime as runtime
+from . import shared_v2_store as v2, shared_runtime as runtime, shared_v2_capsule as cap
 from . import shared_contract as wire, shared_boundary_flux as flux, shared_detritus_plan as organic
 from .worlds import Worlds
 from .world_store import WorldStore
@@ -34,8 +34,31 @@ def choose(data,remote_stocks,id):
         if amount>=resource.AUTO_MIN:
             candidates.append((deficit,kind,amount))
     if not candidates: return None
-    _,kind,amount=sorted(candidates,key=lambda r:(-r[0],r[1]))[0]
-    return [{"id":id,"stock":kind,"amount":amount}]
+    # Admit one minimum-sized portion per eligible stock before assigning
+    # remaining capacity to the greatest deficit. One signed transaction
+    # retains the existing aggregate mass and import-window limits.
+    ranked=sorted(candidates,key=lambda r:(-r[0],r[1]))
+    if len(ranked)==1:
+        _,kind,amount=ranked[0]
+        return [{"id":id,"stock":kind,"amount":amount}]
+    allocated={}
+    for _,kind,limit in ranked:
+        if budget-math.fsum(allocated.values())<resource.AUTO_MIN: break
+        allocated[kind]=resource.AUTO_MIN
+    for _,kind,limit in ranked:
+        if kind not in allocated: continue
+        remaining=max(0.,budget-math.fsum(allocated.values()))
+        proposed=min(limit,allocated[kind]+remaining)
+        other=[v for k,v in allocated.items() if k!=kind]
+        # Avoid exceeding the exact signed aggregate cap through rounding.
+        if math.fsum([*other,proposed])>budget:
+            proposed=math.nextafter(proposed,0.)
+        if proposed>=allocated[kind]:
+            allocated[kind]=proposed
+    rows=[{"id":id if i==0 else cap.hash_value({"domain":"resource-auto-stock-row-v2","offer":id,"stock":kind}),
+           "stock":kind,"amount":amount} for i,(kind,amount) in enumerate(allocated.items())]
+    if not rows: return None
+    return resource.payload("stock",rows,0)[0]
 
 
 def boundary_inventory(data,source_index):
@@ -114,10 +137,15 @@ def select(master,key,pins,repo,inventory,*,source_index,now=None,boundary=False
         snapshot=store.load()
         _,desc=runtime.project(snapshot,repo,stamp)
         if desc!=inventory["descriptor"] or desc["mode"]!="natural": return None
-        count,pending=v2.resource_capacity(v2.events(store.db,verify_resources=False),store.db)
+        log=v2.events(store.db,verify_resources=False)
+        count,pending=v2.resource_capacity(log,store.db)
         if count+pending>=v2.MAX_RESOURCE_EVENTS: return None
+        # Rotate on retained incoming terminal history, not the mutable
+        # active table count. Cold compaction and outgoing transfers must
+        # not reset the receiving resource-class scheduler.
+        rotation=sum(row[1] in ("resource_credit","resource_refuse") for row in log)
         id=secrets.token_hex(32)
-        selected=candidates(snapshot["data"],inventory,id,source_index,boundary=boundary,rotation=count)
+        selected=candidates(snapshot["data"],inventory,id,source_index,boundary=boundary,rotation=rotation)
         if selected is None: result=None
         else:
             kind,rows=selected

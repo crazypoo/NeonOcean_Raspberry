@@ -128,9 +128,9 @@ class SharedFeedingPlanTests(unittest.TestCase):
             feeding.supply_request(a,b,UID,"a"*64)
         # A genuine next simulated hour can use a fresh import budget;
         # a malformed or future saved window must never be reset silently.
-        b["ecology"]["clock"]=3600
+        b["ecology"]["clock"]=(b["balance"]["importWindow"]+1)*3600
         self.assertEqual(feeding.supply_request(a,b,UID,"a"*64),claim("a",2))
-        for bad in (True,-1,2,0.5,float("nan")):
+        for bad in (True,-1,3,0.5,float("nan")):
             b["balance"]["importWindow"]=bad
             with self.assertRaises(ValueError):
                 feeding.supply_request(a,b,UID,"a"*64)
