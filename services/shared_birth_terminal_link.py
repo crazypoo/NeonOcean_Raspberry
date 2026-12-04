@@ -359,7 +359,8 @@ class Endpoint:
         if self.role=="mother" and state["outcome"] is None:
             self.require_policy()
             outcome.advance_and_export(self.master,self.request,self.key,self.pins,repo,godot_bin,
-                                       max_steps=max_steps,ticks=ticks,confirm=self.confirm)
+                                       max_steps=max_steps,ticks=ticks,confirm=self.confirm,require_policy=self.require_policy)
+            self.require_policy()
             state=self.state()
             if state["outcome"] is None: return state
         try: remote=self.pull(address,port)
