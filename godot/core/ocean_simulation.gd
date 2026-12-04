@@ -560,7 +560,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 			c.structural_mass=Ecology.Balance.structural_mass(c)
 			c.body_growth_target=0.35
 			if not birth_label.is_empty():
-				birth_event=life.prepare_event("creature.life.birth",c,birth_label,{"parents":c.parents})
+				birth_event=life.prepare_event("creature.life.birth",c,birth_label,Life.Rendezvous.birth_details(reservation,c.parents))
 			graph_committed=ecology.balance.native_lifecycle_available(self,"birth_graph_commit")
 			if not ecology.balance.fund_birth(self,parents,cost,c,birth_event,reservation):
 				life.rng.state=old_life_rng
@@ -593,7 +593,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 		Graph.put(life.graph_kernel,"broods",reservation,"count",int(reservation.count)-1)
 	if not birth_label.is_empty():
 		if birth_event.is_empty():
-			birth_event=life.prepare_event("creature.life.birth",c,birth_label,{"parents":c.parents})
+			birth_event=life.prepare_event("creature.life.birth",c,birth_label,Life.Rendezvous.birth_details(reservation,c.parents))
 		life.publish_event(self,birth_event,graph_committed)
 	return c
 
