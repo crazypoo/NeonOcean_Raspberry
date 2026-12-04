@@ -750,7 +750,7 @@ func draw_shared_atlas(font:Font,now:int,rows:Array[Dictionary]) -> bool:
 			draw_atlas_sample(regions[row.peer],row.position,tint)
 	# Nearby conspecific samples on facing edges can be visually associated
 	# without inventing a shared school or a pursuit trajectory.
-	for link in SharedObservation.boundary_school_links(regions,atlas.localPeer,local_samples,rows):
+	for link in SharedObservation.boundary_school_links(regions,atlas.localPeer,local_samples,rows,atlas.get("seams")):
 		var cue:=Color("#a2e8ff")
 		cue.a=0.25*float(link.alpha)
 		draw_dashed_line(link.from,link.to,cue,1.0,5.0)
