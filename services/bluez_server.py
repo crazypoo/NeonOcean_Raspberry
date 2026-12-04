@@ -269,6 +269,9 @@ class Characteristic(Object):
             if raw[1] not in ((33,) if self.role=="scene_data" else (32,34,35,36)):
                 raise InvalidArgs("opcode on wrong scene characteristic")
             self.app.feeding.expire()
+            # The new enrollment operations use the existing owner-only
+            # scene lane. Legacy allow-address sessions cannot supply a
+            # bonded owner identity to the enrollment command.
             self.app.scene_status.publish(self.app.scenes.handle(self.app.transaction_owner,raw,self.app.feeding.active is not None))
             return
         if self.role in ("ota_control", "ota_data"):

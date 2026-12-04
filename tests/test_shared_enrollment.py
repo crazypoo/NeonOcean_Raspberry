@@ -44,5 +44,35 @@ class SharedEnrollmentTests(unittest.TestCase):
             with self.assertRaises(ValueError): enrollment.apply(own,path,stale)
             self.assertEqual(enrollment.policy_at(path)["port"],5000)
 
+    def test_owner_command_collects_and_applies_only_public_peer_certificates(self):
+        from services import shared_enrollment_owner as owner
+        from services import lan
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);identity=root/"own";path=root/"policy"/"policy.json"
+            _,_,_,cert,_=tls.certificate(root/"other")
+            env={"NEONOCEAN_SHARED_OWNER_ENROLLMENT":"1",
+                 "NEONOCEAN_SHARED_ENROLLMENT_ROOT":str(identity),
+                 "NEONOCEAN_SHARED_ENROLLMENT_POLICY":str(path)}
+            scope={"worldId":"legacy","worldEpoch":3}
+            actor="public:AA:BB:CC:DD:EE:01"
+            rows=[{"ifname":"wlan0","address":"02:11:22:33:44:55","flags":["UP","LOWER_UP"],
+                   "addr_info":[{"family":"inet","scope":"global","local":"192.168.1.10","prefixlen":24}]}]
+            info={"op":"shared_enrollment_info_v1",**scope}
+            with self.assertRaises(ValueError): owner.command(info,scope,"/legacy",env,rows=rows)
+            with self.assertRaises(ValueError): owner.command(info,scope,actor,{**env,"NEONOCEAN_SHARED_OBSERVATION":"0"},rows=rows)
+            result=owner.command(info,scope,actor,env,rows=rows)
+            self.assertIsNone(result["policyRevision"])
+            self.assertIn("BEGIN CERTIFICATE",result["certificate"])
+            self.assertNotIn("PRIVATE KEY",json.dumps(result))
+            apply={"op":"shared_enrollment_apply_v1",**scope,"owner":result["owner"],
+                   "expectedPolicyRevision":None,"certificates":[cert.read_text()]}
+            self.assertTrue(owner.command(apply,scope,actor,env,rows=rows)["changed"])
+            self.assertFalse(owner.command(apply,scope,actor,env,rows=rows)["changed"])
+            self.assertEqual(enrollment.policy_at(path)["certificates"],[cert.read_text()])
+            with self.assertRaises(ValueError): owner.command({**apply,"worldEpoch":4},scope,actor,env,rows=rows)
+            with self.assertRaises(ValueError): lan.validate_request("scene",json.dumps(info).encode())
+            with self.assertRaises(ValueError): lan.validate_request("scene-write",json.dumps({"requestId":"00000000-0000-4000-8000-000000000000","command":apply}).encode())
+
 
 if __name__=="__main__": unittest.main()

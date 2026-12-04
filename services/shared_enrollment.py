@@ -69,6 +69,11 @@ def apply(identity_root,policy_path,bundle_path):
     A consumed bundle is never reapplied after a later local revocation.
     """
     bundle=settlement.private_read(Path(bundle_path),limit=LIMIT)
+    return apply_value(identity_root,policy_path,bundle,guard=lambda:settlement.private_read(Path(bundle_path),limit=LIMIT)==bundle)
+
+
+def apply_value(identity_root,policy_path,bundle,*,guard=lambda:True):
+    """Local authenticated callers may apply an in-memory owner bundle."""
     key,owner,_,_,der=tls.certificate(identity_root)
     target=desired(bundle,owner,der)
     policy_path=Path(policy_path);parent=keys.private_dir(policy_path.parent)
@@ -80,9 +85,9 @@ def apply(identity_root,policy_path,bundle_path):
         st=os.fstat(lock.fileno())
         if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or st.st_mode&0o077 or st.st_nlink!=1:
             raise ValueError("shared enrollment edit lock")
-        fcntl.flock(lock,fcntl.LOCK_EX)
-        if settlement.private_read(Path(bundle_path),limit=LIMIT)!=bundle:
-            raise ValueError("shared enrollment bundle changed")
+        try: fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError as exc: raise ValueError("shared enrollment busy") from exc
+        if not guard(): raise ValueError("shared enrollment authorization changed")
         current=policy_at(policy_path)
         expected=bundle["expectedPolicyRevision"]
         opening={"version":1,"owner":owner,"bundle":ident,"expected":expected,
@@ -100,7 +105,7 @@ def apply(identity_root,policy_path,bundle_path):
             raise ValueError("shared enrollment interrupted policy conflict")
         changed=current!=target
         if changed:
-            if revision(current)!=expected or policy_at(policy_path)!=current:
+            if not guard() or revision(current)!=expected or policy_at(policy_path)!=current:
                 raise ValueError("shared enrollment policy changed")
             atomic_private(policy_path,tx.canonical(target))
         if policy_at(policy_path)!=target: raise ValueError("shared enrollment publication")

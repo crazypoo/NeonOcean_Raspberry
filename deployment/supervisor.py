@@ -131,6 +131,22 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 env.setdefault("NEONOCEAN_SHARED_POLICY",str(policy_path))
             except (OSError,ValueError,TypeError,KeyError,AttributeError,subprocess.SubprocessError) as exc:
                 print("NeonOcean shared enrollment rejected: "+type(exc).__name__,flush=True)
+        # Expose a private owner BLE provisioning path even before the
+        # first policy exists. The path becomes active only after an actual
+        # owner-approved policy is published and a healthy save/restart.
+        owner_enrollment=(managed_runtime_allowed(env) and released is not None
+                          and released.get("kind")=="resident_escrow_v2"
+                          and env.get("NEONOCEAN_SHARED_OBSERVATION")!="0"
+                          and not env.get("NEONOCEAN_SHARED_TOPOLOGY")
+                          and env.get("NEONOCEAN_SHARED_AUTO_TOPOLOGY","1")=="1"
+                          and not any(env.get(k) for k in ("NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")))
+        env.pop("NEONOCEAN_SHARED_OWNER_ENROLLMENT",None)
+        if owner_enrollment:
+            candidate=Path(env.get("NEONOCEAN_SHARED_POLICY",str(base/"shared-policy"/"policy.json"))).absolute()
+            env["NEONOCEAN_SHARED_OWNER_ENROLLMENT"]="1"
+            env["NEONOCEAN_SHARED_ENROLLMENT_POLICY"]=str(candidate)
+            env["NEONOCEAN_SHARED_ENROLLMENT_ROOT"]=str(Path(env.get("NEONOCEAN_SHARED_ROOT",str(base/"shared-identity"))).absolute())
+            if candidate.exists() or candidate.is_symlink(): env.setdefault("NEONOCEAN_SHARED_POLICY",str(candidate))
         # Refresh only automatically provisioned LAN endpoints. Manual
         # topology and explicit frame/delivery configurations remain fixed.
         auto_network=(not env.get("NEONOCEAN_SHARED_TOPOLOGY")
@@ -406,16 +422,18 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         atomic_json(Path(runtime)/"thermal.json",thermal.read())
                 # Owner policy changes are rare; restart only with a healthy
                 # saved world, never during a pending switch or OTA trial.
-                if topology_policy is not None and time.monotonic()>=topology_poll:
+                if (topology_policy is not None or owner_enrollment) and time.monotonic()>=topology_poll:
                     topology_poll=time.monotonic()+5
                     try:
                         from services.shared_control import managed_runtime_allowed
+                        policy_path=Path(env.get("NEONOCEAN_SHARED_POLICY",env.get("NEONOCEAN_SHARED_ENROLLMENT_POLICY","")))
+                        from services.shared_auto import read_policy
                         if auto_network and managed_runtime_allowed(env):
                             try:
                                 from services.shared_network_rebind import refresh as refresh_network
-                                refresh_network(Path(env["NEONOCEAN_SHARED_POLICY"]))
+                                refresh_network(policy_path)
                             except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError): pass
-                        current_policy=read_policy(Path(env["NEONOCEAN_SHARED_POLICY"]))[0]
+                        current_policy=read_policy(policy_path)[0]
                         from deployment.shared_provision import membership_epoch
                         current_epoch=membership_epoch(env,base,current_policy)
                         epoch_ready=(current_epoch is not None and current_epoch!=topology_epoch
