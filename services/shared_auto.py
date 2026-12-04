@@ -335,7 +335,8 @@ def main():
                         current["displayLayout"]=calibrated
                         current["displaySeams"]=shared_display.seams(config,calibrated)
                         if shared_display.tile_agreement(calibrated,current,owner.server.roster,owner.server.tile_revision):
-                            current["displayTile"]={"version":1,"revision":calibrated["revision"],"ecologyWrites":False}
+                            current["displayTile"]={"version":1,"revision":calibrated["revision"],"ecologyWrites":False,
+                                "remainingMs":min(e["remainingMs"] for e in current["authenticatedEndpoints"].values())}
                 except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
                     pass # Fall back to normal observation; do not alter ecology.
             summary=status_ipc.summary(current)
