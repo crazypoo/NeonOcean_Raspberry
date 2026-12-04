@@ -254,6 +254,69 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
     return capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),amount=2)
 
 
+def arrival_rendezvous(data,offer,actor):
+    """Deterministic owner-local admission of an optional encounter hint.
+
+    The debit already owns the transfer. Losing a hunt or mate opportunity
+    must never refuse or undo its credit. Use only the current committed
+    receiving data, the verified offer and the rebased incoming resident.
+    The signed offer's original catalog/diet checks ran before debit;
+    the actual native planner still decides whether any contact occurs.
+    """
+    life=data["life"];eco=data["ecology"];world=data["world"]
+    if (life["mode"]!="natural" or data["balance"]["boundaryMode"]!="open"
+            or eco.get("environment_enabled") is not True):
+        return None
+    kind="pursuit" if "pursuitTarget" in offer else "breeding" if "breedingTarget" in offer else None
+    if kind is None: return None
+    field="pursuitTarget" if kind=="pursuit" else "breedingTarget"
+    uid=offer[field]
+    try:
+        other=resident(data,uid)
+        x,y=point(other["pos"])
+        ax,ay=point(actor["pos"])
+    except (ValueError,KeyError,TypeError,OverflowError):
+        return None
+    if offer.get("entrySide") not in ("left","right") or math.hypot(x-ax,y-ay)>EDGE:
+        return None
+    if (offer["entrySide"]=="left" and x>115) or (offer["entrySide"]=="right" and x<1165):
+        return None
+    if other["spec"]["id"] in world.get("installed_specs",{}):
+        return None
+    if kind=="pursuit":
+        if (eco.get("predation_enabled") is not True or actor["spec"]["id"]!="orca"
+                or actor.get("satiety",100)>=80 or other["spec"]["id"] not in PURSUIT_PREY
+                or other["spec"].get("shape")!="seal" or other.get("brooding") is not False
+                or other.get("partner_uuid") or other.get("combat_recover_until",0)>eco["clock"]):
+            return None
+        clock=eco["clock"]
+    else:
+        from . import capacity_contract as capacity
+        species=offer.get("breedingSpecies","humpback_whale")
+        if (life.get("breeding_enabled") is not True or actor["spec"]["id"]!=species
+                or actor.get("sex")!="male" or other.get("sex")!="female"
+                or other["spec"]!=actor["spec"] or uid in pending_mate_claims(data)):
+            return None
+        for parent in (actor,other):
+            if (parent.get("brooding") is not False or parent.get("partner_uuid")!=""
+                    or parent.get("action") not in ("cruise","idle")
+                    or not all(eligibility._finite_at_least(parent,k,n) for k,n in (("health",75),("satiety",70),("energy",50)))
+                    or not eligibility._finite_at_least(parent,"stress",0) or parent["stress"]>=60
+                    or not eligibility._finite_at_least(parent,"cooldown_until",0)
+                    or not eligibility._finite_at_least(parent,"reproductive_ready_at",0)
+                    or life["clock"]<max(parent["cooldown_until"],parent["reproductive_ready_at"])
+                    or not eligibility._finite_at_least(parent,"breeding_age_until",0)
+                    or not eligibility._finite_at_least(parent,"age_seconds",parent["breeding_age_until"])):
+                return None
+        if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in life["pairs"]+life["broods"]):
+            return None
+        reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
+        if not capacity.admits(len(world["creatures"]),reserved,len(life["lineage"]),amount=2):
+            return None
+        clock=life["clock"]
+    return {"version":1,"kind":kind,"target":uid,"request":offer["id"],"until":float(clock)+30.0}
+
+
 def pursuit_receiver_ready(snapshot,offer,repo,now=None):
     """Recheck the live receiving prey and seam before authorizing a debit.
 
