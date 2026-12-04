@@ -241,7 +241,7 @@ def recover_receiver_offer(cfg,net,fc,policy_guard,kind):
     from services import shared_escrow_recovery as recovery
     if not policy_guard(): raise ValueError("escrow recovery policy")
     name="selectedBundlePath" if kind=="resident" else "resourceAutoTargetPath"
-    if name not in cfg: return None
+    if name not in cfg or (kind=="resident" and not cfg.get("fetchSourceSnapshot")): return None
     path=Path(cfg[name])
     if path.exists() or path.is_symlink(): return None
     offered=recovery.fetch(fc["identityRoot"],tls.Trust([fc["peerCertificate"]]),net,cfg["peerAddress"],cfg["peerPort"],kind)
