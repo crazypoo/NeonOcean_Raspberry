@@ -317,7 +317,8 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
             if source in current.pins or remote not in current.pins or wire.roster_digest({source,*current.pins})!=roster:
                 return False
             from .shared_status import active_neighbor_addresses
-            return remote in active_neighbor_addresses(runtime,scope,revision,network,source,current.pins)
+            if "topologyMesh" in cfg and not wire.hex64(cfg["topologyMesh"]): return False
+            return remote in active_neighbor_addresses(runtime,scope,revision,network,source,current.pins,mesh=cfg.get("topologyMesh"))
         return remote in authenticated_addresses(runtime,scope,revision,network,roster=roster)
     except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
         return False
