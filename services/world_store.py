@@ -108,6 +108,10 @@ def validate(data):
     cognition_contract.validate(data.get("cognition"),w,e)
     adaptation_contract.validate(data.get("adaptation"),w)
     evolution_contract.validate(w,l)
+    regional=data.get("regionalEnvironment")
+    if isinstance(regional,dict) and "sharedBoundaryBudget" in regional:
+        from .shared_boundary_flux import validate_snapshot_budget
+        validate_snapshot_budget(data)
     if "commitJournal" in data:
         journal=data["commitJournal"]
         if not isinstance(journal,dict) or not isinstance(journal.get("session"),str) or not 1<=len(journal["session"])<=128 or type(journal.get("revision")) is not int or not 0<=journal["revision"]<2**63:
