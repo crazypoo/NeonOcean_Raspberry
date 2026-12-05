@@ -11,6 +11,16 @@ from . import shared_v2_store as v2, shared_resource_archive as archive
 
 DOMAIN="native-capture-execution-v1"
 
+
+def death_evidence(db,data,uid,expected,snapshot_id):
+    """The same retained native death evidence gates receipts and organic debit."""
+    from .world_store import archived_lineage
+    row=data["life"]["lineage"].get(uid)
+    if row is None: row=archived_lineage(db,uid,data,snapshot_id)
+    if row and row.get("sharedCaptureOrigin")==expected and row.get("death_at") is not None and row.get("death_cause")=="predation":
+        return {"outcome":"killed","key":cap.hash_value({"domain":DOMAIN,"origin":expected,"deathAt":row["death_at"]})}
+    return None
+
 def evidence(store,attempt,result,pins):
     from . import background_events as outbox
     d,b=contact.read_attempt(attempt,pins);r=contact.read_result(result,attempt,pins)
@@ -23,12 +33,10 @@ def evidence(store,attempt,result,pins):
         raise ValueError("native execution exact admission")
     contact.verify(prior,auth)
     snap=store.load();data=snap["data"];uid=b["victim"]
-    row=data["life"]["lineage"].get(uid)
-    if row is None: row=store.archived_lineage(uid,data,snap["snapshotId"])
     expected={"request":b["id"],"actor":b["actor"],"target":uid}
     # Death attribution is retained in lineage, even if the outbox trims.
-    if row and row.get("sharedCaptureOrigin")==expected and row.get("death_at") is not None and row.get("death_cause")=="predation":
-        return {"outcome":"killed","key":cap.hash_value({"domain":DOMAIN,"origin":expected,"deathAt":row["death_at"]})}
+    death=death_evidence(store.db,data,uid,expected,snap["snapshotId"])
+    if death is not None: return death
     columns={x[1] for x in store.db.execute("PRAGMA table_info(background_event_outbox)")}
     if "shared_encounter" not in columns: return None
     raw=outbox.canonical({"version":1,**expected,"outcome":"injured"})

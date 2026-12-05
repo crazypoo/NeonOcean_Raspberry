@@ -59,7 +59,7 @@ def events(db,*,verify_resources=True):
     resident_count=resource_count=contact_count=0
     from . import shared_contact as contact
     from . import shared_resource_journal as resource
-    records={};summary=[];resources={};resource_auth=None;cold_groups={};contacts={};cold_contacts={};previous=None
+    records={};summary=[];resources={};meal_groups={};resource_auth=None;cold_groups={};contacts={};cold_contacts={};previous=None
     for id,kind,uid,raw,digest,cold in rows:
         if previous==id: raise ValueError("v2 duplicate retained journal id")
         previous=id
@@ -85,7 +85,7 @@ def events(db,*,verify_resources=True):
                 if tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid):
                     raise ValueError("v2 resource journal record")
                 if resource_auth is None: resource_auth=resource.enrollment(db)
-                resource.add_history(resources,value,resource_auth)
+                resource.add_history(resources,value,resource_auth,meal_groups)
             summary.append([id,kind,uid,digest])
             continue
         if not cold: resident_count+=1
@@ -106,7 +106,10 @@ def events(db,*,verify_resources=True):
     archive.verify_closed(cold_groups)
     contact.verify_groups(contacts)
     contact.verify_groups(cold_contacts,closed=True,allow_expired=True)
-    if resources: resource.verify_groups(resources)
+    if resources:
+        resource.verify_groups(resources)
+        from .shared_capture_meal import verify_history as verify_meal_history
+        verify_meal_history(meal_groups)
     for group in subjects.values():
         chain=sorted(group,key=lambda row:row[4] if len(row)==5 else 0)
         first=records[chain[0][0]]

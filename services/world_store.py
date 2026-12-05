@@ -201,6 +201,16 @@ def validate(data):
         raise ValueError("snapshot too large")
     return raw
 
+def archived_lineage(db,uid,data,snapshot_id):
+    epoch=data.get("archiveEpoch")
+    if not isinstance(epoch,str) or not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_archive'").fetchone():
+        return None
+    row=db.execute("SELECT payload,digest FROM lineage_archive WHERE epoch=? AND uuid=? AND snapshot_id<=?",(epoch,uid,snapshot_id)).fetchone()
+    if row is None or hashlib.sha256(row[0]).hexdigest()!=row[1]:
+        return None
+    return strict_json(row[0])
+
+
 class WorldStore:
     def __init__(self,root,readonly=False):
         self.root=Path(root)
@@ -378,13 +388,7 @@ class WorldStore:
                     advance_checkpoint(self.root,self.db,released,expected_head,sid,digest,raw,now,delta_audit)
         return sid
     def archived_lineage(self,uid,data,snapshot_id):
-        epoch=data.get("archiveEpoch")
-        if not isinstance(epoch,str) or not self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineage_archive'").fetchone():
-            return None
-        row=self.db.execute("SELECT payload,digest FROM lineage_archive WHERE epoch=? AND uuid=? AND snapshot_id<=?",(epoch,uid,snapshot_id)).fetchone()
-        if row is None or hashlib.sha256(row[0]).hexdigest()!=row[1]:
-            return None
-        return strict_json(row[0])
+        return archived_lineage(self.db,uid,data,snapshot_id)
     def automatic_backup(self):
         last=self.db.execute("SELECT value FROM metadata WHERE key='last_backup'").fetchone()
         now=time.time()

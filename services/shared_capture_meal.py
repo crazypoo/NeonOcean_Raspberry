@@ -87,15 +87,67 @@ def validate_change(current,after,event):
                    for e in capture.native_events(after)):
             raise ValueError("capture meal death event binding")
 
-def check_journal(db,current,b,kind):
+def project_history(groups,b,kind):
+    """Project the existing signed resource journal by native capture ID."""
+    tag=bind_offer(b)
+    if tag is None: return
+    group=groups.setdefault(tag["request"],{"tag":tag,"transfers":{}})
+    if group["tag"]!=tag: raise ValueError("capture meal historical provenance conflict")
+    roles=group["transfers"].setdefault(b["id"],set())
+    if kind in roles: raise ValueError("capture meal duplicate history role")
+    roles.add(kind)
+
+
+def verify_history(groups):
+    """A V1 directed carcass can be credited once; a refunded debit may retry."""
+    for group in groups.values():
+        transfers=group["transfers"].values()
+        if sum("resource_debit" in r and "resource_refund" not in r for r in transfers)>1:
+            raise ValueError("capture meal multiple unrefunded debits")
+        if sum("resource_credit" in r for r in transfers)>1:
+            raise ValueError("capture meal multiple credits")
+
+
+def check_history(db,b,kind,auth):
+    """Include compressed terminal history, even after the particle is consumed."""
+    import json
+    from . import shared_resource_archive as archive, shared_resource_journal as resource
+    from . import shared_v2_store as v2, shared_transaction as tx
+    tag=bind_offer(b)
+    groups={}
+    for id,role,subject,raw,digest,_ in archive.logical_rows(db,v2.TABLE):
+        if role not in resource.KINDS: continue
+        value=json.loads(raw)
+        offered=value["debit"]["body"]
+        if role!="resource_cancel": offered=offered["offer"]["body"]
+        old_tag=bind_offer(offered)
+        if old_tag is None or old_tag["request"]!=tag["request"]: continue
+        if v2.sha(raw)!=digest or tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,role,subject):
+            raise ValueError("capture meal retained resource journal integrity")
+        verified,_,historical_pins=resource.verify(value)
+        resource.bind_owner(value,verified,historical_pins,auth)
+        project_history(groups,verified,role)
+    project_history(groups,b,kind)
+    verify_history(groups)
+
+
+def check_journal(db,current,b,kind,pins):
     tag=bind_offer(b)
     if tag is None or kind not in ("resource_debit","resource_credit"): return
-    from . import shared_contact as contact
+    from . import shared_contact as contact, shared_resource_journal as resource
+    from . import shared_v2_store as v2, shared_capture_receipt as receipt
+    auth=resource.enrollment(db)
     role="contact_result" if kind=="resource_debit" else "contact_attempt"
     old=contact.existing(db,role,tag["request"])
     if old is None: raise ValueError("capture meal missing local signed contact")
-    d,o,r,_=contact.verify(old)
-    if (o["purpose"]!="capture" or (o["source"],o["sourceScope"],o["target"],o["targetScope"],o["actor"],o["victim"])!=
+    d,o,r,historical_pins=contact.verify(old,auth)
+    if (historical_pins!=pins or o["purpose"]!="capture" or (o["source"],o["sourceScope"],o["target"],o["targetScope"],o["actor"],o["victim"])!=
             (tag["recipient"],tag["recipientScope"],tag["donor"],tag["donorScope"],tag["actor"],tag["victim"])
             or tag["expiresAt"]!=d["at"]+120.0 or role=="contact_result" and r["outcome"]!="hit"):
         raise ValueError("capture meal signed contact binding")
+    if kind=="resource_debit":
+        expected={"request":tag["request"],"actor":tag["actor"],"target":tag["victim"]}
+        if (any(c["uuid"]==tag["victim"] for c in current["world"]["creatures"])
+                or receipt.death_evidence(db,current,tag["victim"],expected,v2.head(db)[0]) is None):
+            raise ValueError("capture meal requires committed native death")
+    check_history(db,b,kind,auth)

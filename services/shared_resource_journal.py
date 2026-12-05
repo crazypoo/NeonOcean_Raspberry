@@ -70,7 +70,7 @@ def bind_owner(value,b,pins,auth):
         raise ValueError("resource journal local scope")
 
 
-def add_history(groups,value,auth):
+def add_history(groups,value,auth,meal_groups=None):
     """Keep only compact, verified evidence digests for each transaction.
 
     Full signature validation happens before projection. A terminal row
@@ -82,6 +82,9 @@ def add_history(groups,value,auth):
     kind=value["kind"]
     if kind in group: raise ValueError("resource journal duplicate history role")
     group[kind]=(cap.hash_value(value["debit"]),cap.hash_value(value["pins"]))
+    if meal_groups is not None:
+        from .shared_capture_meal import project_history
+        project_history(meal_groups,body,kind)
 
 
 def verify_groups(groups):
@@ -98,9 +101,11 @@ def verify_groups(groups):
 
 
 def verify_history(records,auth):
-    groups={}
-    for value in records: add_history(groups,value,auth)
+    from .shared_capture_meal import verify_history as verify_meal_history
+    groups={};meal_groups={}
+    for value in records: add_history(groups,value,auth,meal_groups)
     verify_groups(groups)
+    verify_meal_history(meal_groups)
 
 
 def existing(db,kind,request):
@@ -142,7 +147,7 @@ def validate_event(db,current,data,value):
     if transition["head"]!=v2.head(db)[0] or transition["before"]!=hash_snapshot(current) or transition["after"]!=hash_snapshot(data):
         raise ValueError("resource journal exact head binding")
     from .shared_capture_meal import check_journal
-    check_journal(db,current,b,kind)
+    check_journal(db,current,b,kind,pins)
     expected=resource.candidate(current,b,{"resource_debit":"debit","resource_credit":"credit","resource_refund":"refund"}[kind])
     if expected!=data:
         raise ValueError("resource journal unrelated ecology change")
