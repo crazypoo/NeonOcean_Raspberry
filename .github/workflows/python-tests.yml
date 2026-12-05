@@ -30,6 +30,10 @@ jobs:
           openssl version
       - name: Compile Python files
         run: python3 -m compileall -q deployment services tools tests
+      - name: CORE3 durable execution and recovery gate
+        run: |
+          python3 -m unittest tests.test_shared_core3 -v
+          python3 -m deployment.core3_acceptance --root /tmp/neonocean-core3-uninitialized --strict
       - name: Run feeding and OTA regression tests
         run: python3 -m unittest discover -s tests -v
       - name: Summarize execution evidence

@@ -16,7 +16,7 @@ from pathlib import Path
 from .neonpack import canonical, strict_json, atomic_json
 from .life_contract import validate_life_extensions, validate_life_summary
 
-from . import capacity_contract as capacity, shared_world_fence
+from . import capacity_contract as capacity, shared_world_fence, shared_core3
 from . import background_events, snapshot_delta, cognition_contract, adaptation_contract, evolution_contract, observe_growth
 
 SCHEMA=2
@@ -235,10 +235,13 @@ class WorldStore:
             background_events.create(self.db)
             observe_growth.create(self.db)
             snapshot_delta.create(self.db)
+            # CORE3 is additive and lives in the same SQLite file so the
+            # execution receipt and the official snapshot share one commit.
+            shared_core3.create(self.db)
             self.db.execute("PRAGMA user_version="+str(version))
     def close(self):
         self.db.close()
-    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None,_shared_replay=False,_v2_event=None,_v2_replay=False):
+    def save(self,data,now=None,archive_source=None,initial=False,recovery=None,expected_head=None,_shared_replay=False,_v2_event=None,_v2_replay=False,_core3=None):
         now=time.time() if now is None else now
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
@@ -289,6 +292,17 @@ class WorldStore:
                 current=self.load()
                 if not current or current["snapshotId"]!=expected_head or current["headSnapshotId"]!=expected_head:
                     raise ValueError("fenced snapshot head changed or invalid")
+            core3_record=None
+            if _v2_event is not None:
+                if _core3 is None:
+                    # Direct V2 callers that predate the frame controller
+                    # still receive the same durable execution boundary.
+                    _core3=shared_core3.make_envelope(_v2_event,expected_head,request_digest=_v2_event.get("id"))
+                if _core3.get("id")!=_v2_event.get("id"):
+                    raise ValueError("core3 event binding")
+                current_for_core3=self.load()
+                current_head=current_for_core3["snapshotId"] if current_for_core3 else 0
+                core3_record=shared_core3.prepare_in_transaction(self.db,_core3,current_head=current_head,now=now)
             if recovery is not None:
                 head,source=recovery
                 if self.db.execute("SELECT MAX(id) FROM snapshots").fetchone()[0]!=head:
@@ -367,6 +381,8 @@ class WorldStore:
             if v2_body is not None:
                 v2.append(self.db,_v2_event,sid,data,now)
                 v2.advance(self.root,self.db,expected_head,sid,digest,raw,now,delta_audit,_v2_event,v2_candidate)
+            if core3_record is not None:
+                shared_core3.commit_in_transaction(self.db,core3_record["id"],sid,digest,now=now)
             if released is not None:
                 from .shared_independent_release import advance_checkpoint
                 if candidate is not None:
@@ -527,6 +543,7 @@ class WorldStore:
             observe_growth.clear(self.db)
             background_events.rotate(self.db)
             self.db.execute("DELETE FROM snapshot_deltas")
+            shared_core3.clear(self.db)
             self.db.execute("DELETE FROM metadata")
 
 def main():

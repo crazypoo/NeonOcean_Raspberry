@@ -446,7 +446,41 @@ def terminal_too_early(event,now):
     return False
 
 
-def commit(root,runtime,config,base,repo):
+def require_native_closing(value,closing):
+    """Bind the foreground Native closing scalar to the exact plan.
+
+    The Raspberry-side foreground engine supplies this only after staging the
+    live Native vital transaction.  Python rechecks the request digest, event
+    identity and adopted candidate so a detached reference result cannot be
+    promoted as if it were a Native execution receipt.
+    """
+    event=value["event"]
+    expected=None
+    if value["data"] is not None:
+        if event["kind"]=="contact_attempt":
+            body=event["attempt"]["body"];offer=body["offer"]["body"]
+            if offer.get("version")==7:
+                expected={"subject":offer["actor"],"field":1,"value":body["sourceVital"]["after"]}
+        elif event["kind"]=="contact_ack" and "counterReceipt" in event:
+            body=event["counterReceipt"]["body"]
+            if body["status"]=="applied": expected={"subject":body["subject"],"field":0,"value":body["after"]}
+    if expected is None:
+        if closing not in (None,{}): raise ValueError("unexpected native closing evidence")
+        return
+    if (not isinstance(closing,dict) or set(closing)!={"subject","field","value","base","requestDigest","event"}
+            or closing["base"]!=value["base"] or closing["requestDigest"]!=value["requestDigest"]
+            or closing["event"]!=event["id"] or closing["subject"]!=expected["subject"]
+            or type(closing["field"]) is not int or closing["field"]!=expected["field"]
+            or type(closing["value"]) not in (float,int) or not math.isfinite(closing["value"])
+            or not math.isclose(closing["value"],expected["value"],rel_tol=0,abs_tol=1e-9)):
+        raise ValueError("missing or mismatched foreground native closing")
+    resident=next((r for r in value["data"]["world"]["creatures"] if r["uuid"]==expected["subject"]),None)
+    field="health" if expected["field"]==0 else "energy"
+    if resident is None or not math.isclose(resident[field],closing["value"],rel_tol=0,abs_tol=1e-9):
+        raise ValueError("native closing does not bind adopted candidate")
+
+
+def commit(root,runtime,config,base,repo,*,native_closing=None):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     pins=bilateral_pins(request,key,pins)
@@ -464,6 +498,9 @@ def commit(root,runtime,config,base,repo):
     try:
         data,event=prepare(store,request,key,pins,repo,base,value["stamp"])
         if data!=value["data"] or event!=value["event"]: raise ValueError("v2 frame candidate changed")
+        try: require_native_closing(value,native_closing)
+        except (ValueError,KeyError,TypeError) as exc:
+            return reject_before_commit(runtime,base,str(exc),"precommit_paused")
         if data is not None or event["kind"]=="cancel_expired":
             # Recheck deadline at actual debit, not only candidate preparation.
             if debit_expired(event,time.time()):
@@ -518,7 +555,19 @@ def commit(root,runtime,config,base,repo):
                         v2.persist_cancel(store,enrollment,key,pins,request["offer"],event["proof"])
                         sid=base
                     else:
-                        sid=store.save(data,expected_head=base,_v2_event=event)
+                        # CORE3 binds the exact frame request to the same
+                        # SQLite commit as the V2 event.  Existing callers
+                        # without Native evidence remain reference-authority
+                        # records; they are not silently upgraded to Native.
+                        from . import shared_core3
+                        handoff=event.get("capsule") if event["kind"] in ("export","import","refund","refusal") else None
+                        core3=shared_core3.make_envelope(
+                            event,base,request_digest=value["requestDigest"],scope=scope,
+                            native_evidence=native_closing,
+                            handoff_evidence=handoff,
+                            native_required=False,
+                        )
+                        sid=store.save(data,expected_head=base,_v2_event=event,_core3=core3)
         else: sid=base
         result={"version":2,"ok":True,"base":base,"snapshotId":sid,"id":event["id"],"changed":data is not None}
         atomic_private(runtime/"v2-frame-result.json",tx.canonical(result))
@@ -532,6 +581,7 @@ def main():
     p.add_argument("--runtime",type=Path,required=True)
     p.add_argument("--config",type=Path,required=True)
     p.add_argument("--head",type=int,required=True)
+    p.add_argument("--native-closing",type=json.loads,default=None)
     a=p.parse_args();repo=Path(__file__).resolve().parents[1]
     if a.operation=="plan":
         # Rejection here cannot have applied an ecological transaction.
@@ -539,6 +589,6 @@ def main():
         except (ValueError,KeyError,TypeError,OSError,AttributeError) as exc:
             atomic_private(a.runtime/"v2-frame-result.json",tx.canonical({"version":2,"ok":False,"error":"plan_rejected","detail":str(exc)[:240]}))
             return
-    else: commit(a.root,a.runtime,a.config,a.head,repo)
+    else: commit(a.root,a.runtime,a.config,a.head,repo,native_closing=a.native_closing)
 
 if __name__=="__main__": main()
