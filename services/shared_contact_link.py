@@ -235,6 +235,8 @@ def request_cooperative_action(context,identity_root,trust,network,address,port,
 
 def queue_cooperative_actions(context,key,certificate,actions,guard):
     """Aggregate only the full independently signed action set."""
+    if os.environ.get("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")!="1":
+        return False
     from . import shared_group_decision as decision
     owner=wire.identity(keys.public_key(key))
     plan=certificate["plan"]

@@ -67,6 +67,29 @@ class IndependentContactTests(unittest.TestCase):
             return event
         finally: store.close()
 
+    def test_cooperative_disabled_does_not_enqueue_or_admit(self):
+        import os
+        from unittest.mock import Mock,patch
+        from services import shared_contact_link as link,shared_v2_frame as frame
+        context=Mock()
+        with patch.dict(os.environ,{},clear=True),patch.object(link.frame,"enqueue") as enqueue:
+            self.assertFalse(link.queue_cooperative_actions(context,self.bk,{}, {},lambda:True))
+            enqueue.assert_not_called()
+            with self.assertRaisesRegex(ValueError,"not enabled"):
+                frame.request_pins({"kind":"cooperative_actions"},self.bk,self.pins)
+        context.group_round.assert_not_called()
+
+    def test_cooperative_action_deadline_does_not_imply_result(self):
+        d={"at":1005.}
+        b={"version":7,"expiresAt":1040.,"certificate":{"plan":{"expiresAt":1022.}}}
+        self.assertEqual(contact.cooperative_action_deadline(d,b),1022.)
+        b["certificate"]["plan"]["expiresAt"]=1030.
+        self.assertEqual(contact.cooperative_action_deadline(d,b),1025.)
+        b["expiresAt"]=1010.
+        self.assertEqual(contact.cooperative_action_deadline(d,b),1010.)
+        b["version"]=5
+        with self.assertRaises(ValueError): contact.cooperative_action_deadline(d,b)
+
     def test_cooperative_transport_reads_committed_action_only(self):
         from unittest.mock import Mock,patch
         from services import shared_contact_link as link,shared_group_decision as decision

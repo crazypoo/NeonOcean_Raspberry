@@ -466,6 +466,16 @@ def verify_groups(groups,*,closed=False,allow_expired=False):
         if len(set(group.values()))!=1: raise ValueError("contact journal exact attempt chain")
 
 
+def cooperative_action_deadline(d,b):
+    """End of admission, not a claim that the target missed.
+
+    Keep the signed paid action in retained history for subsequent proof
+    verification and resource credits; only release the live action slot.
+    """
+    if b["version"]!=7: raise ValueError("cooperative action required")
+    return min(b["expiresAt"],d["at"]+CONTACT_TTL,b["certificate"]["plan"]["expiresAt"])
+
+
 def unresolved(db,remote=None,*,cooperative=True):
     from . import shared_v2_store as v2
     for raw,digest in db.execute("SELECT payload,digest FROM "+v2.TABLE+" WHERE kind='contact_attempt' ORDER BY id"):
@@ -522,6 +532,11 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
         if auth["owner"]!=b["source"] or auth["scope"]!=b["sourceScope"]: raise ValueError("contact source scope")
         for pending in unresolved(store.db):
             old,previous,_,_=verify(pending,auth)
+            if previous["version"]==7 and now>=cooperative_action_deadline(old,previous):
+                # Expired admission cannot block unrelated live actions.
+                # Full retained-history validation still forbids paying
+                # twice for the same cooperative plan and participant.
+                continue
             same_bundle=(b["version"]==7 and previous["version"]==7 and
                          b["certificate"]==previous["certificate"] and b["actor"]!=previous["actor"])
             if (previous["target"]==b["target"] and not same_bundle) or (previous["actor"]==b["actor"] and now<min(previous["expiresAt"],old["at"]+CONTACT_TTL)):

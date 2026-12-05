@@ -218,7 +218,13 @@ def compact_contacts(db,active_table,*,now=None):
         roles=set(group)
         if roles=={"contact_attempt"}:
             value=json.loads(rows[request][0][3]);d,b,_,_=contact.verify(value,auth)
-            if now is None or now<max(b["expiresAt"],d["at"]+contact.CONTACT_TTL)+contact.OFFLINE_RETENTION: continue
+            # V7 cannot receive a legacy contact ACK. Retire its live
+            # slot after admission expires without inventing a miss,
+            # refund or terminal receipt. The full signed attempt remains
+            # addressable via archive.lookup for later share settlement.
+            deadline=(contact.cooperative_action_deadline(d,b) if b["version"]==7
+                      else max(b["expiresAt"],d["at"]+contact.CONTACT_TTL)+contact.OFFLINE_RETENTION)
+            if now is None or now<deadline: continue
         elif roles=={"contact_ack"}:
             if not contact.cold_attempt(db,request): raise ValueError("contact cold ACK missing attempt")
             old=contact.existing(db,"contact_attempt",request)
