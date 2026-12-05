@@ -87,8 +87,8 @@ def inspect(master,peer_pins):
                             row["nativeExecution"]=execution.evidence(store,event["attempt"],event["result"],pins)
                             _,offer=contact.read_attempt(event["attempt"],pins)
                             origin={"request":offer["id"],"actor":offer["actor"],"target":offer["victim"]}
-                            settlement=execution.settlement_evidence(store.db,snapshot["data"],offer["victim"],origin,snapshot["snapshotId"])
-                            if settlement is not None: row["nativeSettlement"]=settlement
+                            native_settlement=execution.settlement_evidence(store.db,snapshot["data"],offer["victim"],origin,snapshot["snapshotId"])
+                            if native_settlement is not None: row["nativeSettlement"]=native_settlement
                         elif kind=="contact_ack":
                             _,offer=contact.read_attempt(event["attempt"],pins)
                             if offer["version"]==7:
