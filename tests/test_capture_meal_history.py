@@ -93,6 +93,54 @@ class CaptureMealHistoryTests(unittest.TestCase):
         groups={};meal.project_history(groups,offer(20),"resource_credit")
         with self.assertRaisesRegex(ValueError,"duplicate history role"): meal.project_history(groups,offer(20),"resource_credit")
 
+class AggregateShareTests(unittest.TestCase):
+    def fixtures(self):
+        from services.shared_v2_capsule import hash_value
+        a=offer(20);b=offer(21)
+        tags=[v["rows"][0]["before"]["sharedMeal"] for v in (a,b)]
+        tags[1].update(actor="00000000-0000-4000-8000-000000000004",recipient=h(3),recipientScope=h(13))
+        b.update(target=h(3),targetScope=h(13))
+        for i,tag in enumerate(tags):
+            tag.update(version=2,planRequest=h(99),request=h(100+i),actionDigest=h(200+i))
+            tag["shareId"]=hash_value({"domain":"cooperative-meal-share-v1","request":tag["planRequest"],
+                "owner":tag["recipient"],"scope":tag["recipientScope"],"subject":tag["actor"]})
+        a["mass"]=7.8;b["mass"]=5.2
+        return a,b,tags
+
+    def test_independent_shares_and_refund_retry(self):
+        a,b,tags=self.fixtures();groups={}
+        meal.project_history(groups,a,"resource_debit")
+        meal.project_history(groups,b,"resource_debit")
+        meal.project_history(groups,a,"resource_refund")
+        retry=deepcopy(a);retry["id"]=h(22)
+        meal.project_history(groups,retry,"resource_debit")
+        meal.project_history(groups,b,"resource_settle")
+        meal.verify_history(groups)
+        self.assertEqual(set(groups),{t["shareId"] for t in tags})
+        changed=deepcopy(retry);changed["id"]=h(23)
+        changed["rows"][0]["before"]["sharedMeal"]["request"]=h(500)
+        with self.assertRaisesRegex(ValueError,"provenance conflict"):
+            meal.project_history(groups,changed,"resource_debit")
+
+    def test_exact_aggregate_material_and_capacity(self):
+        from services.shared_v2_capsule import hash_value
+        a,b,tags=self.fixtures()
+        value={"version":2,"aggregate":hash_value({"domain":"cooperative-actions-journal-v1","request":h(99)}),
+            "meals":tags,"localNutrition":[],"certifiedCapture":{
+                "certificate":hash_value({"domain":"cooperative-plan-journal-v1","request":h(99)}),
+                "planDigest":h(55),"localMembers":[],"expiresAt":1022.},
+            "allocation":{"version":3,"openingBody":20.,"localCaptured":0.,"retained":20.,"directed":13.,
+                "ordinary":7.,"slotsBefore":93,"contributions":[{"subject":tags[0]["actor"],"units":60},
+                    {"subject":tags[1]["actor"],"units":40}],
+                "shares":[{"shareId":tags[0]["shareId"],"units":7800000},{"shareId":tags[1]["shareId"],"units":5200000}]}}
+        self.assertEqual(meal.validate_settlement(value),value)
+        broken=deepcopy(value);broken["allocation"]["shares"][0]["units"]+=1
+        with self.assertRaises(ValueError): meal.validate_settlement(broken)
+        broken=deepcopy(value);broken["allocation"]["slotsBefore"]=94
+        with self.assertRaises(ValueError): meal.validate_settlement(broken)
+        broken["allocation"].update(directed=0.,ordinary=20.,shares=[{"shareId":t["shareId"],"units":0} for t in tags])
+        meal.validate_settlement(broken)
+
 class NativeMealAllocationTests(unittest.TestCase):
     def event(self,slots=0):
         return {"type":"creature.life.death","sharedOutcome":"killed",

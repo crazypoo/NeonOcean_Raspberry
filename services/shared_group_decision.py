@@ -445,7 +445,7 @@ def actions_candidate(current,event):
         "species":target["species"],"side":lead["side"],"contactY":lead["contactY"],
         "power":min(16.,sum(r["power"] for r in remote)),"expiresAt":expires,
         "recipientScope":lead["scope"],"donor":target["owner"],"donorScope":target["scope"],
-        "mealExpiresAt":expires+120.,"strikeABI":1,
+        "mealExpiresAt":min(p["body"]["at"] for p in event["actions"].values())+120.,"strikeABI":1,
         "cooperative":{"certificate":event["certificate"]["id"],"planDigest":cap.hash_value(plan),
             "localMembers":local,"expiresAt":expires},
         "aggregate":event["id"],"remoteParticipants":remote}

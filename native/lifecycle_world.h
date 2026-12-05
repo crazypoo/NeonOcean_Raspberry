@@ -204,7 +204,7 @@ inline bool capture_strike_transaction(VitalState &v,const std::string &target,d
     const std::vector<CaptureStrikeActor> &remote,const std::vector<CaptureStrikeActor> &hunters,
     const std::vector<CaptureStrikeActor> &guards,double scarcity,CaptureStrikeReceipt &receipt){
     if(!v.ready||!capture_subject(target)||remote.empty()||remote.size()+hunters.size()>16||
-       hunters.size()>3||guards.size()>3||!std::isfinite(scarcity)||scarcity<.65||scarcity>1||
+       hunters.size()>3||guards.size()>3||!std::isfinite(scarcity)||scarcity<.2||scarcity>1||
        !std::isfinite(health)||health<=0||health>100||!std::isfinite(stress)||stress<0||stress>100)return false;
     auto prey=v.rows.find(target);
     if(prey==v.rows.end()||prey->second.vital[0]!=health||prey->second.vital[2]!=stress)return false;

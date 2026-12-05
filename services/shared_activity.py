@@ -127,8 +127,15 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                 resource.bind_owner(event,b,historic,auth)
                 if any(pins.get(peer)!=pub for peer,pub in historic.items()): continue
                 peer=b["target"] if b["source"]==owner else b["source"]
-                add({"id":event_id,"request":b["id"],"kind":kind,"peer":peer,"issuedAt":b["issuedAt"],
-                     "resource":{"kind":b["kind"],"mass":b["mass"]}})
+                row={"id":event_id,"request":b["id"],"kind":kind,"peer":peer,"issuedAt":b["issuedAt"],
+                     "resource":{"kind":b["kind"],"mass":b["mass"]}}
+                if native_capture:
+                    from .shared_capture_meal import bind_offer
+                    tag=bind_offer(b)
+                    if tag is not None and tag["version"]==2:
+                        row["resource"]["captureShare"]={"planRequest":tag["planRequest"],"shareId":tag["shareId"],
+                            "actionId":tag["request"],"actor":tag["actor"],"victim":tag["victim"]}
+                add(row)
                 continue
             capsule=event["capsule"];o=capsule["body"]["offer"]["body"]
             source=kind in ("export","refund")

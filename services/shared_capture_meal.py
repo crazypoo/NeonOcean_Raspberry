@@ -59,14 +59,21 @@ def available_recipient(data,tag):
                and float(c.get("health",0))>0 and float(c.get("satiety",100))<85
                for c in data["world"]["creatures"])
 
+def history_key(tag):
+    # V1 keeps its historical request-wide exclusion; V2 binds the stable
+    # share identity even if someone changes the paid action ID or nonce.
+    return tag["request"] if tag["version"]==1 else tag["shareId"]
+
+
 def particles(data):
     rows={}
     for p in data["ecology"]["detritus"]:
         if "sharedMeal" not in p: continue
         tag=valid(p["sharedMeal"])
-        if p["kind"]!="carcass" or tag["request"] in rows:
+        key=history_key(tag)
+        if p["kind"]!="carcass" or key in rows:
             raise ValueError("capture meal duplicate or particle kind")
-        rows[tag["request"]]=p
+        rows[key]=p
     return rows
 
 def weighted_entitlements(total,rows,subjects):
@@ -155,7 +162,7 @@ def validate_aggregate_settlement(value):
         raise ValueError("aggregate meal identity")
     if (not isinstance(binding,dict) or set(binding)!={"certificate","planDigest","localMembers","expiresAt"}
             or binding["certificate"]!=hash_value({"domain":"cooperative-plan-journal-v1","request":request})
-            or not wire.hex64(binding["planDigest"]) or binding["expiresAt"]+120.!=first["expiresAt"]):
+            or not wire.hex64(binding["planDigest"]) or not binding["expiresAt"]<first["expiresAt"]<=binding["expiresAt"]+120.):
         raise ValueError("aggregate settlement certificate binding")
     ids=[];amounts=[]
     for row in rows:
@@ -280,9 +287,9 @@ def validate_change(current,after,event):
     old=particles(current)
     from . import shared_capture_intent as capture
     intents=capture.intents(current)
-    for request,p in particles(after).items():
-        tag=p["sharedMeal"]
-        previous=old.get(request)
+    for key,p in particles(after).items():
+        tag=p["sharedMeal"];request=tag["request"]
+        previous=old.get(key)
         if previous is not None:
             if previous["sharedMeal"]!=tag or float(p["amount"])>float(previous["amount"])+1e-9:
                 raise ValueError("capture meal identity or mass changed")
@@ -335,7 +342,7 @@ def project_history(groups,b,kind,receipt=None):
     tag=bind_offer(b)
     if tag is None: return
     share=share_identity(tag)
-    group=groups.setdefault(tag["request"],{"tag":tag,"shareId":share,"transfers":{},"receipts":{}})
+    group=groups.setdefault(history_key(tag),{"tag":tag,"shareId":share,"transfers":{},"receipts":{}})
     if group["tag"]!=tag or group["shareId"]!=share: raise ValueError("capture meal historical provenance conflict")
     roles=group["transfers"].setdefault(b["id"],set())
     if kind in roles: raise ValueError("capture meal duplicate history role")
@@ -375,7 +382,7 @@ def check_history(db,b,kind,auth,receipt=None):
         offered=value["debit"]["body"]
         if role!="resource_cancel": offered=offered["offer"]["body"]
         old_tag=bind_offer(offered)
-        if old_tag is None or old_tag["request"]!=tag["request"]: continue
+        if old_tag is None or history_key(old_tag)!=history_key(tag): continue
         if v2.sha(raw)!=digest or tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,role,subject):
             raise ValueError("capture meal retained resource journal integrity")
         verified,_,historical_pins=resource.verify(value)
@@ -461,6 +468,7 @@ def check_aggregate_journal(db,current,b,kind,pins,tag,auth):
     d,o=contact.read_attempt(proof,pins)
     plan=decision.verify_action_offer(o,pins)
     if (o["version"]!=7 or o["id"]!=tag["request"] or plan["request"]!=tag["planRequest"]
+            or not d["at"]<tag["expiresAt"]<=d["at"]+120.
             or cap.hash_value(d)!=tag["actionDigest"]
             or (o["source"],o["sourceScope"],o["target"],o["targetScope"],o["actor"],o["victim"])!=
                (tag["recipient"],tag["recipientScope"],tag["donor"],tag["donorScope"],tag["actor"],tag["victim"])):
