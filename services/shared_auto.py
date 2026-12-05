@@ -248,9 +248,12 @@ class Auto:
         def guard():
             return self.server is server and not server.stop.is_set() and server.policy_guard is not None and server.policy_guard()
         def work():
-            from .shared_contact_link import exchange
+            from .shared_contact_link import exchange,cooperative_tick,cooperative_enabled
             try: exchange(context,self.root,server.trust,server.network,*endpoint,guard)
             except (OSError,ValueError,EOFError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError,subprocess.SubprocessError): pass
+            if cooperative_enabled():
+                try: cooperative_tick(context,self.root,server.trust,server.network,guard)
+                except (OSError,ValueError,EOFError,TypeError,KeyError,AttributeError,sqlite3.Error,RecursionError,subprocess.SubprocessError): pass
         self.contact_worker=threading.Thread(target=work,daemon=True)
         try: self.contact_worker.start()
         except RuntimeError: self.contact_worker=None

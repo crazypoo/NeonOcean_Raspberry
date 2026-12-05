@@ -125,6 +125,15 @@ class IndependentContactTests(unittest.TestCase):
                 frame.request_pins({"kind":"cooperative_actions"},self.bk,self.pins)
         context.group_round.assert_not_called()
 
+    def test_cooperative_scheduler_disabled_never_accesses_world(self):
+        from unittest.mock import Mock,patch
+        from services import shared_contact_link as link
+        with patch.dict("os.environ",{},clear=True):
+            context=Mock()
+            self.assertFalse(link.cooperative_tick(context,None,None,None,lambda:True))
+            self.assertFalse(link.remember_cooperative_proposal(context,None,None,None,{},lambda:True,1000))
+            context.root.assert_not_called()
+
     def test_cooperative_action_deadline_does_not_imply_result(self):
         d={"at":1005.}
         b={"version":7,"expiresAt":1040.,"certificate":{"plan":{"expiresAt":1022.}}}

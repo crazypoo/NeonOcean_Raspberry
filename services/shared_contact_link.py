@@ -9,6 +9,7 @@ import secrets
 import socket
 import time
 from pathlib import Path
+from threading import Lock
 from . import shared_contact as contact, shared_v2_store as v2, shared_v2_frame as frame
 from . import shared_control as control, shared_tls as tls, shared_contract as wire
 from . import shared_identity as keys, shared_boundary_encounter as boundary
@@ -38,6 +39,7 @@ class Context:
         self.cooperative_cursors={};self.cooperative_turns={};self.counter_cursors={};self.counter_turns={}
         from .shared_group_view import Cache
         self.group_views=Cache();self.group_turns={}
+        self.cooperative_lock=Lock();self.cooperative_routes={};self.cooperative_proposals={};self.cooperative_active=None
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
                   "NEONOCEAN_SHARED_MEMBERSHIP_EPOCH":epoch}
     def root(self,key,remote,guard):
@@ -253,6 +255,184 @@ def queue_cooperative_actions(context,key,certificate,actions,guard):
             "certificate":certificate,"actions":actions})
 
 
+def cooperative_enabled():
+    return os.environ.get("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")=="1"
+
+
+def remember_cooperative_proposal(context,key,owner,remote,request,guard,now):
+    """Untrusted TLS observation only. A proposal never pays or authorizes."""
+    if not cooperative_enabled(): return False
+    purpose=request["purpose"];species=request.get("actorSpecies")
+    if (purpose,species) not in (("capture","orca"),("guard","humpback_whale")):
+        raise ValueError("cooperative proposal species")
+    if not wire.hex64(request["sourceScope"]) or not contact.uid(request["actor"]):
+        raise ValueError("cooperative proposal identity")
+    p=contact.point(request["position"])
+    if not contact.edge(p,contact.seam(remote,owner),True): return False
+    rv,pins=context.group_round(key,owner,remote,guard)
+    if rv is None or pins is None: return False
+    value={"owner":remote,"scope":request["sourceScope"],"subject":request["actor"],"species":species,
+           "purpose":purpose,"position":p,"round":rv,"at":now}
+    with context.cooperative_lock:
+        rows=context.cooperative_proposals
+        for k,r in list(rows.items()):
+            if now-r["at"]>30 or r["round"]!=rv: rows.pop(k)
+        rows[(remote,request["actor"])]=value
+        if len(rows)>64:
+            rows.pop(min(rows,key=lambda k:(rows[k]["at"],k)))
+    return True
+
+
+def select_cooperative_plan(data,food,biome,auth,rv,proposals,now):
+    """Reuse existing roster/roles and real facing-contact constraints."""
+    from . import shared_group_decision as decision
+    owner=auth["owner"];scope=auth["scope"];issued=int(now)
+    if not contact.compatible(data,"capture"): return None
+    local={r["uuid"] for r in data["world"]["creatures"]}
+    options=[]
+    for raw in sorted(data["world"]["creatures"],key=lambda r:r["uuid"]):
+        species=raw["spec"]["id"]
+        if species not in boundary.PURSUIT_PREY: continue
+        try:
+            target=contact.resident(data,raw["uuid"],species,capture_target=True)
+            if not contact.capture.target_ready(data,target,"orca"): continue
+            pos=boundary.point(target["pos"])
+        except (ValueError,KeyError,TypeError): continue
+        for side in ("left","right"):
+            if not contact.edge(pos,side,False): continue
+            candidates=[p for p in proposals if p["round"]==rv and 0<=now-p["at"]<=30
+                and p["owner"] in rv["members"] and p["subject"] not in local and p["owner"]!=owner
+                and contact.seam(p["owner"],owner)==side and contact.distance(p["position"],pos,side)<=contact.REACH
+                and contact.catalog_pair(food,biome,p["purpose"],p["species"],species)]
+            # One hunter per distinct remote owner; no simulated remote actor.
+            hunters=[];seen=set();subjects=set()
+            for p in sorted(candidates,key=lambda r:(contact.distance(r["position"],pos,side),r["owner"],r["subject"])):
+                if p["purpose"]!="capture" or p["owner"] in seen or p["subject"] in subjects: continue
+                hunters.append(p);seen.add(p["owner"]);subjects.add(p["subject"])
+                if len(hunters)==4: break
+            if not hunters: continue
+            members=[{k:p[k] for k in ("owner","scope","subject","species")} for p in hunters]
+            # A real local hunter may satisfy the second-owner requirement.
+            if len(hunters)==1:
+                for actor in sorted(data["world"]["creatures"],key=lambda r:r["uuid"]):
+                    if actor["spec"]["id"]!="orca" or data["ecology"].get("hunt_targets",{}).get(actor["uuid"])!=target["uuid"]: continue
+                    try:
+                        row=contact.resident(data,actor["uuid"],"orca")
+                        pp=boundary.point(row["pos"])
+                        if not contact.actor_ready(data,row,"capture") or contact.math.hypot(pp[0]-pos[0],pp[1]-pos[1])>22+min(35,float(row["spec"]["scale"])*12): continue
+                    except (ValueError,KeyError,TypeError): continue
+                    members.append({"owner":owner,"scope":scope,"subject":row["uuid"],"species":"orca"});break
+            if len({m["owner"] for m in members})<2: continue
+            lead=members[0]["subject"]
+            for m in members: m["role"]="lead" if m["subject"]==lead else "pursue"
+            guards=[]
+            for p in sorted(candidates,key=lambda r:(contact.distance(r["position"],pos,side),r["owner"],r["subject"])):
+                if p["purpose"]!="guard" or p["subject"] in subjects or any(m["owner"]==p["owner"] and m["scope"]!=p["scope"] for m in members+guards): continue
+                guards.append({**{k:p[k] for k in ("owner","scope","subject","species")},"role":"intercept" if not guards else "guard"})
+                subjects.add(p["subject"])
+                if len(guards)==3: break
+            roster=lambda m:(m["owner"],m["scope"],m["subject"])
+            plan={"version":2 if guards else 1,"kind":"hunt","round":rv,"request":secrets.token_hex(32),
+                "issuedAt":issued,"expiresAt":issued+decision.COOPERATIVE_TTL,
+                "target":{"owner":owner,"scope":scope,"subject":target["uuid"],"species":species},
+                "members":sorted(members,key=roster)}
+            if guards: plan["defense"]={"protected":target["uuid"],"threat":lead,"members":sorted(guards,key=roster)}
+            try: decision.validate_plan(plan)
+            except ValueError: continue
+            positions={p["subject"]:p["position"] for p in candidates if p["subject"] in subjects}
+            options.append(((-len(hunters),-len(guards),target["uuid"],side),plan,positions))
+    if not options: return None
+    _,plan,positions=min(options,key=lambda r:r[0])
+    return plan,positions
+
+
+def cooperative_tick(context,identity_root,trust,network,guard):
+    """Bounded automatic coordinator driven by the existing contact worker.
+
+    No new transport or persistent ledger. Only committed certificates
+    authorize action requests. After process loss the abandoned plan expires;
+    already-paid participants recover through the existing terminal lane.
+    """
+    if not cooperative_enabled() or not guard(): return False
+    from . import shared_group_decision as decision,shared_v2_capsule as cap
+    key,owner,_=keys.device(identity_root);now=time.time()
+    active=context.cooperative_active
+    if active is not None and now>=active["plan"]["expiresAt"]:
+        context.cooperative_active=None;active=None
+    if (context.runtime/"v2-frame-request.json").exists(): return False
+    with context.cooperative_lock:
+        routes={o:r for o,r in context.cooperative_routes.items() if now-r[2]<=60}
+        proposals=[p for p in context.cooperative_proposals.values() if p["owner"] in routes and now-p["at"]<=30]
+    if not routes: return False
+    peer=next(iter(sorted(routes)))
+    if active is not None:
+        remote=sorted(set(decision.validate_plan(active["plan"]))-{owner})
+        if not remote or any(o not in routes for o in remote): return False
+        peer=remote[0]
+    rv,pins=context.group_round(key,owner,peer,guard)
+    if rv is None or pins is None: return False
+    root=context.root(key,peer,guard)
+    store=WorldStore(root,readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,context.scope,key);snapshot=store.load()
+        if active is None:
+            food=boundary.food_web(context.repo,snapshot["data"])
+            _,desc=contact.runtime.project(snapshot,context.repo,now)
+            selected=select_cooperative_plan(snapshot["data"],food,desc["biome"],auth,rv,proposals,now)
+            if selected is None: return False
+            plan,positions=selected
+            # Do not replace a still-live retained plan after a restart.
+            import json
+            for payload, in store.db.execute("SELECT payload FROM "+v2.TABLE+" WHERE kind=?",(decision.COOPERATIVE_KIND,)):
+                old=json.loads(payload)["plan"]
+                if old["target"]["subject"]==plan["target"]["subject"] and old["expiresAt"]>now: return False
+            vote=decision.approve_plan(store,key,pins,plan,rv,now)
+            active={"plan":plan,"positions":positions,"vote":vote,"votes":{},"offers":{},"actions":{}}
+            context.cooperative_active=active
+        plan=active["plan"]
+        if rv!=plan["round"]:
+            context.cooperative_active=None;return False
+        certificate_id=cap.hash_value({"domain":"cooperative-plan-journal-v1","request":plan["request"]})
+        certificate=v2.existing(store.db,certificate_id,decision.COOPERATIVE_KIND)
+        aggregate_id=cap.hash_value({"domain":"cooperative-actions-journal-v1","request":plan["request"]})
+        if v2.existing(store.db,aggregate_id,decision.COOPERATIVE_ACTIONS_KIND) is not None:
+            context.cooperative_active=None;return True
+        if certificate is not None:
+            decision.verify_plan_event(certificate,auth,pins)
+            if certificate["plan"]!=plan: raise ValueError("cooperative retained plan conflict")
+            activation=v2.target_activation(context.master,context.scope)
+            for member in decision.participants(plan):
+                subject=member["subject"]
+                if member["owner"]==owner or subject in active["offers"]: continue
+                purpose="guard" if member in decision.defensive_members(plan) else "capture"
+                offer=contact.make_offer(snapshot,context.repo,key,pins,auth,activation,member["owner"],member["scope"],
+                    subject,purpose,active["positions"][subject],secrets.token_hex(32),now,
+                    actor_species=member["species"],certificate=certificate)
+                if offer is None: return False
+                active["offers"][subject]=offer
+    finally: store.close()
+    remote=sorted(set(decision.validate_plan(plan))-{owner})
+    if any(o not in routes for o in remote): return False
+    # All network IO is outside the SQLite read transaction.
+    if certificate is None:
+        for o in remote:
+            if o not in active["votes"]:
+                address,port,_=routes[o]
+                active["votes"][o]=request_cooperative_approval(context,identity_root,trust,network,address,port,o,
+                    plan,active["vote"],guard)
+        return queue_cooperative_plan(context,key,plan,active["votes"],guard)
+    for member in decision.participants(plan):
+        subject=member["subject"];o=member["owner"]
+        if o==owner or subject in active["actions"]: continue
+        address,port,_=routes[o]
+        attempt=request_cooperative_action(context,identity_root,trust,network,address,port,o,active["offers"][subject],guard)
+        if attempt is not None: active["actions"][subject]=attempt
+    expected={m["subject"] for m in decision.participants(plan) if m["owner"]!=owner}
+    if set(active["actions"])!=expected: return False
+    return queue_cooperative_actions(context,key,certificate,active["actions"],guard)
+
+
 def reply(context,sock,local,remote,pins,guard):
     key,owner,pub=local
     request=tls.receive(sock,LIMIT)
@@ -345,6 +525,15 @@ def reply(context,sock,local,remote,pins,guard):
         if extended: expected.add("actorSpecies")
         if set(request)!=expected or extended and not isinstance(request["actorSpecies"],str):
             raise ValueError("contact offer request")
+        if request["purpose"]=="guard" and (not cooperative_enabled() or sock.selected_alpn_protocol()!=ALPN_GROUP_DECISION):
+            raise ValueError("cooperative guard negotiation")
+        if cooperative_enabled() and sock.selected_alpn_protocol()==ALPN_GROUP_DECISION and request["purpose"] in ("capture","guard"):
+            remember_cooperative_proposal(context,key,owner,remote,request,guard,time.time())
+            context.root(key,remote,guard)
+            # A proposal is not a bilateral capture offer. The existing
+            # coordinator will authorize and issue V7 offers independently.
+            tls.send(sock,{"kind":"contact_offer_result","nonce":nonce,"offer":None},LIMIT)
+            return
         offered=None
         if context.authority(key,owner,remote,guard):
             store=WorldStore(root,readonly=True)
@@ -420,6 +609,9 @@ def exchange(context,identity_root,trust,network,address,port,guard):
             # Reuse the existing bounded worker, without interrupting a
             # live contact delivery or adding a separate network thread.
             decision_supported=sock.selected_alpn_protocol()==ALPN_GROUP_DECISION
+            if decision_supported and cooperative_enabled():
+                with context.cooperative_lock:
+                    context.cooperative_routes[remote]=(address,port,time.time())
             # Terminal recovery does not require the old term, nor enable
             # fresh actions. Scan retained attempts fairly after reconnect.
             context.counter_turns[remote]=(context.counter_turns.get(remote,0)+1)%4
@@ -556,6 +748,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                         purpose={"orca":"pursuit","humpback_whale":"defense"}.get(species)
                         if extended and species in contact.SHARKS: purpose="pursuit"
                         if native_capture and species=="orca" and contact.capture.enabled(current["data"]): purpose="capture"
+                        if decision_supported and cooperative_enabled() and species=="humpback_whale" and contact.capture.enabled(current["data"]): purpose="guard"
                         if school and species in contact.SCHOOL_SPECIES: purpose="group" if persistent_group else "school"
                         if purpose=="group":
                             # A local active pair can only renew with the same owner.
