@@ -87,6 +87,7 @@ protected:
         ClassDB::bind_method(D_METHOD("vitals_clear"),&NeonMotionKernel::vitals_clear);
         ClassDB::bind_method(D_METHOD("shared_counter_stage","subject","before","units"),&NeonMotionKernel::shared_counter_stage);
         ClassDB::bind_method(D_METHOD("shared_source_stage","subject","health","energy"),&NeonMotionKernel::shared_source_stage);
+        ClassDB::bind_method(D_METHOD("shared_vital_matches","subject","field","expected"),&NeonMotionKernel::shared_vital_matches);
         ClassDB::bind_method(D_METHOD("shared_capture_strike","target","health","stress","remote","hunters","guards","scarcity","remote_guards","counter_target"),&NeonMotionKernel::shared_capture_strike,DEFVAL(Array()),DEFVAL(String()));
         ClassDB::bind_method(D_METHOD("member_sync","ids"),&NeonMotionKernel::member_sync);
         ClassDB::bind_method(D_METHOD("member_commit","id","add"),&NeonMotionKernel::member_commit);
@@ -411,6 +412,11 @@ public:
             counter["before"]=receipt.counter_before;counter["after"]=receipt.counter_after;out["counter"]=counter;
         }
         return out;
+    }
+    bool shared_vital_matches(const String &subject,int field,double expected){
+        if(!graph_ready||graph_fault||!vitals.ready||field<0||field>=4||!std::isfinite(expected))return false;
+        const auto it=vitals.rows.find(native_id(subject));
+        return it!=vitals.rows.end()&&std::abs(it->second.vital[field]-expected)<=1e-9;
     }
     double shared_source_stage(const String &subject,double health,double energy){
         if(!graph_ready||graph_fault||!graph_verify())return -1.;

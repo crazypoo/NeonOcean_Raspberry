@@ -421,7 +421,7 @@ def action_bundle(certificate,actions,pins,*,now=None,auth=None):
                 or b["id"] in ids
                 or not plan["issuedAt"]<=d["at"]<plan["expiresAt"]
                 or d["at"]<certificate["votes"][member["owner"]]["body"]["approvedAt"]
-                or (now is not None and not d["at"]<=now<min(plan["expiresAt"],d["at"]+contact.CONTACT_TTL))):
+                or (now is not None and not d["at"]<=now<contact.cooperative_action_deadline(d,b))):
             raise ValueError("cooperative action exact participant binding")
         ids.add(b["id"])
         is_guard=member in defensive_members(plan)

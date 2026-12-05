@@ -2,7 +2,7 @@ name: Godot headless resource regression
 on:
   pull_request:
   push:
-    branches: [main, feature/pi-foundation]
+    branches: [main, feature/pi-foundation, integration/shared-core2-authoritative-chain]
     paths-ignore:
       - 'README.md'
       - 'docs/**'

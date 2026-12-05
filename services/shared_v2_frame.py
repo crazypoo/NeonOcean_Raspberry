@@ -551,7 +551,11 @@ def debit_expired(event,now):
     if event["kind"]=="contact_ack" and "counterReceipt" in event:
         receipt=event["counterReceipt"]["body"]
         if receipt["status"]=="applied": return now>=receipt["expiresAt"]
-    if event["kind"] in ("cooperative_plan","cooperative_actions"): return now>=event["plan"]["expiresAt"]
+    if event["kind"]=="cooperative_plan": return now>=event["plan"]["expiresAt"]
+    if event["kind"]=="cooperative_actions":
+        from .shared_contact import cooperative_action_deadline
+        return (now>=event["plan"]["expiresAt"] or any(now>=cooperative_action_deadline(
+            proof["body"],proof["body"]["offer"]["body"]) for proof in event["actions"].values()))
     if event["kind"]=="contact_attempt":
         offer=event["attempt"]["body"]["offer"]["body"]
         return now>=min(offer["expiresAt"],offer["certificate"]["plan"]["expiresAt"]) if offer["version"]==7 else now>=offer["expiresAt"]

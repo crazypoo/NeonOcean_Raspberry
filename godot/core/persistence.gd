@@ -411,6 +411,7 @@ func shared_v2_frame() -> bool:
 			DirAccess.remove_absolute(plan_path)
 			return false
 		candidate.elapsed=maxf(candidate.elapsed,sim.elapsed)
+	var native_closing:Dictionary={}
 	# Verify the exact signed counter candidate using the authoritative
 	# live Native opening state. Staging is isolated until SQLite commits.
 	if changed and raw.get("event") is Dictionary and raw.event.get("kind")=="contact_attempt":
@@ -428,6 +429,7 @@ func shared_v2_frame() -> bool:
 				DirAccess.remove_absolute(request)
 				DirAccess.remove_absolute(plan_path)
 				return false
+			native_closing={"subject":str(offer.actor),"field":1,"value":paid}
 	if changed and raw.get("event") is Dictionary and raw.event.has("counterReceipt"):
 		var proof:Dictionary=raw.event.counterReceipt.body
 		if proof.status=="applied":
@@ -441,6 +443,21 @@ func shared_v2_frame() -> bool:
 				DirAccess.remove_absolute(request)
 				DirAccess.remove_absolute(plan_path)
 				return false
+			native_closing={"subject":str(proof.subject),"field":0,"value":closing}
+	# The detached restore must preserve the actual Native result, not just
+	# the Python candidate. Refuse before durable commit on any mismatch.
+	if not native_closing.is_empty():
+		shared_v2_error="native_candidate_projection"
+		var matched:bool=false
+		var field_name:String="health" if native_closing.field==0 else "energy"
+		for row in candidate.creatures:
+			if str(row.uuid)==native_closing.subject:
+				matched=absf(float(row[field_name])-float(native_closing.value))<=0.000000001
+				break
+		if not matched or not sim.graph_kernel.has_method("shared_vital_matches"):
+			DirAccess.remove_absolute(request)
+			DirAccess.remove_absolute(plan_path)
+			return false
 	shared_v2_error="commit_invoke"
 	if not invoke_v2_frame("commit",runtime,config,base):
 		# Commit may have succeeded before the result was published.
@@ -457,7 +474,7 @@ func shared_v2_frame() -> bool:
 		DirAccess.remove_absolute(request)
 		DirAccess.remove_absolute(plan_path)
 		return false
-	if not receipt is Dictionary or receipt.get("version")!=2 or receipt.get("ok")!=true or receipt.get("changed")!=changed or int(receipt.get("base",0))!=base or (int(receipt.get("snapshotId",0))<=base if changed else int(receipt.get("snapshotId",0))!=base):
+	if not receipt is Dictionary or receipt.get("version")!=2 or receipt.get("ok")!=true or receipt.get("changed")!=changed or receipt.get("id")!=raw.event.get("id") or int(receipt.get("base",0))!=base or (int(receipt.get("snapshotId",0))<=base if changed else int(receipt.get("snapshotId",0))!=base):
 		failed=true
 		sim.world_ready=false
 		return false
@@ -470,6 +487,12 @@ func shared_v2_frame() -> bool:
 				failed=true
 				sim.world_ready=false
 				shared_v2_error="strict_head_adoption_failed"
+				return false
+		if not native_closing.is_empty():
+			if sim.graph_kernel==null or sim.graph_kernel!=sim.vitals_kernel or not sim.graph_kernel.has_method("shared_vital_matches") or not sim.graph_kernel.shared_vital_matches(native_closing.subject,int(native_closing.field),float(native_closing.value)):
+				failed=true
+				sim.world_ready=false
+				shared_v2_error="strict_native_closing_mismatch"
 				return false
 		shared_v2_revision+=1
 		fenced_head=int(receipt.snapshotId)

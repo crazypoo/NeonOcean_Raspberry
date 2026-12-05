@@ -758,6 +758,18 @@ class IndependentContactTests(unittest.TestCase):
         after=deepcopy(opening);after["ecology"]["detritus"].append(particle)
         with self.assertRaises(ValueError): meal.validate_change(opening,after,None)
 
+    def test_cooperative_aggregate_precommit_checks_every_action_deadline(self):
+        from services import shared_v2_frame as frame
+        plan={"expiresAt":1020}
+        def attempt(at,expires):
+            return {"body":{"at":at,"offer":{"body":{"version":7,"expiresAt":expires,
+                "certificate":{"plan":plan}}}}}
+        event={"kind":"cooperative_actions","plan":plan,
+            "actions":{"a":attempt(1005,1012),"b":attempt(1006,1018)}}
+        self.assertFalse(frame.debit_expired(event,1011.99))
+        self.assertTrue(frame.debit_expired(event,1012))
+        self.assertTrue(frame.debit_expired(event,1020))
+
     def test_capture_meal_precommit_deadline(self):
         from services import shared_detritus_plan as organic, shared_v2_frame as frame
         tag={"version":1,"request":"e"*64,"actor":UID,"victim":OTHER,"recipient":self.a,"recipientScope":self.source["scope"],"donor":self.b,"donorScope":self.target["scope"],"expiresAt":1122.0,"phase":"donor"}
