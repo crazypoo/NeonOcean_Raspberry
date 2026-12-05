@@ -86,6 +86,7 @@ def request_offer(request):
     if not isinstance(request,dict): raise ValueError("v2 frame request")
     kind=request.get("kind")
     if kind=="contact_attempt": return request["offer"]
+    if kind=="cooperative_counter_confirmation": return request["ack"]["attempt"]["body"]["offer"]
     if kind in ("contact_result","contact_ack"): return request["attempt"]["body"]["offer"]
     if kind in ("export","cancel_expired","resource_debit","resource_cancel"):
         return request["offer"]
@@ -184,9 +185,20 @@ def prepare(store,request,key,pins,repo,base,now):
     pins=request_pins(request,key,pins)
     kind=request.get("kind")
     cooperative_ack=(kind=="contact_ack" and request.get("attempt",{}).get("body",{}).get("offer",{}).get("body",{}).get("version")==7)
-    if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund") and not cooperative_ack:
+    if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund","cooperative_counter_confirmation") and not cooperative_ack:
         raise ValueError("v2 terminal-only frame cannot initiate or accept a new transfer")
     from . import shared_resource_journal as resource, shared_contact as contact
+    if kind=="cooperative_counter_confirmation":
+        from . import shared_capture_receipt as execution
+        if set(request)!={"kind","ack"}: raise ValueError("counter confirmation request")
+        event=execution.counter_confirmation_event(request["ack"])
+        execution.verify_counter_confirmation(store.db,event,enrollment,pins)
+        prior=v2.existing(store.db,event["id"],kind)
+        if prior is not None:
+            if prior!=event: raise ValueError("counter confirmation replay conflict")
+            return None,prior
+        v2.validate_save(store.db,current["data"],event,now=now)
+        return current["data"],event
     if kind=="cooperative_actions":
         from . import shared_group_decision as decision
         event=decision.actions_event(request["certificate"],request["actions"],pins)
@@ -338,7 +350,7 @@ def request_policy_allowed(config,request,key,pins,env=os.environ):
     if request.get("kind")=="contact_attempt" and request["offer"]["body"].get("version")==7:
         b=request["offer"]["body"]
         return policy_allowed(config,env,peer=b["target"])
-    if request.get("kind") not in decision.COOPERATIVE_KINDS:
+    if request.get("kind") not in decision.COOPERATIVE_KINDS or request.get("kind")==decision.COOPERATIVE_COUNTER_KIND:
         return policy_allowed(config,env,peer=remote_peer(key,pins))
     scopes=decision.validate_plan(request["certificate"]["plan"] if request["kind"]==decision.COOPERATIVE_ACTIONS_KIND else request["plan"])
     return all(policy_allowed(config,env,peer=p) for p in scopes if p!=wire_owner(key))
@@ -463,6 +475,7 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
 
 def managed_export_authority(runtime,event,scope,revision,pins,*,identity_root=None):
     from . import shared_group_decision as decision
+    if event["kind"]==decision.COOPERATIVE_COUNTER_KIND: return True,None
     if event["kind"] in decision.COOPERATIVE_KINDS:
         plan=event["plan"];owner=plan["target"]["owner"]
         try:
@@ -535,6 +548,9 @@ def reject_before_commit(runtime,base,detail,error="precommit_expired"):
     return result
 
 def debit_expired(event,now):
+    if event["kind"]=="contact_ack" and "counterReceipt" in event:
+        receipt=event["counterReceipt"]["body"]
+        if receipt["status"]=="applied": return now>=receipt["expiresAt"]
     if event["kind"] in ("cooperative_plan","cooperative_actions"): return now>=event["plan"]["expiresAt"]
     if event["kind"]=="contact_attempt":
         offer=event["attempt"]["body"]["offer"]["body"]

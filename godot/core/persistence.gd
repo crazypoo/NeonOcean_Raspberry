@@ -388,7 +388,7 @@ func shared_v2_frame() -> bool:
 	var candidate=null
 	var changed:bool=raw.data!=null
 	# Evidence-only commits advance the journal, not the live ecology.
-	var journal_only:bool=changed and raw.get("event") is Dictionary and raw.event.get("kind")=="cooperative_plan"
+	var journal_only:bool=changed and raw.get("event") is Dictionary and raw.event.get("kind") in ["cooperative_plan","cooperative_counter_confirmation"]
 	if changed and not journal_only:
 		if not raw.data is Dictionary:
 			DirAccess.remove_absolute(request)

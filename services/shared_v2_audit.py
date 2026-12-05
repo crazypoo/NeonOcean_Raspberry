@@ -53,6 +53,13 @@ def inspect(master,peer_pins):
         for id,kind,uid,digest,*generation in log:
             if kind in cooperative.COOPERATIVE_KINDS:
                 event=v2.existing(store.db,id,kind)
+                if kind==cooperative.COOPERATIVE_COUNTER_KIND:
+                    from .shared_capture_receipt import verify_counter_confirmation
+                    plan=verify_counter_confirmation(store.db,event,authority,pins)
+                    cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
+                        "planDigest":cap.hash_value(plan),"digest":digest,"stage":kind,"writes":False,
+                        "counterResult":event["ack"]["counterReceipt"]["body"]})
+                    continue
                 if kind==cooperative.COOPERATIVE_EXECUTION_KIND:
                     from .shared_capture_receipt import verify_retained_terminal
                     plan=verify_retained_terminal(store.db,event,authority,pins)

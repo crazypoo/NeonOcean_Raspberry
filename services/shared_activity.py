@@ -99,12 +99,19 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                     plan=execution.verify_retained_terminal(store.db,event,auth,pins)
                     remote=action["remote"];lead=next((r for r in remote if r["role"]=="lead"),remote[0])
                     outcome=event["outcome"]
-                    add({"id":event_id,"request":plan["request"],"kind":"contact_miss" if outcome=="not_executed" else "contact_hit",
+                    row={"id":event_id,"request":plan["request"],"kind":"contact_miss" if outcome=="not_executed" else "contact_hit",
                         "peer":lead["owner"],"issuedAt":event["at"],"resident":{"subject":lead["subject"],"species":"orca","generation":0},
                         "encounterTarget":plan["target"]["subject"],"contactPurpose":"capture","contactRole":"target",
                         "contactTargetSpecies":plan["target"]["species"],"nativeOutcome":outcome,
                         "cooperativeDetail":{"planRequest":plan["request"],"aggregate":event["aggregate"],
-                            "shares":donor_share_details(store,event,action,auth,pins)}})
+                            "shares":donor_share_details(store,event,action,auth,pins)}}
+                    if "defenseResult" in event:
+                        row["defenseResult"]=event["defenseResult"]
+                        confirmation=v2.existing(store.db,execution.counter_confirmation_id(event["aggregate"]),execution.COUNTER_CONFIRMATION_KIND)
+                        if confirmation is not None:
+                            execution.verify_counter_confirmation(store.db,confirmation,auth,pins)
+                            row["counterResult"]=confirmation["ack"]["counterReceipt"]["body"]
+                    add(row)
                 continue
             if kind in contact.KINDS:
                 attempt,offer,result,historic=contact.verify(event,auth)

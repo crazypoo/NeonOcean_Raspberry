@@ -35,7 +35,7 @@ class Context:
         self.epoch=epoch
         self.cold_cursors={};self.recovery_turns={}
         self.execution_cursors={};self.execution_turns={}
-        self.cooperative_cursors={};self.cooperative_turns={}
+        self.cooperative_cursors={};self.cooperative_turns={};self.counter_cursors={};self.counter_turns={}
         from .shared_group_view import Cache
         self.group_views=Cache();self.group_turns={}
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
@@ -260,6 +260,25 @@ def reply(context,sock,local,remote,pins,guard):
         raise ValueError("contact request nonce")
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
+    if kind=="cooperative_counter_result":
+        if sock.selected_alpn_protocol() not in (ALPN_COOPERATIVE,ALPN_GROUP_DECISION) or set(request)!={"kind","nonce","attempt"}:
+            raise ValueError("counter recovery request")
+        attempt=request["attempt"];_,b=contact.read_attempt(attempt,pins)
+        if b["version"]!=7 or (b["source"],b["target"])!=(owner,remote):
+            raise ValueError("counter recovery peer")
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,context.scope,key)
+            ack=contact.existing(store.db,"contact_ack",b["id"])
+            if ack is not None:
+                contact.verify(ack,auth)
+                if ack["attempt"]!=attempt: raise ValueError("counter recovery exact attempt")
+                if "counterReceipt" not in ack: ack=None
+        finally: store.close()
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"cooperative_counter_result_reply","nonce":nonce,"ack":ack},LIMIT)
+        return
     if kind=="cooperative_terminal":
         if sock.selected_alpn_protocol() not in (ALPN_COOPERATIVE,ALPN_GROUP_DECISION) or set(request)!={"kind","nonce","attempt"}:
             raise ValueError("cooperative terminal request")
@@ -401,6 +420,33 @@ def exchange(context,identity_root,trust,network,address,port,guard):
             decision_supported=sock.selected_alpn_protocol()==ALPN_GROUP_DECISION
             # Terminal recovery does not require the old term, nor enable
             # fresh actions. Scan retained attempts fairly after reconnect.
+            context.counter_turns[remote]=(context.counter_turns.get(remote,0)+1)%4
+            if decision_supported and context.counter_turns[remote]==2:
+                from . import shared_capture_receipt as execution
+                probe=WorldStore(root,readonly=True)
+                try:
+                    probe.db.execute("BEGIN")
+                    auth=v2.owner_scope(probe,context.scope,key)
+                    attempt,cursor=execution.pending_counter_confirmation(probe,remote,context.counter_cursors.get(remote,""))
+                    context.counter_cursors[remote]=cursor
+                finally: probe.close()
+                if attempt is not None:
+                    nonce=secrets.token_hex(32)
+                    tls.send(sock,{"kind":"cooperative_counter_result","nonce":nonce,"attempt":attempt},LIMIT)
+                    response=tls.receive(sock,LIMIT)
+                    if set(response)!={"kind","nonce","ack"} or response["kind"]!="cooperative_counter_result_reply" or response["nonce"]!=nonce:
+                        raise ValueError("counter recovery response")
+                    ack=response["ack"]
+                    if ack is None: return False
+                    if ack["attempt"]!=attempt: raise ValueError("counter recovery exact request")
+                    event=execution.counter_confirmation_event(ack)
+                    probe=WorldStore(root,readonly=True)
+                    try:
+                        probe.db.execute("BEGIN")
+                        auth=v2.owner_scope(probe,context.scope,key)
+                        execution.verify_counter_confirmation(probe.db,event,auth,pins)
+                    finally: probe.close()
+                    return context.queue(key,remote,{"kind":execution.COUNTER_CONFIRMATION_KIND,"ack":ack},guard)
             context.cooperative_turns[remote]=(context.cooperative_turns.get(remote,0)+1)%4
             if decision_supported and context.cooperative_turns[remote]==0:
                 from . import shared_capture_receipt as execution

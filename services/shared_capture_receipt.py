@@ -413,3 +413,60 @@ def verify_counter_receipt(proof,attempt,terminal,pins):
             raise ValueError("counter terminal state")
     else: raise ValueError("counter unknown result")
     return body
+
+
+COUNTER_CONFIRMATION_KIND="cooperative_counter_confirmation"
+
+
+def counter_confirmation_id(aggregate):
+    return cap.hash_value({"domain":"cooperative-counter-confirmation-v1","aggregate":aggregate})
+
+
+def counter_confirmation_event(ack):
+    _,b,_,pins=contact.verify(ack)
+    if ack["kind"]!="contact_ack" or "counterReceipt" not in ack:
+        raise ValueError("counter requires committed source acknowledgement")
+    body=verify_counter_receipt(ack["counterReceipt"],ack["attempt"],ack["result"],pins)
+    ident=counter_confirmation_id(body["aggregate"])
+    return {"id":ident,"kind":COUNTER_CONFIRMATION_KIND,"subject":"cooperative:"+ident,"ack":ack}
+
+
+def verify_counter_confirmation(db,value,auth=None,pins=None):
+    from . import shared_group_decision as decision
+    if not isinstance(value,dict) or set(value)!={"id","kind","subject","ack"} or counter_confirmation_event(value["ack"])!=value:
+        raise ValueError("counter confirmation identity")
+    ack=value["ack"];_,b,r,historical=contact.verify(ack)
+    if auth is not None and (auth["owner"],auth["scope"],auth["public"])!=(b["target"],b["targetScope"],historical[b["target"]].hex()):
+        raise ValueError("counter confirmation target authority")
+    if pins is not None and any(pins.get(o)!=p for o,p in historical.items()):
+        raise ValueError("counter confirmation pins")
+    terminal=v2.existing(db,terminal_id(r["aggregate"]),TERMINAL_KIND)
+    action=v2.existing(db,r["aggregate"],decision.COOPERATIVE_ACTIONS_KIND)
+    if terminal is None or action is None or action["actions"].get(b["actor"])!=ack["attempt"]:
+        raise ValueError("counter confirmation exact committed action")
+    plan=verify_retained_terminal(db,terminal,auth)
+    if (terminal["outcome"]!=r["nativeOutcome"] or terminal["eventDigest"]!=r["evidenceKey"]
+            or terminal["snapshotId"]!=r["snapshotId"] or terminal["at"]!=r["at"]
+            or terminal.get("defenseResult")!=r.get("defenseResult")):
+        raise ValueError("counter confirmation exact committed terminal")
+    return plan
+
+
+def pending_counter_confirmation(store,remote,cursor=""):
+    """Target-side bounded round-robin over permanent native results."""
+    rows=store.db.execute("SELECT id,payload,digest FROM "+v2.TABLE+
+        " WHERE kind=? AND id>? ORDER BY id LIMIT 32",(TERMINAL_KIND,cursor)).fetchall()
+    for ident,raw,digest in rows:
+        if v2.sha(raw)!=digest: raise ValueError("counter recovery terminal digest")
+        terminal=json.loads(raw)
+        defense=terminal.get("defenseResult",{})
+        if defense.get("counterState")!="remote_unexecuted" or v2.existing(store.db,counter_confirmation_id(terminal["aggregate"]),COUNTER_CONFIRMATION_KIND) is not None:
+            continue
+        from . import shared_group_decision as decision
+        action=v2.existing(store.db,terminal["aggregate"],decision.COOPERATIVE_ACTIONS_KIND)
+        if action is None: raise ValueError("counter recovery aggregate")
+        attempt=action["actions"].get(defense["threat"])
+        if attempt is None: raise ValueError("counter recovery threat action")
+        if attempt["body"]["offer"]["body"]["source"]==remote:
+            return attempt,ident
+    return None,rows[-1][0] if len(rows)==32 else ""
