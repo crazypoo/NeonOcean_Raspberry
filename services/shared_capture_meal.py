@@ -89,6 +89,65 @@ def validate_allocation(event):
     return a
 
 
+def validate_settlement(value):
+    """A durable native material receipt, not a remote contribution claim."""
+    if (not isinstance(value,dict) or set(value)!={"version","meal","allocation","localNutrition"}
+            or type(value["version"]) not in (int,float) or value["version"]!=1):
+        raise ValueError("capture settlement shape")
+    meal=valid(value["meal"])
+    if meal["phase"]!="donor": raise ValueError("capture settlement donor phase")
+    rows=value["localNutrition"]
+    if not isinstance(rows,list) or len(rows)>3:
+        raise ValueError("capture settlement local participant budget")
+    ids=[];consumed=[]
+    for row in rows:
+        if (not isinstance(row,dict) or set(row)!={"subject","consumed","assimilated","gut","overflow"}
+                or not isinstance(row["subject"],str) or not UUID.fullmatch(row["subject"])
+                or row["subject"] in (meal["actor"],meal["victim"]) or row["subject"] in ids):
+            raise ValueError("capture settlement local participant")
+        ids.append(row["subject"])
+        amounts=[row[k] for k in ("consumed","assimilated","gut","overflow")]
+        if any(type(n) not in (int,float) or not math.isfinite(n) or n<0 for n in amounts):
+            raise ValueError("capture settlement material number")
+        if not math.isclose(amounts[0],math.fsum(amounts[1:]),rel_tol=1e-9,abs_tol=1e-9):
+            raise ValueError("capture settlement local material conservation")
+        consumed.append(amounts[0])
+    a=validate_allocation({"type":"creature.life.death","sharedOutcome":"killed","sharedMeal":meal,
+        "sharedCooperation":{"members":ids} if ids else None,"sharedMealAllocation":value["allocation"]})
+    if a is None or not math.isclose(math.fsum(consumed),a["localCaptured"],rel_tol=1e-9,abs_tol=1e-9):
+        raise ValueError("capture settlement local total")
+    return value
+
+
+def settlement_from_event(event):
+    if "sharedLocalNutrition" not in event: return None
+    value=validate_settlement({"version":1,"meal":event.get("sharedMeal"),
+        "allocation":event.get("sharedMealAllocation"),"localNutrition":event["sharedLocalNutrition"]})
+    expected=event.get("sharedCooperation",{}).get("members",[])
+    if [r["subject"] for r in value["localNutrition"]]!=expected:
+        raise ValueError("capture settlement execution participant binding")
+    return value
+
+
+def validate_retained_settlements(db,current,after):
+    """Once committed, the receipt is immutable including across pruning."""
+    from . import shared_v2_store as v2
+    from .world_store import archived_lineage
+    head=v2.head(db)[0]
+    new=after["life"]["lineage"]
+    for uid,row in current["life"]["lineage"].items():
+        prior=row.get("sharedCaptureSettlement")
+        if prior is None: continue
+        validate_settlement(prior)
+        later=new.get(uid)
+        if later is None: later=archived_lineage(db,uid,current,head)
+        if (not later or later.get("sharedCaptureSettlement")!=prior
+                or later.get("sharedCaptureOrigin")!=row.get("sharedCaptureOrigin")
+                or later.get("death_at")!=row.get("death_at")
+                or later.get("death_cause")!="predation"):
+            raise ValueError("capture settlement terminal lineage changed")
+
+
 def validate_change(current,after,event):
     old=particles(current)
     from . import shared_capture_intent as capture
@@ -183,4 +242,8 @@ def check_journal(db,current,b,kind,pins):
         if (any(c["uuid"]==tag["victim"] for c in current["world"]["creatures"])
                 or receipt.death_evidence(db,current,tag["victim"],expected,v2.head(db)[0]) is None):
             raise ValueError("capture meal requires committed native death")
+        retained=receipt.settlement_evidence(db,current,tag["victim"],expected,v2.head(db)[0])
+        if retained is not None and (retained["meal"]!=tag
+                or b["mass"]>retained["allocation"]["directed"]+1e-9):
+            raise ValueError("capture meal exceeds retained native settlement")
     check_history(db,b,kind,auth)

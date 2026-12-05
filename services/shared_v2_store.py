@@ -797,8 +797,9 @@ def validate_save(db,data,event,*,now=None):
     from .shared_capture_intent import validate_change as validate_capture_intent, validate_execution
     validate_capture_intent(current,data,event)
     validate_execution(current,data,event)
-    from .shared_capture_meal import validate_change as validate_capture_meal
+    from .shared_capture_meal import validate_change as validate_capture_meal, validate_retained_settlements
     validate_capture_meal(current,data,event)
+    validate_retained_settlements(db,current,data)
     from .shared_group import validate_change as validate_shared_group
     validate_shared_group(current,data,event)
     if event is None: return

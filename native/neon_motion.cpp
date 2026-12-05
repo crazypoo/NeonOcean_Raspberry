@@ -659,6 +659,7 @@ public:
         std::copy_n(opening.ptr(),6,before.begin());std::copy_n(ledger.ptr(),17,expected.begin());
         neon::DeathWorldReceipt receipt;
         neon::CaptureReceipt capture;
+        Array local_nutrition;
         if(graph.has("capture")){
             if(pet||!graph_ready||Variant(graph["capture"]).get_type()!=Variant::ARRAY)return out;
             Array rows=graph["capture"];
@@ -690,6 +691,18 @@ public:
             receipt=capture.death;
             PackedFloat64Array predator_rows;predator_rows.resize(donors.size()*6);
             for(size_t i=0;i<donors.size();++i)std::copy(capture.predators[i].begin(),capture.predators[i].end(),predator_rows.ptrw()+i*6);
+            // Actual committed local material legs, not declared attack weights.
+            for(size_t i=0;i<donors.size();++i){
+                Dictionary opening_row=rows[int(i)];
+                const auto &n=capture.nutrition[i];
+                Dictionary measured;
+                measured["subject"]=opening_row["id"];
+                measured["consumed"]=n.consumed;
+                measured["assimilated"]=n.assimilated;
+                measured["gut"]=n.gut;
+                measured["overflow"]=n.overflow;
+                local_nutrition.append(measured);
+            }
             out["predators"]=predator_rows;out["captured"]=capture.captured;out["consumed"]=capture.consumed;
             out["stockRemoved"]=capture.stock_removed;out["gutOverflow"]=capture.gut_overflow;
             const int slot=graph.get("stockSlot",-1);
@@ -714,6 +727,15 @@ public:
                 allocation["ordinary"]=split.ordinary;
                 allocation["slotsBefore"]=slots_before;
                 event["sharedMealAllocation"]=allocation;
+                event["sharedLocalNutrition"]=local_nutrition;
+                // Bind the exact receipt to terminal lineage before both
+                // graph projections commit. Event-ring pruning cannot erase it.
+                Dictionary settlement;
+                settlement["version"]=1;
+                settlement["meal"]=meal.duplicate(true);
+                settlement["allocation"]=allocation.duplicate(true);
+                settlement["localNutrition"]=local_nutrition.duplicate(true);
+                closed["sharedCaptureSettlement"]=settlement;
             }
         }
         auto append_carcass=[&](double amount,bool directed){

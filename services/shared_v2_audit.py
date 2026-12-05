@@ -69,6 +69,10 @@ def inspect(master,peer_pins):
                     if row["admission"]=="hit":
                         if kind=="contact_result":
                             row["nativeExecution"]=execution.evidence(store,event["attempt"],event["result"],pins)
+                            _,offer=contact.read_attempt(event["attempt"],pins)
+                            origin={"request":offer["id"],"actor":offer["actor"],"target":offer["victim"]}
+                            settlement=execution.settlement_evidence(store.db,snapshot["data"],offer["victim"],origin,snapshot["snapshotId"])
+                            if settlement is not None: row["nativeSettlement"]=settlement
                         elif kind=="contact_ack":
                             proof=execution.load_receipt(store.root,event,pins)
                             row["nativeExecution"]=None if proof is None else proof["body"]["evidence"]

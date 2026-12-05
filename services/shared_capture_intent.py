@@ -67,7 +67,7 @@ def validate_execution(current,after,event):
     # any terminal lineage transition. Previously retained events remain
     # observations, not new executions.
     old=intents(current);new=intents(after)
-    prior=native_events(current);seen=set()
+    prior=native_events(current);seen=set();settlements={}
     for e in native_events(after):
         if e in prior: continue
         uid=e.get("uuid");intent=old.get(uid)
@@ -122,13 +122,25 @@ def validate_execution(current,after,event):
         if "sharedMealAllocation" in e:
             from .shared_capture_meal import validate_allocation
             validate_allocation(e)
+        from .shared_capture_meal import settlement_from_event, tag_for
+        settlement=settlement_from_event(e)
+        if settlement is not None:
+            if outcome!="killed" or settlement["meal"]!=tag_for(intent,uid):
+                raise ValueError("native capture settlement intent binding")
+            settlements[uid]=settlement
         if outcome=="killed":
             row=after["life"]["lineage"].get(uid,{})
             if row.get("death_at") is None or row.get("death_cause")!="predation" or row.get("sharedCaptureOrigin")!=origin(intent,uid):
                 raise ValueError("native capture death lineage")
+            if row.get("sharedCaptureSettlement")!=settlement:
+                raise ValueError("native capture settlement lineage binding")
         seen.add(uid)
     # No added/rewritten death attribution outside the real native event.
     for uid,row in after["life"]["lineage"].items():
+        previous_row=current["life"]["lineage"].get(uid,{})
+        if (row.get("sharedCaptureSettlement")!=previous_row.get("sharedCaptureSettlement")
+                and (uid not in settlements or row.get("sharedCaptureSettlement")!=settlements[uid])):
+            raise ValueError("native capture settlement provenance changed")
         value=row.get("sharedCaptureOrigin")
         previous=current["life"]["lineage"].get(uid,{}).get("sharedCaptureOrigin")
         if value==previous: continue

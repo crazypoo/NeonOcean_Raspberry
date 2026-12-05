@@ -90,4 +90,32 @@ class NativeMealAllocationTests(unittest.TestCase):
     def test_zero_capacity_retained_rejected(self):
         with self.assertRaises(ValueError): meal.validate_allocation(self.event(96))
 
+class RetainedNativeSettlementTests(unittest.TestCase):
+    def receipt(self):
+        event=NativeMealAllocationTests().event()
+        subject="00000000-0000-4000-8000-000000000003"
+        event["sharedCooperation"]["members"]=[subject]
+        event["sharedLocalNutrition"]=[{"subject":subject,"consumed":6.5,"assimilated":4.0,"gut":2.0,"overflow":0.5}]
+        return event
+
+    def test_committed_material_legs(self):
+        event=self.receipt()
+        value=meal.settlement_from_event(event)
+        self.assertEqual(value["localNutrition"][0]["consumed"],6.5)
+        self.assertEqual(meal.validate_settlement(value),value)
+
+    def test_reject_changed_assimilation_or_total(self):
+        for field in ("assimilated","consumed","overflow"):
+            event=self.receipt();event["sharedLocalNutrition"][0][field]+=1
+            with self.assertRaises(ValueError): meal.settlement_from_event(event)
+
+    def test_reject_unobserved_participant(self):
+        event=self.receipt()
+        event["sharedCooperation"]["members"]=["00000000-0000-4000-8000-000000000004"]
+        with self.assertRaises(ValueError): meal.settlement_from_event(event)
+
+    def test_legacy_receipt_has_no_fabricated_measurement(self):
+        event=self.receipt();event.pop("sharedLocalNutrition")
+        self.assertIsNone(meal.settlement_from_event(event))
+
 if __name__=="__main__": unittest.main()

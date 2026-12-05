@@ -37,6 +37,17 @@ int main(){
         assert(capture_death_transaction(v,m,identity,w,stocks,"prey",prey,old,donors,proxy?2:-1,30,13,environment,0,12,-1,-1,receipt));
         assert(v.rows.size()==2&&!identity.members.count("prey")&&receipt.predators.size()==2);
         assert(std::abs(receipt.consumed-13)<1e-9&&std::abs(receipt.captured-(proxy?0:13))<1e-9);
+        assert(receipt.nutrition.size()==2);
+        double measured_total=0;
+        for(size_t i=0;i<receipt.nutrition.size();++i){
+            const auto &n=receipt.nutrition[i];
+            const auto &old_phys=donors[i].opening;
+            assert(std::abs(n.consumed-n.assimilated-n.gut-n.overflow)<1e-9);
+            assert(std::abs(receipt.predators[i][3]-old_phys[3]-n.assimilated)<1e-9);
+            assert(std::abs(receipt.predators[i][4]-old_phys[4]-n.gut)<1e-9);
+            measured_total+=n.consumed;
+        }
+        assert(std::abs(measured_total-receipt.consumed)<1e-9);
         assert(std::abs(receipt.death.amount-((proxy?0:7)+3))<1e-9);
         assert(stocks.values[2]==(proxy?17:30));
         const auto closed=m.values;const auto stock_closed=stocks.values;const auto water_closed=w.total;

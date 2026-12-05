@@ -51,8 +51,12 @@ struct CaptureDonor {
     VitalState::Physiology opening{};
     double factor=0,efficiency=0;
 };
+struct CaptureNutritionReceipt {
+    double consumed=0,assimilated=0,gut=0,overflow=0;
+};
 struct CaptureReceipt {
     std::vector<VitalState::Physiology> predators;
+    std::vector<CaptureNutritionReceipt> nutrition;
     double captured=0,stock_removed=0,consumed=0,gut_overflow=0;
     DeathWorldReceipt death;
 };
@@ -75,7 +79,7 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
     if(stock_slot<0&&std::abs(requested-local_requested)>1e-8*std::max(1.0,before[5]))return false;
     if(stock_slot>=0&&(!stocks.ready||stocks.values[stock_slot]!=stock_opening||before[5]!=0))return false;
     auto nv=v;auto nm=m;auto ni=identity;auto nw=water;auto ns=stocks;
-    CaptureReceipt next;next.predators.reserve(donors.size());
+    CaptureReceipt next;next.predators.reserve(donors.size());next.nutrition.reserve(donors.size());
     std::set<std::string> seen;
     for(const auto &donor:donors){
         if(donor.id==id||!identity.members.count(donor.id)||!seen.insert(donor.id).second||
@@ -104,6 +108,7 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
             if(!nw.transfer(nm,nw.total,mineral_layer,overflow,true,false,nm.values.data(),credited))return false;
         }else if(!environment){nm.values[10]+=overflow;nm.values[16]+=overflow;}
         next.consumed+=mass;next.gut_overflow+=overflow;next.predators.push_back(after);
+        next.nutrition.push_back({mass,assimilated,accepted,overflow});
     }
     const double body=std::max(0.0,before[5]-next.captured);
     if(!death_world_transaction(nv,nm,ni,nw,id,before,nm.values,body,false,environment,

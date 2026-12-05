@@ -21,6 +21,22 @@ def death_evidence(db,data,uid,expected,snapshot_id):
         return {"outcome":"killed","key":cap.hash_value({"domain":DOMAIN,"origin":expected,"deathAt":row["death_at"]})}
     return None
 
+def settlement_evidence(db,data,uid,expected,snapshot_id):
+    """Detailed immutable receipt available even after the event ring prunes."""
+    from .world_store import archived_lineage
+    from .shared_capture_meal import validate_settlement
+    if death_evidence(db,data,uid,expected,snapshot_id) is None: return None
+    row=data["life"]["lineage"].get(uid)
+    if row is None: row=archived_lineage(db,uid,data,snapshot_id)
+    value=row.get("sharedCaptureSettlement")
+    if value is None: return None
+    value=validate_settlement(value)
+    tag=value["meal"]
+    if (tag["request"],tag["actor"],tag["victim"])!=(expected["request"],expected["actor"],uid):
+        raise ValueError("capture settlement death binding")
+    return value
+
+
 def evidence(store,attempt,result,pins):
     from . import background_events as outbox
     d,b=contact.read_attempt(attempt,pins);r=contact.read_result(result,attempt,pins)
