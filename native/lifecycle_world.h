@@ -189,6 +189,73 @@ inline bool capture_remote_shares(const CooperativeCapture &plan,const std::map<
     out=std::move(result);ordinary=remainder;return true;
 }
 
+// Target-local strike: all local energy and victim vitality changes are
+// staged together. Remote power must be verified by the owner journal.
+// Contributions are target-authoritative attribution of actual damage,
+// not independently measured physical hits from remote devices.
+struct CaptureStrikeActor { std::string subject; double power=0,energy=0; };
+struct CaptureStrikeReceipt {
+    double before=0,after=0,stress=0,unguarded=0,applied=0;
+    std::vector<ContributionReceipt> contributions,defenses;
+    std::map<std::string,double> energy;
+};
+inline bool capture_strike_transaction(VitalState &v,const std::string &target,double health,double stress,
+    const std::vector<CaptureStrikeActor> &remote,const std::vector<CaptureStrikeActor> &hunters,
+    const std::vector<CaptureStrikeActor> &guards,double scarcity,CaptureStrikeReceipt &receipt){
+    if(!v.ready||!capture_subject(target)||remote.empty()||remote.size()+hunters.size()>16||
+       hunters.size()>3||guards.size()>3||!std::isfinite(scarcity)||scarcity<.65||scarcity>1||
+       !std::isfinite(health)||health<=0||health>100||!std::isfinite(stress)||stress<0||stress>100)return false;
+    auto prey=v.rows.find(target);
+    if(prey==v.rows.end()||prey->second.vital[0]!=health||prey->second.vital[2]!=stress)return false;
+    std::set<std::string> seen{target};
+    std::map<std::string,uint64_t> remote_weights,local_weights,guard_weights;
+    double remote_power=0;
+    for(const auto &r:remote){
+        if(!capture_subject(r.subject)||!seen.insert(r.subject).second||v.rows.count(r.subject)||
+           !std::isfinite(r.power)||r.power<8||r.power>16)return false;
+        remote_power+=r.power;remote_weights[r.subject]=uint64_t(std::llround(r.power*1000000));
+    }
+    auto next=v;CaptureStrikeReceipt out;
+    auto pay=[&](const CaptureStrikeActor &a,double cost){
+        auto row=next.rows.find(a.subject);
+        if(!capture_subject(a.subject)||!seen.insert(a.subject).second||row==next.rows.end()||
+           row->second.vital[0]<=0||!std::isfinite(a.energy)||a.energy<cost||
+           row->second.vital[1]!=a.energy)return false;
+        double closing=next.commit(a.subject,1,a.energy,0,-cost,0);
+        if(closing!=a.energy-cost)return false;
+        out.energy[a.subject]=closing;return true;
+    };
+    for(const auto &a:hunters){
+        if(!std::isfinite(a.power)||a.power<=0||a.power>100||!pay(a,4))return false;
+        local_weights[a.subject]=std::max<uint64_t>(1,uint64_t(std::llround(a.power*1000000)));
+    }
+    double reduction=0;
+    for(const auto &a:guards){
+        if(!std::isfinite(a.power)||a.power<.08||a.power>.30||!pay(a,5))return false;
+        reduction+=a.power;guard_weights[a.subject]=uint64_t(std::llround(a.power*1000000));
+    }
+    const double base=std::min(16.0,remote_power)*scarcity;
+    out.before=health;out.unguarded=base*(hunters.empty()?1.0:1.4);
+    out.applied=out.unguarded*(1-std::min(.65,reduction));
+    out.after=next.commit(target,0,health,1,out.applied,0);
+    out.stress=next.commit(target,2,stress,0,8,0);
+    if(out.after<0||out.after>=health||out.stress<0)return false;
+    const uint64_t actual=uint64_t(std::llround((health-out.after)*1000000));
+    const uint64_t local_units=hunters.empty()?0:(actual*2+3)/7;
+    std::map<std::string,uint64_t> assigned,local;
+    if(!capture_apportion(actual-local_units,remote_weights,assigned)||
+       (!hunters.empty()&&!capture_apportion(local_units,local_weights,local)))return false;
+    for(const auto &r:assigned)out.contributions.push_back({r.first,r.second});
+    for(const auto &r:local)out.contributions.push_back({r.first,r.second});
+    if(!guards.empty()){
+        const uint64_t prevented=uint64_t(std::llround(std::max(0.0,std::min(health,out.unguarded)-(health-out.after))*1000000));
+        std::map<std::string,uint64_t> guarded;
+        if(!capture_apportion(prevented,guard_weights,guarded))return false;
+        for(const auto &r:guarded)out.defenses.push_back({r.first,r.second});
+    }
+    v=std::move(next);receipt=std::move(out);return true;
+}
+
 struct CaptureNutritionReceipt {
     double consumed=0,assimilated=0,gut=0,overflow=0;
 };

@@ -189,6 +189,18 @@ func shared_guard_factor(members:Array[Dictionary]) -> float:
 		reduction+=clampf(power(member)*0.18,0.08,0.30)
 	return 1.0-minf(0.65,reduction)
 
+func publish_shared_guards(members:Array[Dictionary],closing:Dictionary,clock:float) -> Array[String]:
+	# Native has already paid every defender in the same strike transaction.
+	var paid:Array[String]=[]
+	for member in members:
+		member.energy=float(closing[member.uuid])
+		member.combat_strike_until=clock+attack_interval()
+		paid.append(str(member.uuid))
+		defenses+=1
+		if member.spec.id=="humpback_whale":
+			interventions+=1
+	return paid
+
 func commit_shared_guards(sim,members:Array[Dictionary],clock:float) -> Array[String]:
 	var paid:Array[String]=[]
 	for member in members:

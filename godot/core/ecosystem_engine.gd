@@ -803,37 +803,44 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		if certified!=null and members.size()!=authorized.size():
 			continue
 		var guards:Array[Dictionary]=combat.shared_guard_members(c,live,self,sim)
-		var factor:float=combat.shared_guard_factor(guards)
-		# Capped native team bonus, not a second strike for each participant.
-		var unguarded:float=float(power)*scarcity_factor(count)*(1.0 if members.is_empty() else 1.4)
-		var amount:float=unguarded*factor
-		var before:float=float(c.health)
-		Health.injury(c,"predation",amount,0.0,sim.vitals_kernel)
-		if float(c.health)>=before:
+		# One atomic native vitality transaction, not a series of fallback writes.
+		if sim.graph_kernel==null or not sim.graph_kernel.has_method("shared_capture_strike") or sim.vitals_kernel!=sim.graph_kernel:
 			continue
-		Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
+		var hunter_rows:Array=[]
+		var guard_rows:Array=[]
+		for member in members:
+			hunter_rows.append({"subject":member.uuid,"power":combat.power(member),"energy":float(member.energy)})
+		for guard in guards:
+			guard_rows.append({"subject":guard.uuid,"power":clampf(combat.power(guard)*0.18,0.08,0.30),"energy":float(guard.energy)})
+		var strike:Dictionary=sim.graph_kernel.shared_capture_strike(str(c.uuid),float(c.health),float(c.stress),
+			[{"subject":remote,"power":float(power)}],hunter_rows,guard_rows,scarcity_factor(count))
+		if strike.is_empty():
+			continue
+		# Mirror committed native values. Health history is a read projection.
+		c.health=float(strike.after)
+		c.stress=float(strike.stress)
+		var damage:float=float(strike.before)-float(strike.after)
+		var history:Dictionary=Health.ledger(c)
+		history.damage.predation=minf(Health.MAX_TOTAL,float(history.damage.get("predation",0.0))+damage)
+		history.burden.predation=minf(100.0,float(history.burden.get("predation",0.0))+damage)
+		history.last="predation"
 		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
+		evidence["sharedStrike"]={"version":1,"before":strike.before,"after":strike.after,"unguarded":strike.unguarded,
+			"applied":strike.applied,"contributions":strike.contributions,"defenses":strike.defenses}
 		if certified!=null:
 			evidence["sharedCertifiedCapture"]=certified.duplicate(true)
 		if not members.is_empty():
 			var participants:Array[String]=[]
 			for member in members:
-				var energy_before:float=float(member.energy)
-				Vitals.adjust(member,Vitals.ENERGY,-4.0,sim.vitals_kernel)
-				if not is_equal_approx(float(member.energy),energy_before-4.0):
-					sim.lifecycle_fault=true
-					return false
+				member.energy=float(strike.energy[member.uuid])
 				hunt_cooldown[member.uuid]=clock+combat.attack_interval()
 				member.combat_strike_until=clock+combat.attack_interval()
 				participants.append(str(member.uuid))
-			evidence["sharedCooperation"]={"members":participants,"teamSize":participants.size()+1,"unguardedDamage":unguarded}
+			evidence["sharedCooperation"]={"members":participants,"teamSize":participants.size()+1,"unguardedDamage":strike.unguarded}
 			cooperative_captures+=1
 		if not guards.is_empty():
-			var paid:Array[String]=combat.commit_shared_guards(sim,guards,clock)
-			if sim.lifecycle_fault or paid.size()!=guards.size():
-				sim.lifecycle_fault=true
-				return false
-			evidence["sharedDefense"]={"members":paid,"unguardedDamage":unguarded,"appliedDamage":amount}
+			var paid:Array[String]=combat.publish_shared_guards(guards,strike.energy,clock)
+			evidence["sharedDefense"]={"members":paid,"unguardedDamage":strike.unguarded,"appliedDamage":strike.applied}
 		if float(c.health)<=0.0:
 			# The native death creates the only transferable material. Bind
 			# its retained carcass to the original predator and owner scopes.

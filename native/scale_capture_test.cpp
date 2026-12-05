@@ -14,6 +14,28 @@ int main(){
     assert(split.directed==5&&split.ordinary==0);
     split=split_directed_carcass(0.0009,20,0,0);
     assert(split.directed==0&&split.ordinary==0.0009);
+    // One target-local strike charges all real local actors or none.
+    {
+        const std::string prey="00000000-0000-4000-8000-000000000001",
+            local="00000000-0000-4000-8000-000000000002",
+            guard="00000000-0000-4000-8000-000000000003",
+            remote="00000000-0000-4000-8000-000000000004";
+        VitalState v;std::string ids[]={prey,local,guard};
+        double rows[]={20,50,10,50,100,80,10,50,100,75,10,50};
+        assert(v.sync(ids,rows,3));
+        CaptureStrikeReceipt receipt;
+        std::vector<CaptureStrikeActor> r={{remote,12,0}},h={{local,2,80}},g={{guard,.25,75}};
+        auto bad=g;bad[0].energy=74;
+        assert(!capture_strike_transaction(v,prey,20,10,r,h,bad,1,receipt));
+        assert(v.rows.at(prey).vital[0]==20&&v.rows.at(local).vital[1]==80);
+        assert(capture_strike_transaction(v,prey,20,10,r,h,g,1,receipt));
+        assert(std::abs(receipt.after-7.4)<1e-9&&receipt.stress==18);
+        assert(v.rows.at(local).vital[1]==76&&v.rows.at(guard).vital[1]==70);
+        assert(receipt.contributions.size()==2&&receipt.defenses.size()==1);
+        assert(receipt.contributions[0].applied_damage_units+receipt.contributions[1].applied_damage_units==12600000);
+        assert(receipt.defenses[0].applied_damage_units==4200000);
+        assert(!capture_strike_transaction(v,prey,20,10,r,h,g,1,receipt));
+    }
     // Three independent owners, two remote subjects, real numeric death.
     {
         const std::string prey="00000000-0000-4000-8000-000000000001",

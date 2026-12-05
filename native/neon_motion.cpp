@@ -85,6 +85,7 @@ protected:
         ClassDB::bind_method(D_METHOD("vitals_remove","id"),&NeonMotionKernel::vitals_remove);
         ClassDB::bind_method(D_METHOD("vitals_commit","id","field","expected","op","amount","floor"),&NeonMotionKernel::vitals_commit);
         ClassDB::bind_method(D_METHOD("vitals_clear"),&NeonMotionKernel::vitals_clear);
+        ClassDB::bind_method(D_METHOD("shared_capture_strike","target","health","stress","remote","hunters","guards","scarcity"),&NeonMotionKernel::shared_capture_strike);
         ClassDB::bind_method(D_METHOD("member_sync","ids"),&NeonMotionKernel::member_sync);
         ClassDB::bind_method(D_METHOD("member_commit","id","add"),&NeonMotionKernel::member_commit);
         ClassDB::bind_method(D_METHOD("member_clear"),&NeonMotionKernel::member_clear);
@@ -372,6 +373,37 @@ public:
     bool vitals_remove(const String &id){return vitals.remove(native_id(id));}
     double vitals_commit(const String &id,int field,double expected,int op,double amount,double floor){
         return vitals.commit(native_id(id),field,expected,op,amount,floor);
+    }
+    Dictionary shared_capture_strike(const String &target,double health,double stress,const Array &remote,const Array &hunters,const Array &guards,double scarcity){
+        Dictionary out;
+        if(!graph_ready||graph_fault||!graph_verify()||remote.size()>16||hunters.size()>3||guards.size()>3)return out;
+        auto decode=[&](const Array &rows,std::vector<neon::CaptureStrikeActor> &actors){
+            for(int i=0;i<rows.size();++i){
+                if(Variant(rows[i]).get_type()!=Variant::DICTIONARY)return false;
+                Dictionary r=rows[i];
+                if(Variant(r.get("subject",Variant())).get_type()!=Variant::STRING)return false;
+                actors.push_back({native_id(String(r["subject"])),double(r.get("power",-1.0)),double(r.get("energy",0.0))});
+            }
+            return true;
+        };
+        std::vector<neon::CaptureStrikeActor> a,b,c;
+        if(!decode(remote,a)||!decode(hunters,b)||!decode(guards,c))return out;
+        neon::CaptureStrikeReceipt receipt;
+        if(!neon::capture_strike_transaction(vitals,native_id(target),health,stress,a,b,c,scarcity,receipt))return out;
+        out["before"]=receipt.before;out["after"]=receipt.after;out["stress"]=receipt.stress;
+        out["unguarded"]=receipt.unguarded;out["applied"]=receipt.applied;
+        Dictionary energy;
+        for(const auto &r:receipt.energy)energy[String(r.first.c_str())]=r.second;
+        out["energy"]=energy;
+        Array contributions,defenses;
+        for(const auto &r:receipt.contributions){
+            Dictionary row;row["subject"]=String(r.subject.c_str());row["units"]=int64_t(r.applied_damage_units);contributions.append(row);
+        }
+        for(const auto &r:receipt.defenses){
+            Dictionary row;row["subject"]=String(r.subject.c_str());row["units"]=int64_t(r.applied_damage_units);defenses.append(row);
+        }
+        out["contributions"]=contributions;out["defenses"]=defenses;
+        return out;
     }
     void vitals_clear(){vitals.clear();}
     bool member_sync(const PackedStringArray &ids){

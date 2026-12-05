@@ -35,7 +35,7 @@ def admit(data,row,d,b,now,*,cooperative=None):
     # Older detached fixtures and already-admitted intents remain ordinary
     # carcasses. Real V2 offers always carry both signed owner scopes.
     if "sourceScope" in b and "targetScope" in b:
-        target["sharedCapture"].update(recipientScope=b["sourceScope"],donor=b["target"],donorScope=b["targetScope"],mealExpiresAt=d["at"]+120.0)
+        target["sharedCapture"].update(recipientScope=b["sourceScope"],donor=b["target"],donorScope=b["targetScope"],mealExpiresAt=d["at"]+120.0,strikeABI=1)
     if cooperative is not None:
         target["sharedCapture"]["cooperative"]=deepcopy(cooperative)
         target["sharedCapture"]["expiresAt"]=min(target["sharedCapture"]["expiresAt"],cooperative["expiresAt"])
@@ -63,6 +63,49 @@ def native_events(data):
 
 def origin(intent,uid):
     return {"request":intent["request"],"actor":intent["actor"],"target":uid}
+
+def validate_strike(value,intent,cooperation,defense,outcome):
+    """Check target-authoritative measured damage and defense attribution."""
+    fields={"version","before","after","unguarded","applied","contributions","defenses"}
+    if not isinstance(value,dict) or set(value)!=fields or value["version"]!=1:
+        raise ValueError("native strike receipt shape")
+    numbers=[value[k] for k in ("before","after","unguarded","applied")]
+    if any(type(v) not in (int,float) or not math.isfinite(v) for v in numbers):
+        raise ValueError("native strike receipt number")
+    before,after,unguarded,applied=numbers
+    if (not 0<=after<before<=100 or not 0<applied<=unguarded<=float(intent["power"])*(1.4 if cooperation else 1)+1e-9
+            or not math.isclose(after,max(0.,before-applied),rel_tol=0,abs_tol=1e-9)
+            or (after==0)!=(outcome=="killed")):
+        raise ValueError("native strike vitality transition")
+    if cooperation and not math.isclose(cooperation["unguardedDamage"],unguarded,abs_tol=1e-9):
+        raise ValueError("native strike cooperation binding")
+    if defense:
+        if (not math.isclose(defense["unguardedDamage"],unguarded,abs_tol=1e-9)
+                or not math.isclose(defense["appliedDamage"],applied,abs_tol=1e-9)):
+            raise ValueError("native strike defense binding")
+    elif applied!=unguarded: raise ValueError("native strike unearned defense")
+    def units(rows,subjects,total):
+        if not isinstance(rows,list) or len(rows)!=len(subjects):
+            raise ValueError("native strike participant count")
+        found={}
+        for r in rows:
+            if (not isinstance(r,dict) or set(r)!={"subject","units"} or r["subject"] not in subjects
+                    or r["subject"] in found or type(r["units"]) not in (int,float) or not math.isfinite(r["units"])
+                    or not 0<=r["units"]<=100000000 or int(r["units"])!=r["units"]):
+                raise ValueError("native strike participant units")
+            found[r["subject"]]=int(r["units"])
+        if sum(found.values())!=total: raise ValueError("native strike contribution conservation")
+        return found
+    total=math.floor((before-after)*1000000+.5)
+    local=set(cooperation["members"]) if cooperation else set()
+    assigned=units(value["contributions"],{intent["actor"]}|local,total)
+    local_total=(total*2+3)//7 if local else 0
+    if assigned[intent["actor"]]!=total-local_total:
+        raise ValueError("native strike remote attribution")
+    prevented=math.floor(max(0.,min(before,unguarded)-(before-after))*1000000+.5)
+    units(value["defenses"],set(defense["members"]) if defense else set(),prevented)
+    return value
+
 
 def validate_execution(current,after,event):
     # Ordinary native saves may consume but cannot manufacture capture
@@ -130,6 +173,10 @@ def validate_execution(current,after,event):
                 c=local[m];spec=c["spec"]
                 if spec["id"]!="humpback_whale" and not (spec["id"]==prey["spec"]["id"] and spec.get("school") is True and spec.get("combat",{}).get("defendGroup") is True):
                     raise ValueError("native capture defense species")
+        if "sharedStrike" in e:
+            validate_strike(e["sharedStrike"],intent,cooperation,defense,outcome)
+        elif intent.get("strikeABI")==1:
+            raise ValueError("native strike receipt required")
         if "sharedMealAllocation" in e:
             from .shared_capture_meal import validate_allocation
             validate_allocation(e)
