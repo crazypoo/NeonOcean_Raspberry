@@ -183,7 +183,8 @@ def prepare(store,request,key,pins,repo,base,now):
     if not isinstance(request,dict): raise ValueError("v2 frame request")
     pins=request_pins(request,key,pins)
     kind=request.get("kind")
-    if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund"):
+    cooperative_ack=(kind=="contact_ack" and request.get("attempt",{}).get("body",{}).get("offer",{}).get("body",{}).get("version")==7)
+    if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund") and not cooperative_ack:
         raise ValueError("v2 terminal-only frame cannot initiate or accept a new transfer")
     from . import shared_resource_journal as resource, shared_contact as contact
     if kind=="cooperative_actions":

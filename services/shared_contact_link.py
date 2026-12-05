@@ -35,6 +35,7 @@ class Context:
         self.epoch=epoch
         self.cold_cursors={};self.recovery_turns={}
         self.execution_cursors={};self.execution_turns={}
+        self.cooperative_cursors={};self.cooperative_turns={}
         from .shared_group_view import Cache
         self.group_views=Cache();self.group_turns={}
         self.env={"NEONOCEAN_SHARED_POLICY":str(self.policy),"NEONOCEAN_SHARED_V2_DELIVERY_CONFIG":str(self.delivery),
@@ -259,6 +260,23 @@ def reply(context,sock,local,remote,pins,guard):
         raise ValueError("contact request nonce")
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
+    if kind=="cooperative_terminal":
+        if sock.selected_alpn_protocol() not in (ALPN_COOPERATIVE,ALPN_GROUP_DECISION) or set(request)!={"kind","nonce","attempt"}:
+            raise ValueError("cooperative terminal request")
+        attempt=request["attempt"];_,b=contact.read_attempt(attempt,pins)
+        if b["version"]!=7 or (b["source"],b["target"])!=(remote,owner):
+            raise ValueError("cooperative terminal peer")
+        from . import shared_capture_receipt as execution
+        store=WorldStore(root,readonly=True)
+        try:
+            store.db.execute("BEGIN")
+            auth=v2.owner_scope(store,context.scope,key)
+            if auth["scope"]!=b["targetScope"]: raise ValueError("cooperative terminal scope")
+            proof=execution.issue_cooperative_terminal(store,key,attempt,pins,time.time())
+        finally: store.close()
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"cooperative_terminal_result","nonce":nonce,"receipt":proof},LIMIT)
+        return
     if sock.selected_alpn_protocol()==ALPN_COOPERATIVE:
         if kind=="cooperative_action":
             if set(request)!={"kind","nonce","offer"}: raise ValueError("cooperative action request")
@@ -381,6 +399,28 @@ def exchange(context,identity_root,trust,network,address,port,guard):
             # Reuse the existing bounded worker, without interrupting a
             # live contact delivery or adding a separate network thread.
             decision_supported=sock.selected_alpn_protocol()==ALPN_GROUP_DECISION
+            # Terminal recovery does not require the old term, nor enable
+            # fresh actions. Scan retained attempts fairly after reconnect.
+            context.cooperative_turns[remote]=(context.cooperative_turns.get(remote,0)+1)%4
+            if decision_supported and context.cooperative_turns[remote]==0:
+                from . import shared_capture_receipt as execution
+                probe=WorldStore(root,readonly=True)
+                try:
+                    probe.db.execute("BEGIN")
+                    v2.owner_scope(probe,context.scope,key)
+                    pending,cursor=execution.cooperative_pending_page(probe,remote,pins,context.cooperative_cursors.get(remote,""))
+                    context.cooperative_cursors[remote]=cursor
+                finally: probe.close()
+                if pending is not None:
+                    nonce=secrets.token_hex(32);attempt=pending["attempt"]
+                    tls.send(sock,{"kind":"cooperative_terminal","nonce":nonce,"attempt":attempt},LIMIT)
+                    response=tls.receive(sock,LIMIT)
+                    if set(response)!={"kind","nonce","receipt"} or response["kind"]!="cooperative_terminal_result" or response["nonce"]!=nonce:
+                        raise ValueError("cooperative terminal response")
+                    proof=response["receipt"]
+                    if proof is None: return False
+                    execution.verify_cooperative_terminal(proof,attempt,pins)
+                    return context.queue(key,remote,{"kind":"contact_ack","attempt":attempt,"result":proof},guard)
             context.group_turns[remote]=(context.group_turns.get(remote,0)+1)%(2 if decision_supported else 3)
             if sock.selected_alpn_protocol() in (ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) and context.group_turns[remote]==0:
                 probe=WorldStore(root,readonly=True)

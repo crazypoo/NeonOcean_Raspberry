@@ -67,6 +67,26 @@ class IndependentContactTests(unittest.TestCase):
             return event
         finally: store.close()
 
+    def test_cooperative_terminal_signed_exact_action_and_deadline(self):
+        from unittest.mock import patch
+        from services import shared_capture_receipt as execution,shared_v2_capsule as cap
+        attempt={"fixture":"paid"}
+        d={"at":1005.}
+        b={"version":7,"source":self.a,"target":self.b,"expiresAt":1040.,
+            "certificate":{"plan":{"request":"d"*64,"expiresAt":1022.}}}
+        body={"version":1,"attemptDigest":cap.hash_value(attempt),"aggregate":execution.aggregate_id(b),
+            "at":1022.,"outcome":"hit","nativeOutcome":"killed","evidenceKey":"e"*64,"snapshotId":8}
+        def sign(value,key=self.bk):
+            return cap.signed(execution.COOPERATIVE_TERMINAL_DOMAIN,value,key)
+        with patch.object(contact,"read_attempt",return_value=(d,b)):
+            self.assertEqual(execution.verify_cooperative_terminal(sign(body),attempt,self.pins),body)
+            with self.assertRaises(ValueError): execution.verify_cooperative_terminal(sign(body,self.ak),attempt,self.pins)
+            with self.assertRaises(ValueError): execution.verify_cooperative_terminal(sign({**body,"attemptDigest":"a"*64}),attempt,self.pins)
+            with self.assertRaises(ValueError): execution.verify_cooperative_terminal(sign({**body,"nativeOutcome":"unconfirmed"}),attempt,self.pins)
+            miss={**body,"outcome":"miss","nativeOutcome":"not_admitted"}
+            self.assertEqual(execution.verify_cooperative_terminal(sign(miss),attempt,self.pins),miss)
+            with self.assertRaises(ValueError): execution.verify_cooperative_terminal(sign({**miss,"at":1021.}),attempt,self.pins)
+
     def test_cooperative_disabled_does_not_enqueue_or_admit(self):
         import os
         from unittest.mock import Mock,patch

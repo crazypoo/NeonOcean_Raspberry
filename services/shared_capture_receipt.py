@@ -118,6 +118,112 @@ def pending_page(store,remote,pins,cursor="",limit=32):
         if v2.sha(raw)!=digest: raise ValueError("native execution admission digest")
         event=json.loads(raw)
         _,b,r,_=contact.verify(event)
-        if b["purpose"]=="capture" and b["target"]==remote and r["outcome"]=="hit":
+        if b["version"]!=7 and b["purpose"]=="capture" and b["target"]==remote and r["outcome"]=="hit":
             if load_receipt(store.root,event,pins) is None: return event,id
+    return None,rows[-1][0] if len(rows)==limit else ""
+
+
+COOPERATIVE_TERMINAL_DOMAIN="cooperative-capture-terminal-v1"
+
+
+def aggregate_id(offer):
+    return cap.hash_value({"domain":"cooperative-actions-journal-v1",
+        "request":offer["certificate"]["plan"]["request"]})
+
+
+def verify_cooperative_terminal(proof,attempt,pins):
+    d,b=contact.read_attempt(attempt,pins)
+    if b["version"]!=7 or not isinstance(proof,dict):
+        raise ValueError("cooperative aggregate terminal receipt")
+    body=cap.verify(COOPERATIVE_TERMINAL_DOMAIN,proof,b["target"],pins)
+    fields={"version","attemptDigest","aggregate","at","outcome","nativeOutcome","evidenceKey","snapshotId"}
+    if (not isinstance(body,dict) or set(body)!=fields or type(body["version"]) is not int
+            or body["version"]!=1 or body["attemptDigest"]!=cap.hash_value(attempt)
+            or body["aggregate"]!=aggregate_id(b) or not contact.numeric(body["at"],d["at"],253402300799)
+            or type(body["snapshotId"]) is not int or not 1<=body["snapshotId"]<=2147483646
+            or not wire.hex64(body["evidenceKey"])):
+        raise ValueError("cooperative aggregate terminal binding")
+    if body["outcome"]=="hit":
+        if body["nativeOutcome"] not in ("injured","killed"):
+            raise ValueError("cooperative aggregate terminal execution evidence")
+    elif body["outcome"]=="miss":
+        if body["nativeOutcome"]!="not_admitted" or body["at"]<contact.cooperative_action_deadline(d,b):
+            raise ValueError("cooperative aggregate terminal premature nonadmission")
+    else: raise ValueError("cooperative aggregate terminal outcome")
+    return body
+
+
+def issue_cooperative_terminal(store,key,attempt,pins,now):
+    """Read only the fenced, committed target state; never execute an action.
+
+    No admission after its actual deadline is possible. For admitted plans,
+    absence of an event is not proof of a miss (the outbox may have pruned
+    an injury). Return None in that case rather than inventing a terminal.
+    """
+    from . import shared_group_decision as decision, background_events as outbox
+    d,b=contact.read_attempt(attempt,pins)
+    if b["version"]!=7: raise ValueError("cooperative aggregate terminal request")
+    auth=v2.guard(store.root,store.db)
+    if (auth["owner"],auth["scope"])!=(b["target"],b["targetScope"]):
+        raise ValueError("cooperative terminal target authority")
+    snap=store.load()
+    if snap["recovered"] or snap["snapshotId"]!=snap["headSnapshotId"]:
+        raise ValueError("cooperative terminal recovered head")
+    data=snap["data"];sid=snap["snapshotId"];ident=aggregate_id(b)
+    value=v2.existing(store.db,ident,decision.COOPERATIVE_ACTIONS_KIND)
+    evidence=None
+    if value is None or value["actions"].get(b["actor"])!=attempt:
+        if now<contact.cooperative_action_deadline(d,b): return None
+        if value is not None: decision.verify_actions_event(value,auth)
+        evidence={"outcome":"not_admitted","key":cap.hash_value({"domain":"cooperative-nonadmission-v1",
+            "aggregate":ident,"attempt":cap.hash_value(attempt)})}
+    else:
+        plan=decision.verify_actions_event(value,auth)
+        if value["certificate"]!=b["certificate"] or any(value["pins"].get(o)!=p.hex() for o,p in pins.items()):
+            raise ValueError("cooperative terminal trust binding")
+        remote=value["remote"];lead=next((r for r in remote if r["role"]=="lead"),remote[0])
+        uid=plan["target"]["subject"]
+        expected={"request":plan["request"],"actor":lead["subject"],"target":uid}
+        terminal=settlement_evidence(store.db,data,uid,expected,sid)
+        if terminal is not None:
+            if (terminal.get("version")!=2 or terminal["aggregate"]!=ident
+                    or not any(t["request"]==b["id"] and t["actor"]==b["actor"] for t in terminal["meals"])):
+                raise ValueError("cooperative terminal settlement binding")
+            evidence={"outcome":"killed","key":cap.hash_value(terminal)}
+        else:
+            columns={x[1] for x in store.db.execute("PRAGMA table_info(background_event_outbox)")}
+            if "shared_encounter" in columns:
+                raw=outbox.canonical({"version":1,**expected,"outcome":"injured"})
+                rows=store.db.execute("SELECT event_key,shared_encounter FROM background_event_outbox WHERE kind='creature.eco.shared_injury' AND creature=? AND shared_encounter=? AND snapshot_id<=? AND recorded_at>=? LIMIT 2",
+                    (uid,raw,sid,max(p["body"]["at"] for p in value["actions"].values()))).fetchall()
+                if len(rows)>1: raise ValueError("cooperative duplicate native injury")
+                if rows:
+                    key_id,payload=rows[0]
+                    if not wire.hex64(key_id) or outbox.decode_encounter(payload,"creature.eco.shared_injury",uid)!={"version":1,**expected,"outcome":"injured"}:
+                        raise ValueError("cooperative terminal injury binding")
+                    evidence={"outcome":"injured","key":key_id}
+    if evidence is None: return None
+    body={"version":1,"attemptDigest":cap.hash_value(attempt),"aggregate":ident,"at":now,
+        "outcome":"miss" if evidence["outcome"]=="not_admitted" else "hit",
+        "nativeOutcome":evidence["outcome"],"evidenceKey":evidence["key"],"snapshotId":sid}
+    proof=cap.signed(COOPERATIVE_TERMINAL_DOMAIN,body,key)
+    verify_cooperative_terminal(proof,attempt,pins)
+    return proof
+
+
+def cooperative_pending_page(store,remote,pins,cursor="",limit=32):
+    """Resume unacknowledged paid actions across active and cold V2 rows."""
+    query="SELECT id,payload,digest,0 AS cold FROM "+v2.TABLE+" WHERE kind='contact_attempt' AND id>?"
+    args=[cursor]
+    if archive.present(store.db,archive.CONTACT_TABLE):
+        query+=" UNION ALL SELECT id,payload,digest,1 AS cold FROM "+archive.CONTACT_TABLE+" WHERE kind='contact_attempt' AND id>?"
+        args.append(cursor)
+    rows=store.db.execute(query+" ORDER BY id LIMIT ?",(*args,limit)).fetchall()
+    for ident,payload,digest,cold in rows:
+        raw=archive.unpack(payload) if cold else payload
+        if v2.sha(raw)!=digest: raise ValueError("cooperative recovery action digest")
+        event=json.loads(raw)
+        _,b,_,historical=contact.verify(event)
+        if b["version"]==7 and b["target"]==remote and historical==pins and contact.existing(store.db,"contact_ack",b["id"]) is None:
+            return event,ident
     return None,rows[-1][0] if len(rows)==limit else ""

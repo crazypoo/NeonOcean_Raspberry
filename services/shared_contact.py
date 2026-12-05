@@ -358,7 +358,11 @@ def target_candidate(data,d,b,now,activation,*,db=None,pins=None):
 
 def read_result(proof,attempt,pins):
     d,b=read_attempt(attempt,pins);r=proof["body"]
-    if b["version"]==7: raise ValueError("cooperative action requires aggregate terminal receipt")
+    if b["version"]==7:
+        from .shared_capture_receipt import verify_cooperative_terminal
+        try: return verify_cooperative_terminal(proof,attempt,pins)
+        except (ValueError,KeyError,TypeError) as exc:
+            raise ValueError("cooperative action requires aggregate terminal receipt") from exc
     if (set(r)!={"version","attemptDigest","at","activation","outcome","transition"} or type(r["version"]) is not int or r["version"]!=1
             or r["attemptDigest"]!=cap.hash_value(attempt) or r["outcome"] not in ("hit","miss")
             or not numeric(r["at"],d["at"],253402300799)):
@@ -389,7 +393,9 @@ def verify(value,auth=None):
     r=None
     if value["kind"]=="contact_attempt":
         if value["result"] is not None: raise ValueError("contact attempt terminal")
-    else: r=read_result(value["result"],value["attempt"],pins)
+    else:
+        if b["version"]==7 and value["kind"]!="contact_ack": raise ValueError("cooperative terminal source acknowledgement only")
+        r=read_result(value["result"],value["attempt"],pins)
     if auth is not None:
         role="target" if value["kind"]=="contact_result" else "source"
         if auth["owner"]!=b[role] or auth["scope"]!=b[role+"Scope"] or auth["public"]!=pins[auth["owner"]].hex():

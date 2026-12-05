@@ -110,7 +110,9 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                 if offer["purpose"]=="capture":
                     from . import shared_capture_receipt as execution
                     row["nativeOutcome"]="not_admitted" if outcome=="miss" else "unconfirmed"
-                    if result is not None and outcome=="hit":
+                    if offer["version"]==7 and result is not None:
+                        row["nativeOutcome"]=result["nativeOutcome"]
+                    elif result is not None and outcome=="hit":
                         proof=None
                         if kind=="contact_result":
                             proof=execution.evidence(store,event["attempt"],event["result"],historic)
