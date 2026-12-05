@@ -193,6 +193,16 @@ inline bool capture_remote_shares(const CooperativeCapture &plan,const std::map<
 // staged together. Remote power must be verified by the owner journal.
 // Contributions are target-authoritative attribution of actual damage,
 // not independently measured physical hits from remote devices.
+// Staged owner-local counter. The live world is adopted only after
+// its exact SQLite candidate is durably committed.
+inline bool cooperative_counter_transaction(VitalState &v,const std::string &subject,double before,
+    uint64_t units,double &closing){
+    if(!capture_subject(subject)||!std::isfinite(before)||before<=0||before>100||units>22400000)return false;
+    auto next=v;
+    const double result=next.commit(subject,0,before,1,std::min(4.,double(units)/2000000.),45.);
+    if(result<0)return false;
+    v=std::move(next);closing=result;return true;
+}
 struct CaptureStrikeActor { std::string subject; double power=0,energy=0; };
 struct CaptureStrikeReceipt {
     double before=0,after=0,stress=0,unguarded=0,applied=0;

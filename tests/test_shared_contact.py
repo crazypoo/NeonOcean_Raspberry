@@ -136,6 +136,27 @@ class IndependentContactTests(unittest.TestCase):
         b["version"]=5
         with self.assertRaises(ValueError): contact.cooperative_action_deadline(d,b)
 
+    def test_counter_candidate_is_nonlethal_and_expiry_is_terminal(self):
+        from services import shared_capture_receipt as execution
+        authority={"aggregate":"a"*64,"subject":UID,"owner":self.a,"scope":self.source["scope"],
+            "authorization":"b"*64,"units":8400000,"issuedAt":1000.,"expiresAt":1120.}
+        data=self.load(self.src)["data"]
+        row=next(r for r in data["world"]["creatures"] if r["uuid"]==UID)
+        row["health"]=90.
+        from unittest.mock import patch
+        with patch.object(contact,"compatible",return_value=True):
+            after,body=execution.counter_candidate(data,authority,1001.)
+            self.assertEqual(body["status"],"applied")
+            self.assertEqual(body["after"],86.)
+            self.assertEqual(row["health"],90.)
+            self.assertEqual(next(r for r in after["world"]["creatures"] if r["uuid"]==UID)["health"],86.)
+            row["health"]=43.
+            _,body=execution.counter_candidate(data,authority,1001.)
+            self.assertEqual(body["after"],43.)
+        after,body=execution.counter_candidate(data,authority,1120.)
+        self.assertEqual(after,data)
+        self.assertEqual(body["status"],"expired")
+
     def test_retained_defense_result_distinguishes_remote_counter(self):
         from services import shared_capture_receipt as execution
         guard="00000000-0000-4000-8000-000000000008"

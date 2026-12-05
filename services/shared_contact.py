@@ -391,7 +391,9 @@ def event(kind,attempt,result,pins):
     return value
 
 def verify(value,auth=None):
-    if set(value)!={"id","kind","subject","attempt","result","pins"} or value["kind"] not in KINDS: raise ValueError("contact journal fields")
+    fields={"id","kind","subject","attempt","result","pins"}
+    if set(value) not in (fields,fields|{"counterReceipt"}) or value["kind"] not in KINDS: raise ValueError("contact journal fields")
+    if "counterReceipt" in value and value["kind"]!="contact_ack": raise ValueError("counter source acknowledgement required")
     pins={p:bytes.fromhex(v) for p,v in value["pins"].items()}
     d,b=read_attempt(value["attempt"],pins)
     if set(pins)!={b["source"],b["target"]} or value["id"]!=event_id(value["kind"],b["id"]) or value["subject"]!="contact:"+value["id"]:
@@ -402,6 +404,9 @@ def verify(value,auth=None):
     else:
         if b["version"]==7 and value["kind"]!="contact_ack": raise ValueError("cooperative terminal source acknowledgement only")
         r=read_result(value["result"],value["attempt"],pins)
+    if "counterReceipt" in value:
+        from .shared_capture_receipt import verify_counter_receipt
+        verify_counter_receipt(value["counterReceipt"],value["attempt"],value["result"],pins)
     if auth is not None:
         role="target" if value["kind"]=="contact_result" else "source"
         if auth["owner"]!=b[role] or auth["scope"]!=b[role+"Scope"] or auth["public"]!=pins[auth["owner"]].hex():
@@ -431,7 +436,16 @@ def validate_event(db,current,after,value,repo):
     if existing(db,kind,b["id"]) is not None: raise ValueError("contact replay")
     if kind=="contact_ack":
         prior=existing(db,"contact_attempt",b["id"])
-        if prior is None or prior["attempt"]!=value["attempt"] or group.acknowledge(current,b,d,r)!=after: raise ValueError("contact ack requires exact attempt")
+        if prior is None or prior["attempt"]!=value["attempt"]: raise ValueError("contact ack requires exact attempt")
+        expected=group.acknowledge(current,b,d,r)
+        if b["version"]==7:
+            from .shared_capture_receipt import counter_authority,counter_candidate,verify_counter_receipt
+            authority=counter_authority(value["attempt"],value["result"],pins)
+            if authority is not None:
+                receipt=verify_counter_receipt(value["counterReceipt"],value["attempt"],value["result"],pins)
+                expected,body=counter_candidate(current,authority,receipt["at"])
+                if body!=receipt: raise ValueError("counter exact native candidate")
+        if expected!=after: raise ValueError("contact ack exact candidate")
         from .shared_ledger_gate import require_inventory
         require_inventory(current);require_inventory(after)
         return
@@ -461,7 +475,7 @@ def validate_event(db,current,after,value,repo):
 def project(groups,value,id,kind,subject):
     # Fast digest-only journal projection; the caller has already checked
     # canonical raw bytes and checkpoint identity. Full audits verify proof.
-    if set(value)!={"id","kind","subject","attempt","result","pins"} or (value["id"],value["kind"],value["subject"])!=(id,kind,subject):
+    if set(value) not in ({"id","kind","subject","attempt","result","pins"},{"id","kind","subject","attempt","result","pins","counterReceipt"}) or (value["id"],value["kind"],value["subject"])!=(id,kind,subject):
         raise ValueError("contact journal projection")
     request=value["attempt"]["body"]["offer"]["body"]["id"]
     if not wire.hex64(request) or id!=event_id(kind,request) or subject!="contact:"+id:
@@ -577,6 +591,12 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
         if kind=="contact_ack":
             value=event(kind,attempt,request["result"],pins)
             after=group.acknowledge(data,b,d,read_result(request["result"],attempt,pins))
+            if b["version"]==7:
+                from .shared_capture_receipt import counter_authority,counter_candidate,COUNTER_DOMAIN
+                authority=counter_authority(attempt,request["result"],pins)
+                if authority is not None:
+                    after,body=counter_candidate(data,authority,now)
+                    value["counterReceipt"]=cap.signed(COUNTER_DOMAIN,body,key)
         else:
             if auth["owner"]!=b["target"] or auth["scope"]!=b["targetScope"]: raise ValueError("contact target scope")
             if now<d["at"]: raise ValueError("contact clock skew")

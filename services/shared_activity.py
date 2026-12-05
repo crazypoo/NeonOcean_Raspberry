@@ -128,6 +128,10 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                     row["nativeOutcome"]="not_admitted" if outcome=="miss" else "unconfirmed"
                     if offer["version"]==7 and result is not None:
                         row["nativeOutcome"]=result["nativeOutcome"]
+                        if "defenseResult" in result:
+                            row["defenseResult"]=result["defenseResult"]
+                        if "counterReceipt" in event:
+                            row["counterResult"]=event["counterReceipt"]["body"]
                     elif result is not None and outcome=="hit":
                         proof=None
                         if kind=="contact_result":

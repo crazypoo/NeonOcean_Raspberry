@@ -349,3 +349,67 @@ def terminal_candidates(db,current,after,event,now):
                 "contributions":e["sharedStrike"]["defenses"],"counterState":state,"counter":e.get("sharedCounter")},plan)
         result.append(terminal)
     return result
+
+
+COUNTER_DOMAIN="cooperative-counter-execution-v1"
+COUNTER_TTL=120.
+
+
+def counter_authority(attempt,terminal,pins):
+    d,b=contact.read_attempt(attempt,pins)
+    if b["version"]!=7 or b["purpose"]!="capture": return None
+    result=verify_cooperative_terminal(terminal,attempt,pins)
+    defense=result.get("defenseResult")
+    if not defense or defense["counterState"]!="remote_unexecuted" or defense["threat"]!=b["actor"]:
+        return None
+    plan=b["certificate"]["plan"]
+    threat=next(m for m in plan["members"] if m["subject"]==b["actor"])
+    if (threat["owner"],threat["scope"])!=(b["source"],b["sourceScope"]):
+        raise ValueError("cooperative counter owner")
+    return {"aggregate":result["aggregate"],"subject":b["actor"],"owner":b["source"],
+        "scope":b["sourceScope"],"authorization":cap.hash_value(terminal),
+        "units":sum(int(r["units"]) for r in defense["contributions"]),
+        "issuedAt":result["at"],"expiresAt":result["at"]+COUNTER_TTL}
+
+
+def counter_candidate(current,authority,now):
+    from copy import deepcopy
+    if not contact.numeric(now,authority["issuedAt"],253402300799):
+        raise ValueError("cooperative counter clock")
+    body={**authority,"at":now,"status":"unavailable","before":None,"after":None}
+    if now>=authority["expiresAt"]:
+        return current,{**body,"status":"expired"}
+    row=next((r for r in current["world"]["creatures"] if r["uuid"]==authority["subject"]),None)
+    if (row is None or row["spec"]["id"]!="orca" or not contact.compatible(current,"capture")
+            or not contact.numeric(row.get("health"),.001,100)
+            or row.get("protected") or row.get("favorite") or row.get("companion_name")
+            or row.get("brooding") or row.get("partner_uuid")):
+        return current,body
+    before=float(row["health"])
+    closing=max(min(before,45.),before-min(4.,authority["units"]/2000000.))
+    after=deepcopy(current);after.pop("commitJournal",None)
+    target=next(r for r in after["world"]["creatures"] if r["uuid"]==authority["subject"])
+    target["health"]=closing
+    after["world"].get("lifeSummaries",{}).pop(target["uuid"],None)
+    return after,{**body,"status":"applied","before":before,"after":closing}
+
+
+def verify_counter_receipt(proof,attempt,terminal,pins):
+    authority=counter_authority(attempt,terminal,pins)
+    if authority is None: raise ValueError("counter not authorized")
+    body=cap.verify(COUNTER_DOMAIN,proof,authority["owner"],pins)
+    if (not isinstance(body,dict) or set(body)!=set(authority)|{"at","status","before","after"}
+            or any(body[k]!=v for k,v in authority.items())
+            or not contact.numeric(body["at"],authority["issuedAt"],253402300799)):
+        raise ValueError("counter exact authority binding")
+    status=body["status"]
+    if status=="applied":
+        if (body["at"]>=authority["expiresAt"] or not contact.numeric(body["before"],.001,100)
+                or not contact.numeric(body["after"],0,body["before"])
+                or abs(body["after"]-max(min(body["before"],45.),body["before"]-min(4.,authority["units"]/2000000.)))>1e-9):
+            raise ValueError("counter native damage binding")
+    elif status in ("expired","unavailable"):
+        if body["before"] is not None or body["after"] is not None or (status=="expired")!=(body["at"]>=authority["expiresAt"]):
+            raise ValueError("counter terminal state")
+    else: raise ValueError("counter unknown result")
+    return body

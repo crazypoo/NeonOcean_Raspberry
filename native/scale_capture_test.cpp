@@ -36,6 +36,18 @@ int main(){
         assert(receipt.defenses[0].applied_damage_units==4200000);
         assert(!capture_strike_transaction(v,prey,20,10,r,h,g,1,receipt));
     }
+    // Counter staging rejects stale opening, caps damage and never heals.
+    {
+        const std::string id="00000000-0000-4000-8000-000000000001";
+        VitalState v;double values[]={90,50,10,50};
+        assert(v.sync(&id,values,1));double closing=-1;
+        assert(!cooperative_counter_transaction(v,id,89,8400000,closing));
+        assert(v.rows.at(id).vital[0]==90);
+        assert(cooperative_counter_transaction(v,id,90,8400000,closing)&&closing==86);
+        assert(!cooperative_counter_transaction(v,id,90,8400000,closing));
+        assert(v.commit(id,0,86,3,43,0)==43);
+        assert(cooperative_counter_transaction(v,id,43,8400000,closing)&&closing==43);
+    }
     // Remote guards contribute only measured prevention. Counter damage
     // is committed on a local attacker; no remote resident is fabricated.
     {

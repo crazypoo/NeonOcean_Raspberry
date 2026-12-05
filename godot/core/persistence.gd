@@ -411,6 +411,21 @@ func shared_v2_frame() -> bool:
 			DirAccess.remove_absolute(plan_path)
 			return false
 		candidate.elapsed=maxf(candidate.elapsed,sim.elapsed)
+	# Verify the exact signed counter candidate using the authoritative
+	# live Native opening state. Staging is isolated until SQLite commits.
+	if raw.get("event") is Dictionary and raw.event.has("counterReceipt"):
+		var proof:Dictionary=raw.event.counterReceipt.body
+		if proof.status=="applied":
+			shared_v2_error="counter_native_stage"
+			if sim.graph_kernel==null or sim.vitals_kernel!=sim.graph_kernel or not sim.graph_kernel.has_method("shared_counter_stage"):
+				DirAccess.remove_absolute(request)
+				DirAccess.remove_absolute(plan_path)
+				return false
+			var closing:float=sim.graph_kernel.shared_counter_stage(str(proof.subject),float(proof.before),int(proof.units))
+			if closing<0.0 or absf(closing-float(proof.after))>0.000000001:
+				DirAccess.remove_absolute(request)
+				DirAccess.remove_absolute(plan_path)
+				return false
 	shared_v2_error="commit_invoke"
 	if not invoke_v2_frame("commit",runtime,config,base):
 		# Commit may have succeeded before the result was published.
