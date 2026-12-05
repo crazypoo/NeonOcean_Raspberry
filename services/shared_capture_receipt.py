@@ -31,6 +31,10 @@ def settlement_evidence(db,data,uid,expected,snapshot_id):
     value=row.get("sharedCaptureSettlement")
     if value is None: return None
     value=validate_settlement(value)
+    if value.get("version")==2:
+        if any(t["planRequest"]!=expected["request"] or t["victim"]!=uid for t in value["meals"]):
+            raise ValueError("aggregate settlement death binding")
+        return value
     tag=value["meal"]
     if (tag["request"],tag["actor"],tag["victim"])!=(expected["request"],expected["actor"],uid):
         raise ValueError("capture settlement death binding")

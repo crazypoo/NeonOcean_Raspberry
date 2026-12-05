@@ -790,14 +790,29 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		var members:Array[Dictionary]=[]
 		var certified:Variant=hint.get("cooperative")
 		var authorized:Array=[]
+		var aggregate:Variant=hint.get("aggregate")
+		var remote_rows:Array=[{"subject":remote,"power":float(power)}]
+		if aggregate!=null:
+			if OS.get_environment("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")!="1" or not hint.get("remoteParticipants") is Array:
+				continue
+			remote_rows=[]
+			var reachable:bool=true
+			for participant in hint.remoteParticipants:
+				if not participant is Dictionary or participant.get("side")!=side or absf(c.pos.y-float(participant.get("contactY",99999.0)))>65.0:
+					reachable=false
+					break
+				remote_rows.append({"subject":participant.subject,"power":float(participant.power)})
+			if not reachable or remote_rows.is_empty() or remote_rows.size()>15:
+				continue
 		if certified!=null:
 			if not certified is Dictionary or not certified.get("localMembers") is Array:
 				continue
 			authorized=certified.localMembers
-			if authorized.is_empty() or authorized.size()>3 or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("certificate")) or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("planDigest")):
+			if (authorized.is_empty() and aggregate==null) or authorized.size()>3 or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("certificate")) or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("planDigest")):
 				continue
 		if cooperative and sim.graph_kernel!=null and sim.graph_kernel.has_method("scale_atomic_predation") and sim.graph_kernel.graph_active():
-			members=shared_hunt_members(sim,c,live,authorized)
+			if aggregate==null or not authorized.is_empty():
+				members=shared_hunt_members(sim,c,live,authorized)
 		# A certified pursuit may not degrade into an uncertified solo strike.
 		# All named local hunters must actually be in reach and ready now.
 		if certified!=null and members.size()!=authorized.size():
@@ -813,7 +828,7 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		for guard in guards:
 			guard_rows.append({"subject":guard.uuid,"power":clampf(combat.power(guard)*0.18,0.08,0.30),"energy":float(guard.energy)})
 		var strike:Dictionary=sim.graph_kernel.shared_capture_strike(str(c.uuid),float(c.health),float(c.stress),
-			[{"subject":remote,"power":float(power)}],hunter_rows,guard_rows,scarcity_factor(count))
+			remote_rows,hunter_rows,guard_rows,scarcity_factor(count))
 		if strike.is_empty():
 			continue
 		# Mirror committed native values. Health history is a read projection.
@@ -827,6 +842,9 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
 		evidence["sharedStrike"]={"version":1,"before":strike.before,"after":strike.after,"unguarded":strike.unguarded,
 			"applied":strike.applied,"contributions":strike.contributions,"defenses":strike.defenses}
+		if aggregate!=null:
+			evidence["sharedAggregate"]=aggregate
+			evidence["sharedRemoteParticipants"]=hint.remoteParticipants.duplicate(true)
 		if certified!=null:
 			evidence["sharedCertifiedCapture"]=certified.duplicate(true)
 			if hint.has("remoteParticipant"):
@@ -838,7 +856,7 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 				hunt_cooldown[member.uuid]=clock+combat.attack_interval()
 				member.combat_strike_until=clock+combat.attack_interval()
 				participants.append(str(member.uuid))
-			evidence["sharedCooperation"]={"members":participants,"teamSize":participants.size()+1,"unguardedDamage":strike.unguarded}
+			evidence["sharedCooperation"]={"members":participants,"teamSize":participants.size()+remote_rows.size(),"unguardedDamage":strike.unguarded}
 			cooperative_captures+=1
 		if not guards.is_empty():
 			var paid:Array[String]=combat.publish_shared_guards(guards,strike.energy,clock)
@@ -846,10 +864,18 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		if float(c.health)<=0.0:
 			# The native death creates the only transferable material. Bind
 			# its retained carcass to the original predator and owner scopes.
-			if hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt"):
+			if aggregate!=null:
+				var meals:Array=[]
+				for participant in hint.remoteParticipants:
+					meals.append({"version":2,"request":participant.actionId,"planRequest":request,"shareId":participant.shareId,
+						"actionDigest":participant.actionDigest,"actor":participant.subject,"victim":c.uuid,
+						"recipient":participant.owner,"recipientScope":participant.scope,"donor":hint.donor,
+						"donorScope":hint.donorScope,"expiresAt":hint.mealExpiresAt,"phase":"donor"})
+				evidence["sharedMeals"]=meals
+			elif hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt"):
 				evidence["sharedMeal"]={"version":1,"request":request,"actor":remote,"victim":c.uuid,"recipient":source,"recipientScope":hint.recipientScope,"donor":hint.donor,"donorScope":hint.donorScope,"expiresAt":hint.mealExpiresAt,"phase":"donor"}
 			var local_mass:float=Balance.structural_mass(c)*0.65*float(members.size())/float(members.size()+1)
-			if evidence.has("sharedRemoteParticipant"):
+			if evidence.has("sharedRemoteParticipant") or aggregate!=null:
 				if int(strike.localNutritionUnits)<0:
 					sim.lifecycle_fault=true
 					return false

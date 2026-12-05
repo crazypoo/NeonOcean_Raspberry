@@ -55,6 +55,11 @@ def validate_change(current,after,event):
     before=intents(current)
     for uid,intent in intents(after).items():
         if before.get(uid)==intent: continue
+        if event and event.get("kind")=="cooperative_actions":
+            from .shared_group_decision import actions_candidate
+            if intents(actions_candidate(current,event)).get(uid)!=intent:
+                raise ValueError("native aggregate intent binding")
+            continue
         if not event or event.get("kind")!="contact_result":
             raise ValueError("native capture intent requires signed target result")
         b=event["attempt"]["body"]["offer"]["body"]
@@ -104,9 +109,10 @@ def validate_strike(value,intent,cooperation,defense,outcome):
         return found
     total=math.floor((before-after)*1000000+.5)
     local=set(cooperation["members"]) if cooperation else set()
-    assigned=units(value["contributions"],{intent["actor"]}|local,total)
+    remote={r["subject"] for r in intent["remoteParticipants"]} if "aggregate" in intent else {intent["actor"]}
+    assigned=units(value["contributions"],remote|local,total)
     local_total=(total*2+3)//7 if local else 0
-    if assigned[intent["actor"]]!=total-local_total:
+    if sum(assigned[r] for r in remote)!=total-local_total:
         raise ValueError("native strike remote attribution")
     prevented=math.floor(max(0.,min(before,unguarded)-(before-after))*1000000+.5)
     units(value["defenses"],set(defense["members"]) if defense else set(),prevented)
@@ -129,6 +135,13 @@ def validate_execution(current,after,event):
             raise ValueError("native capture execution identity")
         outcome="killed" if e["type"]=="creature.life.death" else "injured"
         if e.get("sharedOutcome")!=outcome: raise ValueError("native capture execution outcome")
+        aggregate=intent.get("aggregate")
+        remote=intent.get("remoteParticipants",[])
+        if aggregate is not None:
+            if e.get("sharedAggregate")!=aggregate or e.get("sharedRemoteParticipants")!=remote:
+                raise ValueError("native aggregate action evidence binding")
+        elif "sharedAggregate" in e or "sharedRemoteParticipants" in e:
+            raise ValueError("native aggregate evidence without intent")
         cooperation=e.get("sharedCooperation")
         max_damage=16.0
         if cooperation is not None:
@@ -140,7 +153,7 @@ def validate_execution(current,after,event):
             if (not isinstance(members,list) or not 1<=len(members)<=3
                     or not all(isinstance(m,str) and UUID.fullmatch(m) and m not in (uid,intent["actor"]) and m in local and local[m]["spec"]["id"]=="orca" for m in members)
                     or len(set(members))!=len(members)
-                    or type(cooperation["teamSize"]) is not int or cooperation["teamSize"]!=len(members)+1
+                    or type(cooperation["teamSize"]) is not int or cooperation["teamSize"]!=len(members)+(len(remote) if aggregate else 1)
                     or type(damage) not in (int,float) or not math.isfinite(damage)
                     or not 0<damage<=float(intent.get("power",0))*1.4+1e-9
                     or not all(k in intent for k in ("recipientScope","donorScope","donor","mealExpiresAt"))):
@@ -149,8 +162,8 @@ def validate_execution(current,after,event):
         certified=intent.get("cooperative")
         actual=e.get("sharedCertifiedCapture")
         if certified is not None:
-            if (actual!=certified or cooperation is None
-                    or sorted(cooperation["members"])!=certified["localMembers"]):
+            if (actual!=certified or (cooperation is None and not aggregate)
+                    or sorted(cooperation["members"] if cooperation else [])!=certified["localMembers"]):
                 raise ValueError("native certified capture participant binding")
         elif actual is not None:
             raise ValueError("native certified capture without certificate")
@@ -195,10 +208,15 @@ def validate_execution(current,after,event):
                     raise ValueError("native weighted allocation strike binding")
         if outcome=="killed" and intent.get("remoteParticipant") is not None and e.get("sharedMealAllocation",{}).get("version")!=2:
             raise ValueError("native weighted settlement required")
-        from .shared_capture_meal import settlement_from_event, tag_for
+        from .shared_capture_meal import settlement_from_event, tag_for, aggregate_tags
         settlement=settlement_from_event(e)
+        if aggregate and outcome=="killed":
+            if (settlement is None or settlement.get("version")!=2
+                    or settlement["aggregate"]!=aggregate or settlement["meals"]!=aggregate_tags(intent,uid)
+                    or settlement["allocation"]["contributions"]!=e["sharedStrike"]["contributions"]):
+                raise ValueError("native aggregate settlement required")
         if settlement is not None:
-            if outcome!="killed" or settlement["meal"]!=tag_for(intent,uid):
+            if outcome!="killed" or (not aggregate and settlement["meal"]!=tag_for(intent,uid)):
                 raise ValueError("native capture settlement intent binding")
             settlements[uid]=settlement
         if outcome=="killed":

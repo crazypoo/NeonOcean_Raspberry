@@ -428,13 +428,38 @@ def verify_actions_event(value,auth=None,approved_pins=None):
     return plan
 
 
+def actions_candidate(current,event):
+    """The aggregate journal commit owns the only creation of this intent."""
+    from copy import deepcopy
+    plan=event["plan"];target=plan["target"];remote=event["remote"]
+    local=sorted(m["subject"] for m in plan["members"] if m["owner"]==target["owner"])
+    if not remote or len(local)>3 or len({r["side"] for r in remote})!=1:
+        raise ValueError("cooperative encounter exceeds local reach")
+    lead=next((r for r in remote if r["role"]=="lead"),remote[0])
+    expires=min([plan["expiresAt"]]+[min(p["body"]["at"]+contact.CONTACT_TTL,
+        p["body"]["offer"]["body"]["expiresAt"]) for p in event["actions"].values()])
+    after=deepcopy(current);after.pop("commitJournal",None)
+    c=next(r for r in after["world"]["creatures"] if r["uuid"]==target["subject"])
+    if c.get("sharedCapture"): raise ValueError("cooperative target already reserved")
+    c["sharedCapture"]={"version":1,"request":plan["request"],"source":lead["owner"],"actor":lead["subject"],
+        "species":target["species"],"side":lead["side"],"contactY":lead["contactY"],
+        "power":min(16.,sum(r["power"] for r in remote)),"expiresAt":expires,
+        "recipientScope":lead["scope"],"donor":target["owner"],"donorScope":target["scope"],
+        "mealExpiresAt":expires+120.,"strikeABI":1,
+        "cooperative":{"certificate":event["certificate"]["id"],"planDigest":cap.hash_value(plan),
+            "localMembers":local,"expiresAt":expires},
+        "aggregate":event["id"],"remoteParticipants":remote}
+    after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
+    return after
+
+
 def validate_actions_commit(db,current,after,event,now):
     from . import shared_resource_journal as resource, shared_v2_store as v2
     auth=resource.enrollment(db)
     plan=verify_actions_event(event,auth)
     certificate=v2.existing(db,event["certificate"]["id"],COOPERATIVE_KIND)
     if certificate!=event["certificate"]: raise ValueError("cooperative action lacks retained certificate")
-    if current!=after: raise ValueError("cooperative action collection cannot yet change ecology")
+    if actions_candidate(current,event)!=after: raise ValueError("cooperative action exact intent candidate")
     pins={o:bytes.fromhex(p) for o,p in event["pins"].items()}
     action_bundle(certificate,event["actions"],pins,now=now,auth=auth)
     _local_ready(plan,current,auth)

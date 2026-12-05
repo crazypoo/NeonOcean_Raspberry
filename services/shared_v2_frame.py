@@ -112,6 +112,8 @@ def bilateral_pins(request,key,pins):
 def request_pins(request,key,pins):
     from . import shared_group_decision as decision
     if request.get("kind")==decision.COOPERATIVE_ACTIONS_KIND:
+        if os.environ.get("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")!="1":
+            raise ValueError("cooperative execution not enabled")
         if set(request)!={"kind","certificate","actions"}:
             raise ValueError("cooperative actions frame shape")
         plan=decision.verify_plan_event(request["certificate"],approved_pins=pins)
@@ -200,8 +202,9 @@ def prepare(store,request,key,pins,repo,base,now):
             if offer["targetActivation"]!=activation:
                 raise ValueError("cooperative action target activation changed")
             contact.local_descriptor(current,repo,offer,now)
-        v2.validate_save(store.db,current["data"],event,now=now)
-        return current["data"],event
+        after=decision.actions_candidate(current["data"],event)
+        v2.validate_save(store.db,after,event,now=now)
+        return after,event
     if kind=="cooperative_plan":
         from . import shared_group_decision as decision
         plan=request["plan"];owner=enrollment["owner"]

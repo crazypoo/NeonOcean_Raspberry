@@ -12,14 +12,24 @@ from .scale_roster import UUID
 FIELDS={"version","request","actor","victim","recipient","recipientScope","donor","donorScope","expiresAt","phase"}
 
 def valid(tag):
-    if (not isinstance(tag,dict) or set(tag)!=FIELDS or tag["version"]!=1
+    if (not isinstance(tag,dict) or not (tag.get("version")==1 and set(tag)==FIELDS or tag.get("version")==2 and set(tag)==FIELDS|{"planRequest","shareId","actionDigest"})
             or not all(wire.hex64(tag[k]) for k in ("request","recipient","recipientScope","donor","donorScope"))
             or tag["recipient"]==tag["donor"] or tag["actor"]==tag["victim"]
             or not all(isinstance(tag[k],str) and UUID.fullmatch(tag[k]) for k in ("actor","victim"))
             or type(tag["expiresAt"]) not in (int,float) or not math.isfinite(tag["expiresAt"])
             or not 0<tag["expiresAt"]<=253402300799 or tag["phase"] not in ("donor","arrived")):
         raise ValueError("capture meal provenance")
+    if tag["version"]==2:
+        from .shared_v2_capsule import hash_value
+        if not all(wire.hex64(tag[k]) for k in ("planRequest","shareId","actionDigest")) or tag["shareId"]!=hash_value({"domain":"cooperative-meal-share-v1","request":tag["planRequest"],"owner":tag["recipient"],"scope":tag["recipientScope"],"subject":tag["actor"]}):
+            raise ValueError("aggregate meal share identity")
     return tag
+
+def aggregate_tags(intent,uid):
+    return [valid({"version":2,"request":r["actionId"],"planRequest":intent["request"],"shareId":r["shareId"],
+        "actionDigest":r["actionDigest"],"actor":r["subject"],"victim":uid,"recipient":r["owner"],
+        "recipientScope":r["scope"],"donor":intent["donor"],"donorScope":intent["donorScope"],
+        "expiresAt":intent["mealExpiresAt"],"phase":"donor"}) for r in intent["remoteParticipants"]]
 
 def tag_for(intent,uid):
     if not all(k in intent for k in ("recipientScope","donor","donorScope","mealExpiresAt")): return None
@@ -124,7 +134,70 @@ def validate_allocation(event):
     return a
 
 
+def validate_aggregate_settlement(value):
+    from .shared_v2_capsule import hash_value
+    if (not isinstance(value,dict) or set(value)!={"version","aggregate","meals","allocation","localNutrition","certifiedCapture"}
+            or value["version"]!=2 or not wire.hex64(value["aggregate"])):
+        raise ValueError("aggregate settlement shape")
+    meals=value["meals"];a=value["allocation"];rows=value["localNutrition"];binding=value["certifiedCapture"]
+    if not isinstance(meals,list) or not 1<=len(meals)<=15 or not isinstance(rows,list) or len(rows)>3:
+        raise ValueError("aggregate settlement participant budget")
+    for tag in meals:
+        valid(tag)
+        if tag["version"]!=2 or tag["phase"]!="donor": raise ValueError("aggregate meal type")
+    first=meals[0];request=first["planRequest"]
+    if (any(tuple(t[k] for k in ("planRequest","victim","donor","donorScope","expiresAt"))!=
+            tuple(first[k] for k in ("planRequest","victim","donor","donorScope","expiresAt")) for t in meals)
+            or len({t["request"] for t in meals})!=len(meals)
+            or len({t["shareId"] for t in meals})!=len(meals)
+            or len({t["actor"] for t in meals})!=len(meals)
+            or value["aggregate"]!=hash_value({"domain":"cooperative-actions-journal-v1","request":request})):
+        raise ValueError("aggregate meal identity")
+    if (not isinstance(binding,dict) or set(binding)!={"certificate","planDigest","localMembers","expiresAt"}
+            or binding["certificate"]!=hash_value({"domain":"cooperative-plan-journal-v1","request":request})
+            or not wire.hex64(binding["planDigest"]) or binding["expiresAt"]+120.!=first["expiresAt"]):
+        raise ValueError("aggregate settlement certificate binding")
+    ids=[];amounts=[]
+    for row in rows:
+        if (not isinstance(row,dict) or set(row)!={"subject","consumed","assimilated","gut","overflow"}
+                or not isinstance(row["subject"],str) or not UUID.fullmatch(row["subject"])
+                or row["subject"] in ids or row["subject"]==first["victim"] or row["subject"] in {t["actor"] for t in meals}):
+            raise ValueError("aggregate settlement local identity")
+        ids.append(row["subject"])
+        values=[row[k] for k in ("consumed","assimilated","gut","overflow")]
+        if any(type(n) not in (int,float) or not math.isfinite(n) or n<0 for n in values) or not math.isclose(values[0],math.fsum(values[1:]),abs_tol=1e-9):
+            raise ValueError("aggregate local nutrition conservation")
+        amounts.append(values[0])
+    if sorted(ids)!=binding["localMembers"]: raise ValueError("aggregate local participants")
+    fields={"version","openingBody","localCaptured","retained","directed","ordinary","slotsBefore","contributions","shares"}
+    if not isinstance(a,dict) or set(a)!=fields or a["version"]!=3:
+        raise ValueError("aggregate allocation shape")
+    if any(type(a[k]) not in (int,float) or not math.isfinite(a[k]) or a[k]<0 for k in fields-{"version","contributions","shares"}):
+        raise ValueError("aggregate allocation numbers")
+    slots=a["slotsBefore"];body=a["openingBody"];retained=a["retained"]
+    if int(slots)!=slots or slots>96 or body>10000.00000001 or retained>25 or (slots==96 and retained):
+        raise ValueError("aggregate allocation bounds")
+    entitlement=weighted_entitlements(math.floor(body*.65*1000000),a["contributions"],set(ids)|{t["actor"] for t in meals})
+    if any(not math.isclose(n,entitlement[i]/1000000,rel_tol=0,abs_tol=1e-9) for i,n in zip(ids,amounts)) or not math.isclose(a["localCaptured"],math.fsum(amounts),abs_tol=1e-9):
+        raise ValueError("aggregate local share budget")
+    weights={t["actor"]:entitlement[t["actor"]] for t in meals}
+    total=sum(weights.values());available=min(total,math.floor(retained*1000000))
+    alloc={k:available*w//total if total else 0 for k,w in weights.items()}
+    if total:
+        order=sorted((k for k,w in weights.items() if w),key=lambda k:(-(available*weights[k]%total),k))
+        for k in order[:available-sum(alloc.values())]: alloc[k]+=1
+    alloc={k:v if v>=1000 else 0 for k,v in alloc.items()}
+    ordinary=retained-sum(alloc.values())/1000000
+    if sum(v>0 for v in alloc.values())+(ordinary>0)>96-slots:
+        alloc=dict.fromkeys(alloc,0);ordinary=retained
+    expected=[{"shareId":t["shareId"],"units":alloc[t["actor"]]} for t in meals]
+    if a["shares"]!=expected or not math.isclose(a["ordinary"],ordinary,abs_tol=1e-9) or not math.isclose(a["directed"],sum(alloc.values())/1000000,abs_tol=1e-9):
+        raise ValueError("aggregate share conservation")
+    return value
+
+
 def validate_settlement(value):
+    if isinstance(value,dict) and value.get("version")==2: return validate_aggregate_settlement(value)
     """A durable native material receipt, not a remote contribution claim."""
     fields={"version","meal","allocation","localNutrition"}
     if (not isinstance(value,dict) or set(value) not in (fields,fields|{"certifiedCapture"})
@@ -172,6 +245,7 @@ def validate_settlement(value):
 
 
 def settlement_from_event(event):
+    if "sharedAggregateSettlement" in event: return validate_aggregate_settlement(event["sharedAggregateSettlement"])
     if "sharedLocalNutrition" not in event: return None
     value={"version":1,"meal":event.get("sharedMeal"),
         "allocation":event.get("sharedMealAllocation"),"localNutrition":event["sharedLocalNutrition"]}
@@ -221,10 +295,19 @@ def validate_change(current,after,event):
             continue
         uid=tag["victim"];intent=intents.get(uid)
         row=after["life"]["lineage"].get(uid,{})
-        if (intent is None or tag_for(intent,uid)!=tag or uid in capture.intents(after)
+        expected_tags=aggregate_tags(intent,uid) if intent and "aggregate" in intent else [tag_for(intent,uid)] if intent else []
+        if (intent is None or tag not in expected_tags or uid in capture.intents(after)
                 or row.get("death_at") is None or row.get("death_cause")!="predation"
                 or row.get("sharedCaptureOrigin")!=capture.origin(intent,uid)):
             raise ValueError("capture meal lacks consumed native death intent")
+        if tag["version"]==2:
+            settlement=validate_aggregate_settlement(row.get("sharedCaptureSettlement"))
+            if tag not in settlement["meals"] or settlement["aggregate"]!=intent["aggregate"]:
+                raise ValueError("aggregate meal death binding")
+            units=next(s["units"] for s in settlement["allocation"]["shares"] if s["shareId"]==tag["shareId"])
+            if not 0<float(p["amount"])<=units/1000000+1e-9 or not units:
+                raise ValueError("aggregate meal exceeds native share")
+            continue
         matches=[e for e in capture.native_events(after) if e.get("type")=="creature.life.death" and e.get("uuid")==uid
                  and e.get("sharedRequest")==request and e.get("sharedMeal")==tag]
         if len(matches)!=1:
@@ -242,6 +325,7 @@ def share_identity(tag):
     """
     from .shared_v2_capsule import hash_value
     tag=valid(tag)
+    if tag["version"]==2: return tag["shareId"]
     return hash_value({"domain":"cooperative-meal-share-v1","request":tag["request"],
                        "owner":tag["recipient"],"scope":tag["recipientScope"],"subject":tag["actor"]})
 
@@ -307,6 +391,10 @@ def check_journal(db,current,b,kind,pins,*,history_checked=False):
     from . import shared_contact as contact, shared_resource_journal as resource
     from . import shared_v2_store as v2, shared_capture_receipt as receipt
     auth=resource.enrollment(db)
+    if tag["version"]==2:
+        check_aggregate_journal(db,current,b,kind,pins,tag,auth)
+        if not history_checked: check_history(db,b,kind,auth)
+        return
     role="contact_result" if kind=="resource_debit" else "contact_attempt"
     old=contact.existing(db,role,tag["request"])
     if old is None: raise ValueError("capture meal missing local signed contact")
@@ -342,3 +430,38 @@ def check_journal(db,current,b,kind,pins,*,history_checked=False):
                     or sorted(m["subject"] for m in plan["members"] if m["owner"]==tag["donor"])!=binding["localMembers"]):
                 raise ValueError("capture settlement certificate changed")
     if not history_checked: check_history(db,b,kind,auth)
+
+
+def check_aggregate_journal(db,current,b,kind,pins,tag,auth):
+    from . import shared_group_decision as decision, shared_contact as contact
+    from . import shared_v2_capsule as cap,shared_v2_store as v2
+    from .world_store import archived_lineage
+    if kind=="resource_debit":
+        aggregate=v2.existing(db,cap.hash_value({"domain":"cooperative-actions-journal-v1","request":tag["planRequest"]}),decision.COOPERATIVE_ACTIONS_KIND)
+        if aggregate is None: raise ValueError("aggregate share missing committed actions")
+        plan=decision.verify_actions_event(aggregate,auth)
+        if any(aggregate["pins"].get(o)!=p.hex() for o,p in pins.items()): raise ValueError("aggregate share trust changed")
+        proof=aggregate["actions"].get(tag["actor"])
+        if proof is None: raise ValueError("aggregate share missing source action")
+        uid=tag["victim"]
+        row=current["life"]["lineage"].get(uid) or archived_lineage(db,uid,current,v2.head(db)[0])
+        if not row or row.get("death_at") is None or row.get("death_cause")!="predation" or any(c["uuid"]==uid for c in current["world"]["creatures"]):
+            raise ValueError("aggregate share requires committed native death")
+        retained=validate_aggregate_settlement(row.get("sharedCaptureSettlement"))
+        if retained["aggregate"]!=aggregate["id"] or tag not in retained["meals"] or retained["certifiedCapture"]["planDigest"]!=cap.hash_value(plan):
+            raise ValueError("aggregate share retained settlement mismatch")
+        units=next(s["units"] for s in retained["allocation"]["shares"] if s["shareId"]==tag["shareId"])
+        if not units or b["mass"]>units/1000000+1e-9: raise ValueError("aggregate share exceeds allocation")
+    else:
+        old=contact.existing(db,"contact_attempt",tag["request"])
+        if old is None: raise ValueError("aggregate credit missing local paid action")
+        _,_,_,historical=contact.verify(old,auth)
+        if historical!=pins: raise ValueError("aggregate credit action trust changed")
+        proof=old["attempt"]
+    d,o=contact.read_attempt(proof,pins)
+    plan=decision.verify_action_offer(o,pins)
+    if (o["version"]!=7 or o["id"]!=tag["request"] or plan["request"]!=tag["planRequest"]
+            or cap.hash_value(d)!=tag["actionDigest"]
+            or (o["source"],o["sourceScope"],o["target"],o["targetScope"],o["actor"],o["victim"])!=
+               (tag["recipient"],tag["recipientScope"],tag["donor"],tag["donorScope"],tag["actor"],tag["victim"])):
+        raise ValueError("aggregate share signed action binding")

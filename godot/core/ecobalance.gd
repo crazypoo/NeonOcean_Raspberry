@@ -550,7 +550,7 @@ func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,even
 			layer=column.index_at(eco.habitat.depth(float(c.pos.y)))
 	var graph:Dictionary={"lineage":sim.life._lineage,"events":sim.life._events,"row":row,"event":event,"sequence":sim.life.event_sequence,"detritus":eco._detritus,"pos":c.pos,"environment":environment,"nutrients":eco.nutrients,"layer":layer}
 	var proxy:String=proxy_stock(c.spec)
-	if not capture_members.is_empty():
+	if not capture_members.is_empty() or event.has("sharedAggregate"):
 		if pet or not physiology_kernel.has_method("scale_atomic_predation") or (not proxy.is_empty() and stock_kernel!=physiology_kernel):
 			return false
 		var donors:Array=[]
@@ -561,11 +561,13 @@ func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,even
 		graph.stockOpening=float(stocks.get(proxy,0.0))
 		graph.requested=(biomass(c) if not proxy.is_empty() else structural_mass(c))*0.65
 		if event.has("sharedCooperation"):
-			if not proxy.is_empty() or not event.has("sharedMeal"):
+			if not proxy.is_empty() or not (event.has("sharedMeal") or event.has("sharedMeals")):
 				return false
 			graph.requested=structural_mass(c)*0.65*float(capture_members.size())/float(capture_members.size()+1)
 			if event.has("sharedRemoteParticipant"):
 				graph.requested=float(event.get("sharedLocalUnits",-1))/1000000.0
+		if event.has("sharedAggregate"):
+			graph.requested=float(event.get("sharedLocalUnits",-1))/1000000.0
 		graph.mineralLayer=column.index_at(eco.habitat.depth(690.0)) if environment and eco.habitat.active() else -1
 	var receipt:Dictionary=physiology_kernel.death_graph_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body,pet,graph)
 	if receipt.is_empty():

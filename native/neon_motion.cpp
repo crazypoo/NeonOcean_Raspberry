@@ -694,19 +694,37 @@ public:
         neon::CaptureReceipt capture;
         Array local_nutrition;
         neon::CooperativeCapture weighted;
-        const bool weighted_capture=event.has("sharedRemoteParticipant");
+        const bool aggregate_capture=event.has("sharedAggregate");
+        const bool weighted_capture=event.has("sharedRemoteParticipant")||aggregate_capture;
+        Array meals;
         if(weighted_capture){
-            if(!event.has("sharedCertifiedCapture")||!event.has("sharedStrike")||!event.has("sharedMeal")||!graph.has("capture"))return out;
-            Dictionary certified=event["sharedCertifiedCapture"],remote=event["sharedRemoteParticipant"],
-                strike=event["sharedStrike"],meal=event["sharedMeal"];
-            if(remote.get("owner",Variant())!=meal.get("recipient",Variant())||
-               remote.get("scope",Variant())!=meal.get("recipientScope",Variant())||
-               remote.get("subject",Variant())!=meal.get("actor",Variant()))return out;
+            if(!event.has("sharedCertifiedCapture")||!event.has("sharedStrike")||!graph.has("capture"))return out;
+            Dictionary certified=event["sharedCertifiedCapture"],strike=event["sharedStrike"];
+            Array remotes;
+            if(aggregate_capture){
+                if(Variant(event.get("sharedRemoteParticipants",Variant())).get_type()!=Variant::ARRAY||
+                   Variant(event.get("sharedMeals",Variant())).get_type()!=Variant::ARRAY)return out;
+                remotes=event["sharedRemoteParticipants"];meals=event["sharedMeals"];
+            }else{
+                if(!event.has("sharedMeal"))return out;
+                remotes.append(event["sharedRemoteParticipant"]);meals.append(event["sharedMeal"]);
+            }
+            if(remotes.is_empty()||remotes.size()>15||remotes.size()!=meals.size())return out;
             weighted.certificate=native_id(String(certified.get("certificate",String())));
             weighted.plan_digest=native_id(String(certified.get("planDigest",String())));
-            weighted.remote.push_back({native_id(String(remote["owner"])),native_id(String(remote["scope"])),
-                native_id(String(remote["subject"])),native_id(String(remote.get("actionDigest",String()))),
-                native_id(String(remote.get("shareId",String())))});
+            for(int i=0;i<remotes.size();++i){
+                if(Variant(remotes[i]).get_type()!=Variant::DICTIONARY||Variant(meals[i]).get_type()!=Variant::DICTIONARY)return out;
+                Dictionary remote=remotes[i],meal=meals[i];
+                if(remote.get("owner",Variant())!=meal.get("recipient",Variant())||
+                   remote.get("scope",Variant())!=meal.get("recipientScope",Variant())||
+                   remote.get("subject",Variant())!=meal.get("actor",Variant()))return out;
+                if(aggregate_capture&&(remote.get("shareId",Variant())!=meal.get("shareId",Variant())||
+                    remote.get("actionId",Variant())!=meal.get("request",Variant())||
+                    remote.get("actionDigest",Variant())!=meal.get("actionDigest",Variant())))return out;
+                weighted.remote.push_back({native_id(String(remote["owner"])),native_id(String(remote["scope"])),
+                    native_id(String(remote["subject"])),native_id(String(remote.get("actionDigest",String()))),
+                    native_id(String(remote.get("shareId",String())))});
+            }
             if(Variant(strike.get("contributions",Variant())).get_type()!=Variant::ARRAY)return out;
             Array measured=strike["contributions"];
             for(int i=0;i<measured.size();++i){
@@ -719,7 +737,7 @@ public:
         if(graph.has("capture")){
             if(pet||!graph_ready||Variant(graph["capture"]).get_type()!=Variant::ARRAY)return out;
             Array rows=graph["capture"];
-            if(rows.is_empty()||rows.size()>neon::release_residents)return out;
+            if((rows.is_empty()&&!aggregate_capture)||rows.size()>neon::release_residents)return out;
             std::vector<neon::CaptureDonor> donors;
             for(int i=0;i<rows.size();++i){
                 if(Variant(rows[i]).get_type()!=Variant::DICTIONARY)return out;
@@ -732,7 +750,7 @@ public:
             }
             int remote_members=0;
             if(event.has("sharedCooperation")){
-                if(!event.has("sharedMeal")||Variant(event["sharedCooperation"]).get_type()!=Variant::DICTIONARY)return out;
+                if((!event.has("sharedMeal")&&!aggregate_capture)||Variant(event["sharedCooperation"]).get_type()!=Variant::DICTIONARY)return out;
                 Dictionary cooperation=event["sharedCooperation"];
                 if(Variant(cooperation.get("members",Variant())).get_type()!=Variant::ARRAY)return out;
                 Array members=cooperation["members"];
@@ -816,8 +834,28 @@ public:
             detritus.append(carcass);
             if(graph_ready)detritus_view.append(carcass.duplicate(true));
         };
-        append_carcass(split.directed,true);
-        append_carcass(split.ordinary,false);
+        if(aggregate_capture){
+            Array shares;
+            double directed=0;
+            for(size_t i=0;i<capture.remote_shares.size();++i){
+                const auto &share=capture.remote_shares[i];
+                Dictionary row;row["shareId"]=String(share.id.c_str());row["units"]=int64_t(share.units);shares.append(row);
+                meal=meals[int(i)];
+                const double amount=double(share.units)/1000000.0;
+                directed+=amount;append_carcass(amount,true);
+            }
+            append_carcass(capture.ordinary_carcass,false);
+            Dictionary allocation,strike=event["sharedStrike"];
+            allocation["version"]=3;allocation["openingBody"]=before[5];allocation["localCaptured"]=capture.captured;
+            allocation["retained"]=receipt.retained;allocation["directed"]=directed;allocation["ordinary"]=capture.ordinary_carcass;
+            allocation["slotsBefore"]=slots_before;allocation["contributions"]=strike["contributions"];allocation["shares"]=shares;
+            Dictionary settlement;settlement["version"]=2;settlement["aggregate"]=event["sharedAggregate"];
+            settlement["meals"]=meals.duplicate(true);settlement["allocation"]=allocation.duplicate(true);
+            settlement["localNutrition"]=local_nutrition.duplicate(true);settlement["certifiedCapture"]=event["sharedCertifiedCapture"];
+            event["sharedAggregateSettlement"]=settlement;closed["sharedCaptureSettlement"]=settlement.duplicate(true);
+        }else{
+            append_carcass(split.directed,true);append_carcass(split.ordinary,false);
+        }
         lineage[id]=closed;graph_append(events,event);
         if(graph_ready){lineage_view[id]=closed.duplicate(true);graph_append(events_view,event);}
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,3|(receipt.retained>0?512:0));
