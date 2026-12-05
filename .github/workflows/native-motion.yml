@@ -55,6 +55,8 @@ jobs:
           /tmp/neon-shared-motion-profile-test
           g++ -std=c++17 -O3 -ffp-contract=off native/lifecycle_world_test.cpp -o /tmp/neon-lifecycle-world-test
           /tmp/neon-lifecycle-world-test
+          g++ -std=c++17 -O3 -ffp-contract=off native/scale_capture_test.cpp -o /tmp/neon-scale-capture-test
+          /tmp/neon-scale-capture-test
           g++ -std=c++17 -O3 -ffp-contract=off native/multi_reader_test.cpp -o /tmp/neon-multi-reader-test
           /tmp/neon-multi-reader-test
           g++ -std=c++17 -O3 -ffp-contract=off native/world_restore_test.cpp -o /tmp/neon-world-restore-test

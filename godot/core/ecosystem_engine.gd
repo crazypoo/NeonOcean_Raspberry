@@ -352,7 +352,19 @@ func meal_active(item:Dictionary) -> bool:
 		and (expiry is float or expiry is int) and is_finite(float(expiry)) and float(expiry)>Time.get_unix_time_from_system()
 		and float(expiry)<=Time.get_unix_time_from_system()+120.000001 and meal.get("phase") in ["donor","arrived"])
 
+# V2 donor material remains reserved through a policy pause, habitat
+# change or restart until its signed expiry. Policy gates new transfers,
+# not already committed rights. Never let a local scavenger consume it.
+func meal_reserved(item:Dictionary) -> bool:
+	var tag:Variant=item.get("sharedMeal")
+	if not tag is Dictionary or tag.get("version")!=2 or tag.get("phase")!="donor" or item.get("kind")!="carcass":
+		return false
+	var expiry:Variant=tag.get("expiresAt")
+	return (expiry is int or expiry is float) and is_finite(float(expiry)) and float(expiry)>Time.get_unix_time_from_system()
+
 func meal_access(c:Dictionary,item:Dictionary) -> bool:
+	if meal_reserved(item):
+		return false
 	if not meal_active(item):
 		return scavenger(c.spec)
 	var meal:Dictionary=item.sharedMeal
@@ -457,6 +469,8 @@ func step(sim, dt: float = STEP) -> void:
 			# Hold only explicitly tagged donor carcasses for the finite
 			# escrow window. Once expired they rejoin ordinary recycling.
 			if item.has("sharedMeal"):
+				if meal_reserved(item):
+					continue
 				if sim.life.mode!="natural" or not meal_active(item):
 					Graph.erase(graph_kernel,"detritus",item,"sharedMeal")
 				elif item.sharedMeal.get("phase")=="donor":
@@ -1193,7 +1207,7 @@ func update_water(sim) -> void:
 				oxygen_demand+=clampf(Balance.metabolism(c)*sqrt(Balance.biomass(c))*0.5,0.005,0.12)*float(c.spec.get("physiology",{}).get("oxygenDemandFactor",1.0))
 	var decomposed := 0.0
 	for item in _detritus:
-		if sim.life.mode=="natural" and meal_active(item) and item.sharedMeal.get("phase")=="donor":
+		if meal_reserved(item) or (sim.life.mode=="natural" and meal_active(item) and item.sharedMeal.get("phase")=="donor"):
 			continue
 		var amount := minf(float(item.amount),0.4*habitat.scene_factor("recyclingFactor"))
 		Graph.put(graph_kernel,"detritus",item,"amount",float(item.amount)-(amount))

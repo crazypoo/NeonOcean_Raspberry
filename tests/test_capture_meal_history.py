@@ -116,6 +116,24 @@ class AggregateShareTests(unittest.TestCase):
         a["mass"]=7.8;b["mass"]=5.2
         return a,b,tags
 
+    def test_unexpired_donor_reservation_survives_ecology_and_policy_changes(self):
+        a,_,tags=self.fixtures()
+        tag=tags[0];particle={"kind":"carcass","amount":7.8,"sharedMeal":tag}
+        before={"world":{"creatures":[]},"life":{"events":[]},"ecology":{"detritus":[particle]}}
+        unchanged=deepcopy(before)
+        meal.validate_change(before,unchanged,None,now=tag["expiresAt"]-1)
+        lost=deepcopy(before);lost["ecology"]["detritus"]=[]
+        with self.assertRaisesRegex(ValueError,"live donor reservation"):
+            meal.validate_change(before,lost,None,now=tag["expiresAt"]-1)
+        shrunk=deepcopy(before);shrunk["ecology"]["detritus"][0]["amount"]-=1
+        with self.assertRaisesRegex(ValueError,"live donor reservation"):
+            meal.validate_change(before,shrunk,None,now=tag["expiresAt"]-1)
+        with self.assertRaisesRegex(ValueError,"live donor reservation"):
+            meal.validate_change(before,lost,{"kind":"cooperative_plan"},now=tag["expiresAt"]-1)
+        # The signed debit has its own exact candidate validation.
+        meal.validate_change(before,lost,{"kind":"resource_debit","debit":{"body":{"offer":{"body":a}}}},now=tag["expiresAt"]-1)
+        meal.validate_change(before,lost,None,now=tag["expiresAt"])
+
     def test_independent_shares_and_refund_retry(self):
         a,b,tags=self.fixtures();groups={}
         meal.project_history(groups,a,"resource_debit")

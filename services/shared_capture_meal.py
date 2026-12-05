@@ -288,6 +288,20 @@ def validate_change(current,after,event,*,now=None):
     from . import shared_capture_intent as capture
     intents=capture.intents(current)
     closing_particles=particles(after)
+    if now is not None:
+        for key,p in old.items():
+            tag=p["sharedMeal"]
+            if tag["version"]!=2 or tag["phase"]!="donor" or now>=tag["expiresAt"]: continue
+            # A signed resource debit is independently recomputed against
+            # the exact opening particle. No unrelated frame or ecology
+            # update can eat, erase or shrink a still-reserved donor share.
+            if event is not None and event.get("kind")=="resource_debit":
+                offered=event["debit"]["body"]["offer"]["body"]
+                if bind_offer(offered)==tag: continue
+            closing=closing_particles.get(key)
+            if (closing is None or closing["sharedMeal"]!=tag
+                    or float(closing["amount"])!=float(p["amount"])):
+                raise ValueError("aggregate live donor reservation changed without debit")
     for key,p in closing_particles.items():
         tag=p["sharedMeal"];request=tag["request"]
         previous=old.get(key)
