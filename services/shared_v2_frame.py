@@ -119,7 +119,14 @@ def request_pins(request,key,pins):
             raise ValueError("cooperative actions coordinator")
         return pins
     if request.get("kind")!=decision.COOPERATIVE_KIND:
-        return bilateral_pins(request,key,pins)
+        bilateral=bilateral_pins(request,key,pins)
+        if request.get("kind")=="contact_attempt" and request["offer"]["body"].get("version")==7:
+            if os.environ.get("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")!="1":
+                raise ValueError("cooperative action execution not enabled")
+            plan=decision.verify_plan_event(request["offer"]["body"]["certificate"],approved_pins=pins)
+            if cooperative_round(Path(key).parent,wire_owner(key),pins)!=plan["round"]:
+                raise ValueError("cooperative source action topology changed")
+        return bilateral
     if set(request)!={"kind","plan","votes"}:
         raise ValueError("cooperative frame request shape")
     plan=request["plan"];scopes=decision.validate_plan(plan)
@@ -515,7 +522,9 @@ def reject_before_commit(runtime,base,detail,error="precommit_expired"):
 
 def debit_expired(event,now):
     if event["kind"] in ("cooperative_plan","cooperative_actions"): return now>=event["plan"]["expiresAt"]
-    if event["kind"]=="contact_attempt": return now>=event["attempt"]["body"]["offer"]["body"]["expiresAt"]
+    if event["kind"]=="contact_attempt":
+        offer=event["attempt"]["body"]["offer"]["body"]
+        return now>=min(offer["expiresAt"],offer["certificate"]["plan"]["expiresAt"]) if offer["version"]==7 else now>=offer["expiresAt"]
     if event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit":
         from .shared_contact import CONTACT_TTL
         d=event["attempt"]["body"]

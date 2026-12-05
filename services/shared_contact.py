@@ -465,13 +465,13 @@ def verify_groups(groups,*,closed=False,allow_expired=False):
         if len(set(group.values()))!=1: raise ValueError("contact journal exact attempt chain")
 
 
-def unresolved(db,remote=None):
+def unresolved(db,remote=None,*,cooperative=True):
     from . import shared_v2_store as v2
     for raw,digest in db.execute("SELECT payload,digest FROM "+v2.TABLE+" WHERE kind='contact_attempt' ORDER BY id"):
         import json
         if v2.sha(raw)!=digest: raise ValueError("contact pending integrity")
         value=json.loads(raw);d,b,_,_=verify(value)
-        if (remote is None or b["target"]==remote) and existing(db,"contact_ack",b["id"]) is None:
+        if (cooperative or b["version"]!=7) and (remote is None or b["target"]==remote) and existing(db,"contact_ack",b["id"]) is None:
             yield value
 
 
@@ -482,7 +482,7 @@ def cold_attempt(db,id):
         (event_id("contact_attempt",id),)).fetchone() is not None
 
 
-def cold_page(db,remote,after="",limit=32):
+def cold_page(db,remote,after="",limit=32,*,cooperative=True):
     """Bounded scan of retired attempts, for receipt-only recovery."""
     import json
     from . import shared_resource_archive as archive, shared_v2_store as v2
@@ -493,7 +493,7 @@ def cold_page(db,remote,after="",limit=32):
         raw=archive.unpack(packed)
         if v2.sha(raw)!=digest: raise ValueError("contact cold pending integrity")
         value=json.loads(raw);d,b,_,_=verify(value)
-        if b["target"]==remote and existing(db,"contact_ack",b["id"]) is None:
+        if (cooperative or b["version"]!=7) and b["target"]==remote and existing(db,"contact_ack",b["id"]) is None:
             return value,id
     return None,rows[-1][0] if len(rows)==limit else ""
 
@@ -521,7 +521,9 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
         if auth["owner"]!=b["source"] or auth["scope"]!=b["sourceScope"]: raise ValueError("contact source scope")
         for pending in unresolved(store.db):
             old,previous,_,_=verify(pending,auth)
-            if previous["target"]==b["target"] or (previous["actor"]==b["actor"] and now<min(previous["expiresAt"],old["at"]+CONTACT_TTL)):
+            same_bundle=(b["version"]==7 and previous["version"]==7 and
+                         b["certificate"]==previous["certificate"] and b["actor"]!=previous["actor"])
+            if (previous["target"]==b["target"] and not same_bundle) or (previous["actor"]==b["actor"] and now<min(previous["expiresAt"],old["at"]+CONTACT_TTL)):
                 raise ValueError("contact actor or peer already pending")
         if b["version"]==7:
             from .shared_group_decision import validate_action_source

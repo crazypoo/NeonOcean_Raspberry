@@ -344,7 +344,16 @@ def validate_action_source(db,current,offer,pins,now):
     approval=offer["certificate"]["votes"][auth["owner"]]["body"]
     if approval["approvedAt"]>now or approval["head"]>v2.head(db)[0]:
         raise ValueError("cooperative source action precedes approval")
-    _local_ready(plan,current,auth)
+    # Other subjects belonging to this owner may have already paid their
+    # own action. Validate only this actor's readiness here; the aggregate
+    # writer validates the complete roster and target-local readiness.
+    local={r["uuid"] for r in current["world"]["creatures"]}
+    for m in [plan["target"],*plan["members"]]:
+        if m["owner"]!=auth["owner"] and m["subject"] in local:
+            raise ValueError("cooperative source duplicate local ownership")
+    row=contact.resident(current,offer["actor"],offer["actorSpecies"])
+    if not contact.compatible(current,"capture") or not contact.actor_ready(current,row,"capture"):
+        raise ValueError("cooperative source actor unavailable")
     # Persisted source debit is unique even if a new offer nonce or a
     # different transaction ID is supplied after archive or restart.
     for id,kind,subject,raw,digest,_ in archive.logical_rows(db,v2.TABLE):

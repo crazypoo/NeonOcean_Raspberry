@@ -4,6 +4,7 @@ Only the local frame mailbox can initiate an attempt, resolve a hit/miss,
 or acknowledge a committed receipt. Network operations do not hold control,
 term, or SQLite writer locks.
 """
+import os
 import secrets
 import socket
 import time
@@ -165,6 +166,90 @@ def queue_cooperative_plan(context,key,plan,votes,guard):
         return frame.enqueue(context.runtime,{"kind":decision.COOPERATIVE_KIND,"plan":plan,"votes":votes})
 
 
+def cooperative_action(context,key,owner,coordinator,offered,guard):
+    """Return only a source action already committed to the local V2 journal.
+
+    New action debits remain explicitly gated until the multi-share native
+    execution and terminal settlement path is complete.
+    """
+    from . import shared_group_decision as decision
+    rv,pins=context.group_round(key,owner,coordinator,guard)
+    if pins is None: raise ValueError("cooperative action topology")
+    b=contact.read_offer(offered,pins)
+    plan=decision.verify_action_offer(b,pins)
+    decision.verify_plan_event(b["certificate"],approved_pins=pins)
+    if b["version"]!=7 or (b["source"],b["target"])!=(owner,coordinator):
+        raise ValueError("cooperative action peer")
+    store=WorldStore(context.root(key,coordinator,guard),readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        auth=v2.owner_scope(store,context.scope,key)
+        if auth["scope"]!=b["sourceScope"]: raise ValueError("cooperative action source scope")
+        old=contact.existing(store.db,"contact_attempt",b["id"])
+        if old is not None:
+            contact.verify(old,auth)
+            if old["attempt"]["body"]["offer"]!=offered: raise ValueError("cooperative paid action conflict")
+            return old["attempt"]
+    finally: store.close()
+    if (os.environ.get("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")=="1" and rv==plan["round"]
+            and time.time()<plan["expiresAt"]):
+        context.queue(key,coordinator,{"kind":"contact_attempt","offer":offered},guard)
+    return None
+
+
+def request_cooperative_action(context,identity_root,trust,network,address,port,expected_peer,offered,guard):
+    """Pull a committed action using the existing pinned cooperative TLS lane."""
+    from .shared_peer import private_endpoint
+    from . import shared_group_decision as decision
+    if not guard() or type(port) is not int or not 1<=port<=65535:
+        raise ValueError("cooperative action route")
+    ctx,local=tls.context(identity_root,trust,False)
+    key,owner,_=local
+    rv,pins=context.group_round(key,owner,expected_peer,guard)
+    if pins is None: raise ValueError("cooperative action topology")
+    b=contact.read_offer(offered,pins)
+    plan=decision.verify_action_offer(b,pins)
+    decision.verify_plan_event(b["certificate"],approved_pins=pins)
+    if (b["target"],b["source"])!=(owner,expected_peer) or rv!=plan["round"]:
+        raise ValueError("cooperative action coordinator")
+    ctx.set_alpn_protocols([ALPN_COOPERATIVE])
+    nonce=secrets.token_hex(32)
+    with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            remote,pub=trust.identify(sock.getpeercert(binary_form=True))
+            if remote!=expected_peer or pins.get(remote)!=pub or sock.selected_alpn_protocol()!=ALPN_COOPERATIVE:
+                raise ValueError("cooperative action negotiation")
+            context.root(key,remote,guard)
+            tls.send(sock,{"kind":"cooperative_action","nonce":nonce,"offer":offered},LIMIT)
+            response=tls.receive(sock,LIMIT)
+            if set(response)!={"kind","nonce","attempt"} or response["kind"]!="cooperative_action_result" or response["nonce"]!=nonce:
+                raise ValueError("cooperative action response")
+            attempt=response["attempt"]
+            if attempt is None: return None
+            d,verified=contact.read_attempt(attempt,pins)
+            if d["offer"]!=offered or verified!=b: raise ValueError("cooperative action offer conflict")
+            fresh,fresh_pins=context.group_round(key,owner,remote,guard)
+            if fresh!=rv or fresh_pins!=pins: raise ValueError("cooperative action topology changed")
+            return attempt
+
+
+def queue_cooperative_actions(context,key,certificate,actions,guard):
+    """Aggregate only the full independently signed action set."""
+    from . import shared_group_decision as decision
+    owner=wire.identity(keys.public_key(key))
+    plan=certificate["plan"]
+    if plan["target"]["owner"]!=owner: raise ValueError("cooperative actions coordinator")
+    with control.transaction_admission(context.master,context.policy) as admitted:
+        if not admitted or not guard(): return False
+        for peer in sorted(decision.validate_plan(plan)):
+            if peer==owner: continue
+            rv,pins=context.group_round(key,owner,peer,guard)
+            if rv!=plan["round"] or pins is None: return False
+            decision.action_bundle(certificate,actions,pins,now=time.time())
+        return frame.enqueue(context.runtime,{"kind":decision.COOPERATIVE_ACTIONS_KIND,
+            "certificate":certificate,"actions":actions})
+
+
 def reply(context,sock,local,remote,pins,guard):
     key,owner,pub=local
     request=tls.receive(sock,LIMIT)
@@ -173,6 +258,12 @@ def reply(context,sock,local,remote,pins,guard):
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
     if sock.selected_alpn_protocol()==ALPN_COOPERATIVE:
+        if kind=="cooperative_action":
+            if set(request)!={"kind","nonce","offer"}: raise ValueError("cooperative action request")
+            attempt=cooperative_action(context,key,owner,remote,request["offer"],guard)
+            context.root(key,remote,guard)
+            tls.send(sock,{"kind":"cooperative_action_result","nonce":nonce,"attempt":attempt},LIMIT)
+            return
         if kind!="cooperative_approval" or set(request)!={"kind","nonce","plan","coordinatorVote"}:
             raise ValueError("cooperative approval request")
         proof=cooperative_approval(context,key,owner,remote,request["plan"],request["coordinatorVote"],guard)
@@ -245,6 +336,7 @@ def reply(context,sock,local,remote,pins,guard):
     if kind not in ("contact_deliver","contact_receipt") or set(request)!={"kind","nonce","attempt"}:
         raise ValueError("contact delivery request")
     attempt=request["attempt"];d,b=contact.read_attempt(attempt,pins)
+    if b["version"]==7: raise ValueError("cooperative action requires dedicated lane")
     if b["version"]==6 and sock.selected_alpn_protocol() not in (ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==5 and sock.selected_alpn_protocol() not in (ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==4 and sock.selected_alpn_protocol() not in (ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==3 and sock.selected_alpn_protocol() not in (ALPN_V3,ALPN_V4,ALPN_CAPTURE,ALPN_GROUP,ALPN_GROUP_VIEW,ALPN_GROUP_DECISION) or b["version"]==2 and sock.selected_alpn_protocol()==ALPN: raise ValueError("contact version negotiation")
     if (b["source"],b["target"])!=(remote,owner): raise ValueError("contact delivery peer")
     store=WorldStore(root,readonly=True)
@@ -292,7 +384,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 probe=WorldStore(root,readonly=True)
                 try:
                     probe.db.execute("BEGIN")
-                    pending=next(contact.unresolved(probe.db,remote),None)
+                    pending=next(contact.unresolved(probe.db,remote,cooperative=False),None)
                 finally: probe.close()
                 if pending is None:
                     from . import shared_group_view as view
@@ -329,7 +421,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
             try:
                 store.db.execute("BEGIN")
                 auth=v2.owner_scope(store,context.scope,key)
-                prior=next(contact.unresolved(store.db,remote),None)
+                prior=next(contact.unresolved(store.db,remote,cooperative=False),None)
                 current=store.load()
                 receipt_only=False
                 execution_request=None
@@ -346,7 +438,7 @@ def exchange(context,identity_root,trust,network,address,port,guard):
                 # Never redeliver a retired attempt as a new strike.
                 context.recovery_turns[remote]=1-context.recovery_turns.get(remote,0)
                 if execution_request is None and prior is None and context.recovery_turns[remote]==0:
-                    prior,cursor=contact.cold_page(store.db,remote,context.cold_cursors.get(remote,""))
+                    prior,cursor=contact.cold_page(store.db,remote,context.cold_cursors.get(remote,""),cooperative=False)
                     context.cold_cursors[remote]=cursor
                     receipt_only=prior is not None
                 if execution_request is not None:

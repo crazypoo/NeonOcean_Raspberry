@@ -67,6 +67,21 @@ class IndependentContactTests(unittest.TestCase):
             return event
         finally: store.close()
 
+    def test_cooperative_transport_reads_committed_action_only(self):
+        from unittest.mock import Mock,patch
+        from services import shared_contact_link as link,shared_group_decision as decision
+        sock=Mock();sock.selected_alpn_protocol.return_value=link.ALPN_COOPERATIVE
+        ctx=Mock();guard=lambda:True;local=(self.bk,self.b,self.pins[self.b])
+        request={"kind":"cooperative_action","nonce":"a"*64,"offer":{}}
+        with patch.object(link.tls,"receive",return_value=request),patch.object(link,"cooperative_action",return_value=None),patch.object(link.tls,"send") as send:
+            link.reply(ctx,sock,local,self.a,self.pins,guard)
+            self.assertEqual(send.call_args.args[1],{"kind":"cooperative_action_result","nonce":"a"*64,"attempt":None})
+        ctx.queue.assert_not_called()
+        with patch.object(link.tls,"receive",return_value=request),patch.object(link,"cooperative_action",return_value={"proof":"fixture"}),patch.object(link.tls,"send") as send:
+            link.reply(ctx,sock,local,self.a,self.pins,guard)
+            self.assertEqual(send.call_args.args[1]["attempt"],{"proof":"fixture"})
+        ctx.queue.assert_not_called()
+
     def test_cooperative_action_set_requires_exact_paid_participants(self):
         from services import shared_group_decision as decision, shared_v2_capsule as cap
         third_key,third,third_pub=keys.device(self.root/"c")
