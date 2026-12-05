@@ -203,7 +203,7 @@ func _ready() -> void:
 	if stride_setting.is_valid_int():
 		base_cache_stride=clampi(int(stride_setting),1,4)
 	creature_cache.frame_stride=base_cache_stride
-	requested_atlas=OS.get_environment("NEONOCEAN_ATLAS")=="1"
+	requested_atlas=OS.get_environment("NEONOCEAN_ATLAS")!="0"
 	if DisplayServer.get_name()!="headless":
 		water_background=WaterBackground.new()
 		add_child(water_background)
@@ -221,11 +221,11 @@ func _ready() -> void:
 	var scale_setting:=OS.get_environment("NEONOCEAN_INTERNAL_SCALE")
 	if scale_setting.is_valid_float():
 		internal_scale=clampf(float(scale_setting),0.375,1.0)
-	dynamic_scale_enabled=OS.get_environment("NEONOCEAN_DYNAMIC_SCALE")=="1" and DisplayServer.get_name()!="headless"
+	dynamic_scale_enabled=OS.get_environment("NEONOCEAN_DYNAMIC_SCALE")!="0" and DisplayServer.get_name()!="headless"
 	dynamic_scale.maximum=internal_scale
 	apply_internal_scale(internal_scale)
 	interpolate_motion=OS.get_environment("NEONOCEAN_INTERPOLATE")!="0"
-	render_lod.enabled=OS.get_environment("NEONOCEAN_SCALE_RENDER_LOD")=="1"
+	render_lod.enabled=OS.get_environment("NEONOCEAN_SCALE_RENDER_LOD")!="0"
 	runtime_dir=OS.get_environment("NEONOCEAN_RUNTIME_DIR")
 	background_runtime.start(runtime_dir)
 	if OS.get_environment("NEONOCEAN_QUALITY") in Quality.NAMES:

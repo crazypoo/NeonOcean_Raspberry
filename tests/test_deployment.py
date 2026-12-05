@@ -6,10 +6,17 @@ from unittest.mock import patch
 from types import SimpleNamespace
 from deployment.switch_release import switch
 from deployment.diagnostics import collect
-from deployment.supervisor import configure_memory_profile
+from deployment.supervisor import configure_memory_profile,DEFAULT_ON_FEATURE_FLAGS
 from deployment.memory_pressure import MemoryPressure
 
 class DeploymentTests(unittest.TestCase):
+    def test_default_on_flags_exclude_high_risk_lifecycle_actions(self):
+        self.assertIn("NEONOCEAN_COGNITION",DEFAULT_ON_FEATURE_FLAGS)
+        self.assertIn("NEONOCEAN_BACKGROUND_EXPERIMENT",DEFAULT_ON_FEATURE_FLAGS)
+        self.assertNotIn("NEONOCEAN_LIVE_WORLD_SWITCH",DEFAULT_ON_FEATURE_FLAGS)
+        self.assertNotIn("NEONOCEAN_AUTO_MIGRATION",DEFAULT_ON_FEATURE_FLAGS)
+        self.assertNotIn("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL",DEFAULT_ON_FEATURE_FLAGS)
+
     def test_low_memory_defaults(self):
         for total in (420000, 950000, 1900000, 2097152):
             env={}

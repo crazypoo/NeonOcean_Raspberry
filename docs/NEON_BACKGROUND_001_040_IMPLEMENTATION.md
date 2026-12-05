@@ -71,3 +71,15 @@ Graphical release now requires a post-draw world+epoch receipt before ticks/inpu
 Graphical candidate now must draw under provisional activating epoch before manifest completion; failure before completion kills engine and rolls back source. Final release requires a second draw under completed epoch. Authenticated world-list optional activationEpoch and observationV1 only expose fresh matching health; headless never claims frame ready, old frames are not returned as current. Added scope regression fixture. No external video frame protocol change (live capture excluded).
 
 Local isolated Python protocol harness using the fetched live_world_switch.py and world_observation.py code at 3cab7c05, minimal atomic JSON helper and fake world/engine objects: 8 unittest cases passed (eligibility, nonce/phase, actual temp-file handshake, success, provisional frame failure, final frame failure, head mismatch, observation identity/freshness). Not a full repository integration run. Latest observation readback also refuses missing display mode and suppresses frameReady while render is suspended; that follow-up was not part of the executed harness.
+
+## Current source-policy alignment (2026-12-05)
+
+The historical batches above describe the original opt-in rollout. In the
+current source, implemented BACKGROUND admission and steering controls are
+default-on in supported development runs; explicit `NEONOCEAN_BACKGROUND_EXPERIMENT=0`
+or `NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT=0` remains the diagnostic opt-out.
+Managed-release, migration, async, shared-runtime, memory, disk and lock
+guards remain mandatory. `NEONOCEAN_LIVE_WORLD_SWITCH` is intentionally not
+defaulted by the supervisor because live world switching is a high-risk
+lifecycle operation. This policy alignment does not certify Godot, Pi, power
+loss or long-duration acceptance.

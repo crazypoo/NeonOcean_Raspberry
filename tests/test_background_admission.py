@@ -7,10 +7,11 @@ from deployment.background_admission import background_enabled,effective_rows,lo
 from services.neonpack import atomic_json
 
 class BackgroundAdmissionTests(unittest.TestCase):
-    def test_opt_in_exclusions(self):
-        self.assertFalse(background_enabled({}))
+    def test_default_on_exclusions(self):
+        self.assertTrue(background_enabled({}))
         env={"NEONOCEAN_BACKGROUND_EXPERIMENT":"1"}
         self.assertTrue(background_enabled(env))
+        self.assertFalse(background_enabled({"NEONOCEAN_BACKGROUND_EXPERIMENT":"0"}))
         for key in ("NEONOCEAN_MANAGED_RELEASE","NEONOCEAN_AUTO_MIGRATION","NEONOCEAN_LIVE_MIGRATION","NEONOCEAN_ASYNC_SIM","NEONOCEAN_SHARED","NEONOCEAN_RELEASE_ROOT"):
             self.assertFalse(background_enabled(dict(env,**{key:"1"})))
     def test_session_epoch_fence_and_stale(self):

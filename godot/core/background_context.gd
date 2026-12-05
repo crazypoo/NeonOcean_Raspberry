@@ -44,7 +44,7 @@ func open(id:String,seed:int,roots:Dictionary={},restore:bool=false) -> bool:
 		catalog.refresh()
 	apply_ecology_policy()
 	# Applies only to a background context, never the foreground renderer.
-	if OS.get_environment("NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT")=="1":
+	if OS.get_environment("NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT")!="0":
 		sim.configure_background_steering(4)
 	status="ready"
 	reason=""

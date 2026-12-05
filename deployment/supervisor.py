@@ -19,6 +19,22 @@ from .live_world_switch import LiveSwitch, eligible as live_switch_eligible
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
 
+# Implemented development capabilities are materialized for the supervised
+# runtime unless the operator explicitly supplies ``0``.  High-risk lifecycle
+# operations (world switching, migration, display handover and physical mode
+# changes) are deliberately not in this list and remain explicit opt-ins.
+DEFAULT_ON_FEATURE_FLAGS = (
+    "NEONOCEAN_COGNITION",
+    "NEONOCEAN_MICRO",
+    "NEONOCEAN_SCALE_SIM_LOD",
+    "NEONOCEAN_SCALE_REGION_BUDGET",
+    "NEONOCEAN_SCALE_RENDER_LOD",
+    "NEONOCEAN_ATLAS",
+    "NEONOCEAN_BACKGROUND_EXPERIMENT",
+    "NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT",
+    "NEONOCEAN_DYNAMIC_SCALE",
+)
+
 def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
     """A running process is insufficient: validate the durable head against
     the trial's original backup. Uninitialized worlds must stay distinct.
@@ -557,7 +573,7 @@ def run(ble=False,headless=False,extra=()):
     # Development features default on; explicit diagnostic overrides win.
     # Keep mutually exclusive lifecycle transports and physical-device policies
     # under their existing admission/ownership checks.
-    for flag in ("NEONOCEAN_COGNITION","NEONOCEAN_MICRO","NEONOCEAN_SCALE_SIM_LOD","NEONOCEAN_SCALE_REGION_BUDGET","NEONOCEAN_SCALE_RENDER_LOD","NEONOCEAN_ATLAS","NEONOCEAN_BACKGROUND_EXPERIMENT","NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT","NEONOCEAN_LIVE_WORLD_SWITCH","NEONOCEAN_DYNAMIC_SCALE"):
+    for flag in DEFAULT_ON_FEATURE_FLAGS:
         env.setdefault(flag,"1")
     # Check the entry script before touching the durable world or starting radios.
     repo=Path(__file__).resolve().parents[1]

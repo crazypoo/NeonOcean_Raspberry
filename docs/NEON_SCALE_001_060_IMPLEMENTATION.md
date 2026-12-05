@@ -30,3 +30,13 @@ See [SCALE-001–020 capacity audit](NEON_SCALE_001_020_CAPACITY_AUDIT.md) batch
 
 ## SCALE-021–040 initial implementation
 Spatial layout V1 and bounded derived region membership/migration projection; render-only observation window and optional render/simulation steering LOD. Detailed acceptance ledger: [NEON_SCALE_021_040_IMPLEMENTATION.md](NEON_SCALE_021_040_IMPLEMENTATION.md). Production capacity unchanged. Experimental cadence and aggregation remain opt-in pending scientific/physical acceptance.
+
+## Current source-policy alignment (2026-12-05)
+
+The current supported development runtime materializes the implemented
+simulation LOD, regional budget and render LOD controls as enabled when their
+environment variables are unset; explicit `0` remains the diagnostic opt-out.
+The formal release resident cap remains 100, and this default-on policy does
+not certify larger populations, scientific calibration, ARM64 memory safety or
+physical Pi operation. The historical opt-in wording above records the
+original rollout state and is superseded for current development launches.

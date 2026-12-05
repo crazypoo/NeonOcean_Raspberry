@@ -1,5 +1,5 @@
 extends RefCounted
-## Experimental attachment. Foreground remains the sole render/IPC owner.
+## Default-on development attachment. Foreground remains the sole render/IPC owner.
 ## Supervisor owns every additional engine.lock until this process exits.
 const Context=preload("res://core/background_context.gd")
 const Budget=preload("res://core/background_budget.gd")
@@ -52,7 +52,7 @@ func accept_plan(raw:Dictionary) -> bool:
 	return true
 
 func start(folder:String) -> void:
-	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION") if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else ""
+	session=OS.get_environment("NEONOCEAN_BACKGROUND_SESSION") if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")!="0" else ""
 	active=OS.get_environment("NEONOCEAN_WORLD_ID")
 	runtime=folder
 	expected_ids=OS.get_environment("NEONOCEAN_BACKGROUND_IDS").split(",",false)

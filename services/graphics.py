@@ -18,7 +18,10 @@ def defaults(env):
     except ValueError: scale=0.5
     if not math.isfinite(scale): scale=0.5
     return {"revision":0,"quality":QUALITY.index(quality) if quality in QUALITY else 0,
-            "atlas":env.get("NEONOCEAN_ATLAS")=="1","dynamic":env.get("NEONOCEAN_DYNAMIC_SCALE")=="1",
+            # The renderer treats these implemented controls as default-on;
+            # keep persisted settings and status probes consistent for direct
+            # launches where the supervisor has not materialized the env.
+            "atlas":env.get("NEONOCEAN_ATLAS","1")!="0","dynamic":env.get("NEONOCEAN_DYNAMIC_SCALE","1")!="0",
             "resolution":min(range(4),key=lambda i:abs(SCALES[i]-scale))}
 def valid(d):
     return (isinstance(d,dict) and set(d)=={"revision","quality","atlas","dynamic","resolution"}

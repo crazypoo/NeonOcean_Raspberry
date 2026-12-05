@@ -1,4 +1,8 @@
-"""Opt-in developer runtime admission. Never changes the release capacity gate."""
+"""Default-on development runtime admission with explicit diagnostic opt-out.
+
+The existing memory, disk, world-lock, managed-release and incompatible-mode
+guards remain mandatory. This module never changes the release capacity gate.
+"""
 import fcntl
 import json
 import math
@@ -13,7 +17,7 @@ from services.neonpack import atomic_json, sync_dir
 from services.world_store import WorldStore
 
 def background_enabled(env):
-    return (env.get("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1"
+    return (env.get("NEONOCEAN_BACKGROUND_EXPERIMENT","1")!="0"
             and env.get("NEONOCEAN_MANAGED_RELEASE")!="1"
             and not env.get("NEONOCEAN_RELEASE_ROOT")
             and env.get("NEONOCEAN_AUTO_MIGRATION")!="1"

@@ -33,9 +33,11 @@ const Regions=preload("res://core/region_index.gd")
 const ScaleLOD=preload("res://core/scale_lod.gd")
 var region_index=Regions.new()
 var scale_lod=ScaleLOD.new()
-# Experimental only: reference/production cadence stays unchanged until soak.
-var scale_lod_enabled:=OS.get_environment("NEONOCEAN_SCALE_SIM_LOD")=="1"
-var scale_region_budget_enabled:=OS.get_environment("NEONOCEAN_SCALE_REGION_BUDGET")=="1"
+# Release capacity and scientific cadence gates remain unchanged until soak.
+## Implemented development controls are enabled unless explicitly disabled.
+## Supervisor still supplies "1"; direct supported launches now match it.
+var scale_lod_enabled:=OS.get_environment("NEONOCEAN_SCALE_SIM_LOD")!="0"
+var scale_region_budget_enabled:=OS.get_environment("NEONOCEAN_SCALE_REGION_BUDGET")!="0"
 const RegionScheduler=preload("res://core/region_scheduler.gd")
 const RegionBudget=preload("res://core/region_budget.gd")
 var region_scheduler=RegionScheduler.new()

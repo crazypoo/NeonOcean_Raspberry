@@ -1,10 +1,17 @@
 import tempfile
 import unittest
 from pathlib import Path
-from services.graphics import Graphics,STATUS
+from services.graphics import Graphics,STATUS,defaults
 from deployment.thermal import Thermal
 from services.neonpack import atomic_json
 class GraphicsTests(unittest.TestCase):
+    def test_implemented_render_controls_are_default_on_and_explicit_zero_is_off(self):
+        self.assertTrue(defaults({})["atlas"])
+        self.assertTrue(defaults({})["dynamic"])
+        value=defaults({"NEONOCEAN_ATLAS":"0","NEONOCEAN_DYNAMIC_SCALE":"0"})
+        self.assertFalse(value["atlas"])
+        self.assertFalse(value["dynamic"])
+
     def test_persistence_revision_and_effective_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)
