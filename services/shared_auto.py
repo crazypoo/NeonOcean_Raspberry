@@ -15,7 +15,7 @@ from pathlib import Path
 from . import shared_contract as w, shared_tls as tls, shared_discovery as dns
 from . import shared_runtime as runtime, shared_peer as peer, shared_session as session, shared_projection as projection
 from .neonpack import strict_json
-from . import shared_status as status_ipc, shared_events, shared_control
+from . import shared_status as status_ipc, shared_events, shared_control, shared_closure46
 
 def read_policy(path):
     fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
@@ -391,6 +391,26 @@ class Auto:
                 if view is not None: base["ecologyGroupView"]=view
             if self.server.local_frame is not None and time.monotonic()<self.server.local_deadline:
                 base.update(projection.export(self.server.sessions,self.server.local_frame,self.server.descriptor,time.monotonic()))
+                # Closure 4 status is derived from the exact authenticated
+                # projection set.  It is intentionally observation-only: an
+                # approved region owner is not a remote write authority.
+                try:
+                    topology=base["topology"]
+                    approved=[row["peer"] for row in topology["regions"]]
+                    live=list(base.get("authenticatedEndpoints",{}))
+                    round_value=base.get("localDurableRound") or {}
+                    closure=shared_closure46.mesh_view(
+                        topology,approved,live,
+                        membership_epoch=round_value.get("membershipEpoch"),
+                    )
+                    if self.fence is not None:
+                        closure["phone"]=shared_closure46.phone_capability(
+                            self.fence[1],self.opening_control["revision"])
+                    base["closure46"]=closure
+                except (ValueError,TypeError,KeyError,AttributeError):
+                    # A missing/stale topology is a normal independent state;
+                    # never publish a guessed group or ownership result.
+                    base.pop("closure46",None)
             return base
 
 class CycleMetrics:
@@ -453,6 +473,15 @@ def main():
                         if shared_display.tile_agreement(calibrated,current,owner.server.roster,owner.server.tile_revision):
                             current["displayTile"]={"version":1,"revision":calibrated["revision"],"ecologyWrites":False,
                                 "remainingMs":min(e["remainingMs"] for e in current["authenticatedEndpoints"].values())}
+                        if "closure46" in current:
+                            stitched=shared_closure46.display_gate(
+                                config,current["topology"] | {"closure46":current["closure46"]},current,
+                                local_peer=owner.server.identity[1],
+                                local_roster=owner.server.roster,
+                                local_revision=owner.server.tile_revision,
+                                presented=False,
+                            )
+                            current["closure46"]={**current["closure46"],"display":stitched}
                 except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
                     pass # Fall back to normal observation; do not alter ecology.
             summary=status_ipc.summary(current)

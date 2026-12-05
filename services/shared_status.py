@@ -276,6 +276,16 @@ def summary(status):
     result={"available":True,"version":1,"state":"observation_only" if count else "independent",
             "members":count,"visitors":total,"visitorLimit":w.MAX_VISITORS,"regions":rows,
             "ecologyWrites":False}
+    if "closure46" in status:
+        from .shared_closure46 import status_summary as closure_summary
+        try:
+            result["closure46"]=closure_summary(status["closure46"])
+        except (ValueError,TypeError,KeyError,AttributeError):
+            # A malformed or stale closure report must not make the ordinary
+            # observation summary claim a stronger state.
+            result["closure46"]={"version":1,"phase":"independent","members":count,
+                                  "live":0,"partitioned":False,"rejoined":False,
+                                  "coordinatorAuthority":False,"ecologyWrites":False}
     if "localRoster" in status:
         local=status["localRoster"]
         endpoints=status.get("authenticatedEndpoints",{})
