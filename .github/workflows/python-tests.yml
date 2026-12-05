@@ -38,6 +38,10 @@ jobs:
         run: |
           python3 -m unittest tests.test_shared_closure46 -v
           python3 -m deployment.shared_closure46 --runtime /tmp/neonocean-closure46-uninitialized --world-id legacy --world-epoch 1
+      - name: SHARED-001 to 100 aggregate closure ledger
+        run: |
+          python3 -m unittest tests.test_shared_full_gate -v
+          python3 -m deployment.shared_001_100 --progress docs/NEON_SHARED_001_100_PROGRESS.md
       - name: Run feeding and OTA regression tests
         run: python3 -m unittest discover -s tests -v
       - name: Summarize execution evidence
