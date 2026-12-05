@@ -42,6 +42,8 @@ jobs:
         run: |
           python3 -m unittest tests.test_shared_full_gate -v
           python3 -m deployment.shared_001_100 --progress docs/NEON_SHARED_001_100_PROGRESS.md
+      - name: PUSH-001 to 040 business closure
+        run: python3 -m unittest tests.test_push_v1 -v
       - name: Run feeding and OTA regression tests
         run: python3 -m unittest discover -s tests -v
       - name: Summarize execution evidence
