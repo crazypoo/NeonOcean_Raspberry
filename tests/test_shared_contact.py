@@ -136,6 +136,23 @@ class IndependentContactTests(unittest.TestCase):
         b["version"]=5
         with self.assertRaises(ValueError): contact.cooperative_action_deadline(d,b)
 
+    def test_cooperative_defense_roster_binds_threat_and_victim(self):
+        from services import shared_group_decision as decision
+        plan={"version":2,"kind":"hunt","request":"a"*64,"round":{"digest":"b"*64,"term":1,
+            "membershipEpoch":"c"*64,"members":sorted([self.a,self.b])},
+            "issuedAt":1000,"expiresAt":1020,"target":{"owner":self.b,"scope":self.target["scope"],"subject":OTHER,"species":"seal"},
+            "members":sorted([{"owner":self.a,"scope":self.source["scope"],"subject":UID,"species":"orca","role":"lead"},
+                {"owner":self.b,"scope":self.target["scope"],"subject":"00000000-0000-4000-8000-000000000007","species":"orca","role":"pursue"}],
+                key=lambda m:(m["owner"],m["scope"],m["subject"])),
+            "defense":{"protected":OTHER,"threat":UID,"members":[{"owner":self.a,"scope":self.source["scope"],
+                "subject":"00000000-0000-4000-8000-000000000008","species":"humpback_whale","role":"intercept"}]}}
+        self.assertEqual(decision.validate_plan(plan),{self.a:self.source["scope"],self.b:self.target["scope"]})
+        for key in ("protected","threat"):
+            invalid=deepcopy(plan);invalid["defense"][key]="00000000-0000-4000-8000-000000000009"
+            with self.assertRaises(ValueError): decision.validate_plan(invalid)
+        invalid=deepcopy(plan);invalid["defense"]["members"][0]["subject"]=UID
+        with self.assertRaises(ValueError): decision.validate_plan(invalid)
+
     def test_cooperative_transport_reads_committed_action_only(self):
         from unittest.mock import Mock,patch
         from services import shared_contact_link as link,shared_group_decision as decision

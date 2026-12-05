@@ -195,6 +195,7 @@ def issue_cooperative_terminal(store,key,attempt,pins,now):
             proof=cap.signed(COOPERATIVE_TERMINAL_DOMAIN,body,key)
             verify_cooperative_terminal(proof,attempt,pins)
             return proof
+        if b["purpose"]=="guard": return None
         terminal=settlement_evidence(store.db,data,uid,expected,sid)
         if terminal is not None:
             if (terminal.get("version")!=2 or terminal["aggregate"]!=ident

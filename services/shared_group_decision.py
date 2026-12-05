@@ -96,9 +96,18 @@ def _subject(row,*,participant=False):
     return row["owner"],row["scope"],row["subject"]
 
 
+def defensive_members(plan):
+    return plan["defense"]["members"] if plan.get("version")==2 else []
+
+
+def participants(plan):
+    return [*plan["members"],*defensive_members(plan)]
+
+
 def validate_plan(plan):
     fields={"version","kind","round","request","target","members","issuedAt","expiresAt"}
-    if (not isinstance(plan,dict) or set(plan)!=fields or not _integer(plan["version"],1,1)
+    if isinstance(plan,dict) and plan.get("version")==2: fields.add("defense")
+    if (not isinstance(plan,dict) or set(plan)!=fields or not _integer(plan["version"],1,2)
             or not isinstance(plan["kind"],str) or plan["kind"] not in COOPERATIVE_ROLES
             or not wire.hex64(plan["request"]) or not _integer(plan["issuedAt"])
             or not _integer(plan["expiresAt"]) or not 0<plan["expiresAt"]-plan["issuedAt"]<=COOPERATIVE_TTL):
@@ -122,8 +131,22 @@ def validate_plan(plan):
             or sum(m["role"]=="lead" for m in members)!=1
             or len({r[0] for r in ids})<2):
         raise ValueError("cooperative roles")
+    defense_ids=[]
+    if plan["version"]==2:
+        defense=plan["defense"]
+        if (plan["kind"]!="hunt" or not isinstance(defense,dict) or set(defense)!={"protected","threat","members"}
+                or defense["protected"]!=plan["target"]["subject"]
+                or defense["threat"] not in {m["subject"] for m in members}
+                or not isinstance(defense["members"],list) or not 1<=len(defense["members"])<=3
+                or len(members)+len(defense["members"])>16):
+            raise ValueError("cooperative defense threat and protected target")
+        defense_ids=[_subject(m,participant=True) for m in defense["members"]]
+        if (defense_ids!=sorted(defense_ids) or len({r[2] for r in ids+defense_ids+[target]})!=len(ids)+len(defense_ids)+1
+                or any(m["species"]!="humpback_whale" or m["role"] not in ("guard","intercept")
+                       or m["owner"]==target[0] for m in defense["members"])):
+            raise ValueError("cooperative defense remote roster")
     scopes={}
-    for owner,scope,_ in ids+[target]:
+    for owner,scope,_ in ids+defense_ids+[target]:
         if owner not in round_value["members"] or scopes.setdefault(owner,scope)!=scope:
             raise ValueError("cooperative owner scope conflict")
     if plan["kind"]=="hunt":
@@ -155,7 +178,7 @@ def _local_ready(plan,data,auth):
     if scopes.get(owner)!=auth["scope"] or not contact.compatible(data,"capture" if plan["kind"]=="hunt" else "defense"):
         raise ValueError("cooperative local policy or scope")
     local={r["uuid"] for r in data["world"]["creatures"]}
-    for member in [plan["target"],*plan["members"]]:
+    for member in [plan["target"],*participants(plan)]:
         if member["owner"]!=owner:
             if member["subject"] in local:
                 raise ValueError("cooperative duplicate local ownership")
@@ -167,7 +190,8 @@ def _local_ready(plan,data,auth):
             if plan["kind"]=="hunt" and not contact.capture.target_ready(data,row,"orca"):
                 raise ValueError("cooperative target unavailable")
             continue
-        if not contact.actor_ready(data,row,"capture" if plan["kind"]=="hunt" else "defense"):
+        purpose="guard" if member in defensive_members(plan) else "capture" if plan["kind"]=="hunt" else "defense"
+        if not contact.actor_ready(data,row,purpose):
             raise ValueError("cooperative participant unavailable")
         if plan["kind"]=="defense" and row["spec"]["id"]!="humpback_whale" and not (
                 row["spec"].get("school") is True and row["spec"].get("combat",{}).get("defendGroup") is True):
@@ -285,7 +309,7 @@ def capture_admission(db,data,attempt,offer,pins,now):
     auth=resource.enrollment(db)
     plan=verify_plan_event(certificate,auth)
     _fresh(plan,now)
-    if (plan["kind"]!="hunt" or plan["request"]!=offer["id"]
+    if (plan["kind"]!="hunt" or plan["version"]!=1 or plan["request"]!=offer["id"]
             or plan["target"]!={"owner":offer["target"],"scope":offer["targetScope"],
                                 "subject":offer["victim"],"species":offer["targetSpecies"]}
             or offer["source"]==offer["target"] or auth["owner"]!=offer["target"]):
@@ -324,12 +348,13 @@ def verify_action_offer(offer,pins):
     # binds the full certificate; the aggregate writer checks every pin.
     if any(certificate["pins"].get(o)!=p.hex() for o,p in pins.items() if o in (offer["source"],offer["target"])):
         raise ValueError("cooperative offer pinned identity")
-    if (plan["kind"]!="hunt" or offer["purpose"]!="capture" or offer["version"]!=7
+    roster=defensive_members(plan) if offer["purpose"]=="guard" else plan["members"]
+    if (plan["kind"]!="hunt" or offer["purpose"] not in ("capture","guard") or offer["version"]!=7
             or plan["target"]!={"owner":offer["target"],"scope":offer["targetScope"],
                                 "subject":offer["victim"],"species":offer["targetSpecies"]}
             or not plan["issuedAt"]<=offer["issuedAt"]<plan["expiresAt"]
             or not any(m["owner"]==offer["source"] and m["scope"]==offer["sourceScope"]
-                       and m["subject"]==offer["actor"] and m["species"]==offer["actorSpecies"] for m in plan["members"])):
+                       and m["subject"]==offer["actor"] and m["species"]==offer["actorSpecies"] for m in roster)):
         raise ValueError("cooperative offer plan binding")
     return plan
 
@@ -349,11 +374,11 @@ def validate_action_source(db,current,offer,pins,now):
     # own action. Validate only this actor's readiness here; the aggregate
     # writer validates the complete roster and target-local readiness.
     local={r["uuid"] for r in current["world"]["creatures"]}
-    for m in [plan["target"],*plan["members"]]:
+    for m in [plan["target"],*participants(plan)]:
         if m["owner"]!=auth["owner"] and m["subject"] in local:
             raise ValueError("cooperative source duplicate local ownership")
     row=contact.resident(current,offer["actor"],offer["actorSpecies"])
-    if not contact.compatible(current,"capture") or not contact.actor_ready(current,row,"capture"):
+    if not contact.compatible(current,offer["purpose"]) or not contact.actor_ready(current,row,offer["purpose"]):
         raise ValueError("cooperative source actor unavailable")
     # Persisted source debit is unique even if a new offer nonce or a
     # different transaction ID is supplied after archive or restart.
@@ -378,7 +403,7 @@ def action_bundle(certificate,actions,pins,*,now=None,auth=None):
     if plan["kind"]!="hunt": raise ValueError("cooperative action hunt required")
     if now is not None: _fresh(plan,now)
     target=plan["target"]["owner"]
-    members={m["subject"]:m for m in plan["members"] if m["owner"]!=target}
+    members={m["subject"]:m for m in participants(plan) if m["owner"]!=target}
     if not isinstance(actions,dict) or set(actions)!=set(members):
         raise ValueError("cooperative action set incomplete")
     result=[];ids=set()
@@ -394,12 +419,17 @@ def action_bundle(certificate,actions,pins,*,now=None,auth=None):
                 or (now is not None and not d["at"]<=now<min(plan["expiresAt"],d["at"]+contact.CONTACT_TTL))):
             raise ValueError("cooperative action exact participant binding")
         ids.add(b["id"])
-        result.append({"owner":member["owner"],"scope":member["scope"],"subject":subject,
+        is_guard=member in defensive_members(plan)
+        if b["purpose"]!=("guard" if is_guard else "capture"):
+            raise ValueError("cooperative paid role mismatch")
+        row={"owner":member["owner"],"scope":member["scope"],"subject":subject,
             "role":member["role"],"actionId":b["id"],"actionDigest":cap.hash_value(d),
-            "shareId":cap.hash_value({"domain":"cooperative-meal-share-v1","request":plan["request"],
-                "owner":member["owner"],"scope":member["scope"],"subject":subject}),
-            "power":d["strikePower"],"side":contact.seam(b["source"],b["target"]),
-            "contactY":d["position"][1]})
+            "power":d["guardPower"] if is_guard else d["strikePower"],"side":contact.seam(b["source"],b["target"]),
+            "contactY":d["position"][1]}
+        if not is_guard:
+            row["shareId"]=cap.hash_value({"domain":"cooperative-meal-share-v1","request":plan["request"],
+                "owner":member["owner"],"scope":member["scope"],"subject":subject})
+        result.append(row)
     return result
 
 
@@ -407,13 +437,17 @@ def actions_event(certificate,actions,pins):
     plan=certificate["plan"]
     remote=action_bundle(certificate,actions,pins)
     id=cap.hash_value({"domain":"cooperative-actions-journal-v1","request":plan["request"]})
-    return {"id":id,"kind":COOPERATIVE_ACTIONS_KIND,"subject":"cooperative:"+id,
-            "plan":plan,"certificate":certificate,"actions":actions,"remote":remote,
+    value={"id":id,"kind":COOPERATIVE_ACTIONS_KIND,"subject":"cooperative:"+id,
+            "plan":plan,"certificate":certificate,"actions":actions,"remote":[r for r in remote if "shareId" in r],
             "pins":certificate["pins"]}
+    if plan["version"]==2: value["defenders"]=[r for r in remote if "shareId" not in r]
+    return value
 
 
 def verify_actions_event(value,auth=None,approved_pins=None):
-    if (not isinstance(value,dict) or set(value)!={"id","kind","subject","plan","certificate","actions","remote","pins"}
+    fields={"id","kind","subject","plan","certificate","actions","remote","pins"}
+    if isinstance(value,dict) and value.get("plan",{}).get("version")==2: fields.add("defenders")
+    if (not isinstance(value,dict) or set(value)!=fields
             or value["kind"]!=COOPERATIVE_ACTIONS_KIND):
         raise ValueError("cooperative action journal shape")
     if value["pins"]!=value["certificate"]["pins"] or value["plan"]!=value["certificate"]["plan"]:
@@ -434,7 +468,7 @@ def actions_candidate(current,event):
     from copy import deepcopy
     plan=event["plan"];target=plan["target"];remote=event["remote"]
     local=sorted(m["subject"] for m in plan["members"] if m["owner"]==target["owner"])
-    if not remote or len(local)>3 or len({r["side"] for r in remote})!=1:
+    if not remote or len(local)>3 or len({r["side"] for r in remote+event.get("defenders",[])})!=1:
         raise ValueError("cooperative encounter exceeds local reach")
     lead=next((r for r in remote if r["role"]=="lead"),remote[0])
     expires=min([plan["expiresAt"]]+[min(p["body"]["at"]+contact.CONTACT_TTL,
@@ -450,6 +484,9 @@ def actions_candidate(current,event):
         "cooperative":{"certificate":event["certificate"]["id"],"planDigest":cap.hash_value(plan),
             "localMembers":local,"expiresAt":expires},
         "aggregate":event["id"],"remoteParticipants":remote}
+    if plan["version"]==2:
+        c["sharedCapture"]["defenseParticipants"]=event["defenders"]
+        c["sharedCapture"]["defenseThreat"]=plan["defense"]["threat"]
     after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
     return after
 

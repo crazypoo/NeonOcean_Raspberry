@@ -24,6 +24,12 @@ def strike_power(row):
         raise ValueError("capture source boldness")
     return 8.0+8.0*float(value)
 
+def guard_power(row):
+    # Bounded protective-interception strength derived from the exact
+    # paid source head; independent of any invented remote health changes.
+    return .08+.22*((strike_power(row)-8.)/8.)
+
+
 def admit(data,row,d,b,now,*,cooperative=None):
     if not target_ready(data,row,b["actorSpecies"]): return data,"miss"
     result=deepcopy(data);result.pop("commitJournal",None)
@@ -142,12 +148,18 @@ def validate_execution(current,after,event):
                 raise ValueError("native aggregate action evidence binding")
         elif "sharedAggregate" in e or "sharedRemoteParticipants" in e:
             raise ValueError("native aggregate evidence without intent")
+        remote_guards=intent.get("defenseParticipants",[])
         if outcome=="not_executed":
             if (not aggregate or e.get("sharedCancelReason")!="native_admission_rejected"
                     or any(k in e for k in ("sharedStrike","sharedMeal","sharedMeals","sharedAggregateSettlement","sharedDefense","sharedCooperation"))):
                 raise ValueError("cooperative cancellation evidence")
             seen.add(uid)
             continue
+        if remote_guards:
+            if (e.get("sharedDefenseParticipants")!=remote_guards or e.get("sharedDefenseThreat")!=intent["defenseThreat"]):
+                raise ValueError("native cooperative defense intent binding")
+        elif "sharedDefenseParticipants" in e or "sharedCounter" in e:
+            raise ValueError("native defense without authorization")
         cooperation=e.get("sharedCooperation")
         max_damage=16.0
         if cooperation is not None:
@@ -191,13 +203,33 @@ def validate_execution(current,after,event):
             # can die later in the same simulation interval; it must never
             # be a forged or exported remote identity.
             local={c["uuid"]:c for c in current["world"]["creatures"]}
-            if any(m not in local for m in members):
+            remote_ids={r["subject"] for r in remote_guards}
+            if remote_guards and set(members)!=remote_ids: raise ValueError("native exact defense roster")
+            if any(m not in local and m not in remote_ids for m in members):
                 raise ValueError("native capture defense member not local")
             prey=local[uid]
             for m in members:
+                if m in remote_ids: continue
                 c=local[m];spec=c["spec"]
                 if spec["id"]!="humpback_whale" and not (spec["id"]==prey["spec"]["id"] and spec.get("school") is True and spec.get("combat",{}).get("defendGroup") is True):
                     raise ValueError("native capture defense species")
+        if remote_guards:
+            if defense is None or not math.isclose(defense["appliedDamage"],defense["unguardedDamage"]*(1-min(.65,sum(r["power"] for r in remote_guards))),rel_tol=0,abs_tol=1e-9):
+                raise ValueError("native defense actual reduction")
+            counter=e.get("sharedCounter")
+            threat=intent["defenseThreat"]
+            counter_expected=(cooperation is not None and threat in cooperation["members"]
+                              and any(r["role"]=="intercept" for r in remote_guards))
+            if counter_expected!=(counter is not None): raise ValueError("native counter authority")
+            if counter is not None:
+                if (not isinstance(counter,dict) or set(counter)!={"subject","before","after"} or counter["subject"]!=threat
+                        or any(type(counter[k]) not in (int,float) or not math.isfinite(counter[k]) for k in ("before","after"))
+                        or not 0<=counter["after"]<=counter["before"]<=100):
+                    raise ValueError("native counter vitality")
+                prevented=sum(r["units"] for r in e["sharedStrike"]["defenses"])/1000000.
+                expected=max(min(counter["before"],45.),counter["before"]-min(4.,prevented*.5))
+                if not math.isclose(counter["after"],expected,rel_tol=0,abs_tol=1e-6):
+                    raise ValueError("native counter applied damage")
         if "sharedStrike" in e:
             validate_strike(e["sharedStrike"],intent,cooperation,defense,outcome)
         elif intent.get("strikeABI")==1:

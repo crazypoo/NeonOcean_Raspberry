@@ -199,12 +199,15 @@ struct CaptureStrikeReceipt {
     std::vector<ContributionReceipt> contributions,defenses;
     std::map<std::string,double> energy;
     int64_t local_nutrition_units=-1;
+    std::string counter_subject;
+    double counter_before=0,counter_after=0;
 };
 inline bool capture_strike_transaction(VitalState &v,const std::string &target,double health,double stress,
     const std::vector<CaptureStrikeActor> &remote,const std::vector<CaptureStrikeActor> &hunters,
-    const std::vector<CaptureStrikeActor> &guards,double scarcity,CaptureStrikeReceipt &receipt){
+    const std::vector<CaptureStrikeActor> &guards,double scarcity,CaptureStrikeReceipt &receipt,
+    const std::vector<CaptureStrikeActor> &remote_guards={},const std::string &counter_target={}){
     if(!v.ready||!capture_subject(target)||remote.empty()||remote.size()+hunters.size()>16||
-       hunters.size()>3||guards.size()>3||!std::isfinite(scarcity)||scarcity<.2||scarcity>1||
+       hunters.size()>3||guards.size()+remote_guards.size()>3||remote.size()+hunters.size()+remote_guards.size()>16||!std::isfinite(scarcity)||scarcity<.2||scarcity>1||
        !std::isfinite(health)||health<=0||health>100||!std::isfinite(stress)||stress<0||stress>100)return false;
     auto prey=v.rows.find(target);
     if(prey==v.rows.end()||prey->second.vital[0]!=health||prey->second.vital[2]!=stress)return false;
@@ -235,6 +238,14 @@ inline bool capture_strike_transaction(VitalState &v,const std::string &target,d
         if(!std::isfinite(a.power)||a.power<.08||a.power>.30||!pay(a,5))return false;
         reduction+=a.power;guard_weights[a.subject]=uint64_t(std::llround(a.power*1000000));
     }
+    // Remote guard cost was paid by its own owner and validated by the
+    // V2 action bundle. Never create a remote VitalState row.
+    for(const auto &a:remote_guards){
+        if(!capture_subject(a.subject)||!seen.insert(a.subject).second||v.rows.count(a.subject)||
+           !std::isfinite(a.power)||a.power<.08||a.power>.30)return false;
+        reduction+=a.power;guard_weights[a.subject]=uint64_t(std::llround(a.power*1000000));
+    }
+    if(!counter_target.empty()&&(remote_guards.empty()||!local_weights.count(counter_target)))return false;
     const double base=std::min(16.0,remote_power)*scarcity;
     out.before=health;out.unguarded=base*(hunters.empty()?1.0:1.4);
     out.applied=out.unguarded*(1-std::min(.65,reduction));
@@ -248,11 +259,17 @@ inline bool capture_strike_transaction(VitalState &v,const std::string &target,d
        (!hunters.empty()&&!capture_apportion(local_units,local_weights,local)))return false;
     for(const auto &r:assigned)out.contributions.push_back({r.first,r.second});
     for(const auto &r:local)out.contributions.push_back({r.first,r.second});
-    if(!guards.empty()){
+    if(!guard_weights.empty()){
         const uint64_t prevented=uint64_t(std::llround(std::max(0.0,std::min(health,out.unguarded)-(health-out.after))*1000000));
         std::map<std::string,uint64_t> guarded;
         if(!capture_apportion(prevented,guard_weights,guarded))return false;
         for(const auto &r:guarded)out.defenses.push_back({r.first,r.second});
+        if(!counter_target.empty()){
+            out.counter_subject=counter_target;
+            out.counter_before=next.rows.at(counter_target).vital[0];
+            out.counter_after=next.commit(counter_target,0,out.counter_before,1,std::min(4.,double(prevented)/2000000.),45.);
+            if(out.counter_after<0)return false;
+        }
     }
     if(prey->second.has_physiology){
         std::map<std::string,uint64_t> damage,entitlements;

@@ -36,6 +36,30 @@ int main(){
         assert(receipt.defenses[0].applied_damage_units==4200000);
         assert(!capture_strike_transaction(v,prey,20,10,r,h,g,1,receipt));
     }
+    // Remote guards contribute only measured prevention. Counter damage
+    // is committed on a local attacker; no remote resident is fabricated.
+    {
+        const std::string prey="00000000-0000-4000-8000-000000000001",
+            local="00000000-0000-4000-8000-000000000002",
+            remote="00000000-0000-4000-8000-000000000003",
+            guard1="00000000-0000-4000-8000-000000000004",
+            guard2="00000000-0000-4000-8000-000000000005";
+        VitalState v;std::string ids[]={prey,local};
+        double rows[]={30,50,10,50,90,80,10,50};
+        assert(v.sync(ids,rows,2));
+        CaptureStrikeReceipt receipt;
+        std::vector<CaptureStrikeActor> r={{remote,12,0}},h={{local,2,80}},
+            g={{guard1,.25,0},{guard2,.25,0}};
+        assert(!capture_strike_transaction(v,prey,30,10,r,h,{},1,receipt,g,remote));
+        auto bad=g;bad[1].subject=remote;
+        assert(!capture_strike_transaction(v,prey,30,10,r,h,{},1,receipt,bad,local));
+        assert(v.rows.at(prey).vital[0]==30&&v.rows.at(local).vital[1]==80);
+        assert(capture_strike_transaction(v,prey,30,10,r,h,{},1,receipt,g,local));
+        assert(std::abs(receipt.after-21.6)<1e-9&&receipt.defenses.size()==2);
+        assert(receipt.defenses[0].applied_damage_units+receipt.defenses[1].applied_damage_units==8400000);
+        assert(receipt.counter_subject==local&&receipt.counter_before==90&&receipt.counter_after==86);
+        assert(v.rows.size()==2&&v.rows.at(local).vital[0]==86&&v.rows.at(local).vital[1]==76);
+    }
     // Three independent owners, two remote subjects, real numeric death.
     {
         const std::string prey="00000000-0000-4000-8000-000000000001",

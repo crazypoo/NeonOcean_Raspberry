@@ -838,6 +838,27 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			cancel_shared_aggregate(sim,c,hint)
 			continue
 		var guards:Array[Dictionary]=combat.shared_guard_members(c,live,self,sim)
+		var remote_guards:Array=[]
+		var counter_target:String=""
+		if hint.has("defenseParticipants"):
+			# A certified defensive roster must not be silently replaced by
+			# arbitrary local guards or an unpaid remote participant.
+			guards=[]
+			var valid_guards:bool=true
+			var intercept:bool=false
+			for defender in hint.defenseParticipants:
+				if defender.get("side")!=side or absf(c.pos.y-float(defender.get("contactY",99999.0)))>65.0:
+					valid_guards=false
+					break
+				remote_guards.append({"subject":defender.subject,"power":float(defender.power)})
+				intercept=intercept or defender.role=="intercept"
+			if not valid_guards or remote_guards.is_empty():
+				cancel_shared_aggregate(sim,c,hint)
+				continue
+			if intercept:
+				for member in members:
+					if member.uuid==hint.defenseThreat:
+						counter_target=str(member.uuid)
 		# One atomic native vitality transaction, not a series of fallback writes.
 		if sim.graph_kernel==null or not sim.graph_kernel.has_method("shared_capture_strike") or sim.vitals_kernel!=sim.graph_kernel:
 			cancel_shared_aggregate(sim,c,hint)
@@ -849,7 +870,7 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		for guard in guards:
 			guard_rows.append({"subject":guard.uuid,"power":clampf(combat.power(guard)*0.18,0.08,0.30),"energy":float(guard.energy)})
 		var strike:Dictionary=sim.graph_kernel.shared_capture_strike(str(c.uuid),float(c.health),float(c.stress),
-			remote_rows,hunter_rows,guard_rows,scarcity_factor(count))
+			remote_rows,hunter_rows,guard_rows,scarcity_factor(count),remote_guards,counter_target)
 		if strike.is_empty():
 			cancel_shared_aggregate(sim,c,hint)
 			continue
@@ -880,9 +901,27 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 				participants.append(str(member.uuid))
 			evidence["sharedCooperation"]={"members":participants,"teamSize":participants.size()+remote_rows.size(),"unguardedDamage":strike.unguarded}
 			cooperative_captures+=1
-		if not guards.is_empty():
+		if not guards.is_empty() or not remote_guards.is_empty():
 			var paid:Array[String]=combat.publish_shared_guards(guards,strike.energy,clock)
+			for defender in remote_guards:
+				paid.append(str(defender.subject))
 			evidence["sharedDefense"]={"members":paid,"unguardedDamage":strike.unguarded,"appliedDamage":strike.applied}
+		if not remote_guards.is_empty():
+			evidence["sharedDefenseParticipants"]=hint.defenseParticipants.duplicate(true)
+			evidence["sharedDefenseThreat"]=hint.defenseThreat
+		if strike.has("counter"):
+			var counter:Dictionary=strike.counter
+			var attacker:Dictionary=live[counter.subject]
+			attacker.health=float(counter.after)
+			var counter_damage:float=float(counter.before)-float(counter.after)
+			var attacker_history:Dictionary=Health.ledger(attacker)
+			attacker_history.damage.combat=minf(Health.MAX_TOTAL,float(attacker_history.damage.get("combat",0.0))+counter_damage)
+			attacker_history.burden.combat=minf(100.0,float(attacker_history.burden.get("combat",0.0))+counter_damage)
+			attacker_history.last="combat"
+			combat.retreat(attacker,c,clock)
+			hunt_targets.erase(attacker.uuid)
+			pack_targets.erase(attacker.uuid)
+			evidence["sharedCounter"]=counter.duplicate(true)
 		if float(c.health)<=0.0:
 			# The native death creates the only transferable material. Bind
 			# its retained carcass to the original predator and owner scopes.
