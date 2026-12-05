@@ -48,8 +48,15 @@ def inspect(master,peer_pins):
         live={r["uuid"] for r in snapshot["data"]["world"]["creatures"]}
         lineage=snapshot["data"]["life"]["lineage"]
         from . import shared_resource_journal as resource, shared_contact as contact
-        rows=[];health=[];resource_rows=[];contact_rows=[]
+        rows=[];health=[];resource_rows=[];contact_rows=[];cooperative_rows=[]
+        from . import shared_group_decision as cooperative
         for id,kind,uid,digest,*generation in log:
+            if kind==cooperative.COOPERATIVE_KIND:
+                event=v2.existing(store.db,id,kind)
+                plan=cooperative.verify_plan_event(event,authority,pins)
+                cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
+                                         "planDigest":cap.hash_value(plan),"digest":digest,"writes":False})
+                continue
             if kind in contact.KINDS:
                 from . import shared_resource_archive as archive
                 raw=archive.lookup(store.db,v2.TABLE,id)[0]
@@ -119,6 +126,7 @@ def inspect(master,peer_pins):
                 "writes":False,"recoveryAllowed":False}
         if resource_rows: result["resourceEvents"]=resource_rows
         if contact_rows: result["contactEvents"]=contact_rows
+        if cooperative_rows: result["cooperativeEvidence"]=cooperative_rows
     finally: store.close()
     if worlds.context()!=scope or worlds.transitioning(): raise ValueError("v2 audit activation changed")
     return result

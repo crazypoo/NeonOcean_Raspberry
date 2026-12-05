@@ -71,3 +71,220 @@ def verify_certificate(value,votes,pins,now):
         body=read_vote(proof,owner,pins,value["round"],now)
         if body["decision"]!=value: raise ValueError("shared group endorsement certificate mismatch")
     return {"decision":value,"votes":votes,"writes":False}
+
+# Multi-owner encounter certificates share the existing V2 snapshot journal.
+# They are retained evidence only: no steering, strike, reservation, escrow,
+# or native execution is authorized by a cooperative_plan record.
+COOPERATIVE_KIND="cooperative_plan"
+COOPERATIVE_DOMAIN="shared-cooperative-owner-approval-v1"
+COOPERATIVE_LIMIT=256
+COOPERATIVE_ROLES={"hunt":("lead","pursue","block"),"defense":("lead","guard","intercept")}
+COOPERATIVE_TTL=20
+
+
+def _integer(value,low=0,high=2**53-1):
+    return type(value) is int and low<=value<=high
+
+
+def _subject(row,*,participant=False):
+    fields={"owner","scope","subject","species"}|({"role"} if participant else set())
+    if (not isinstance(row,dict) or set(row)!=fields
+            or not wire.hex64(row["owner"]) or not wire.hex64(row["scope"])
+            or not contact.uid(row["subject"]) or not isinstance(row["species"],str)
+            or not 1<=len(row["species"])<=64):
+        raise ValueError("cooperative subject identity")
+    return row["owner"],row["scope"],row["subject"]
+
+
+def validate_plan(plan):
+    fields={"version","kind","round","request","target","members","issuedAt","expiresAt"}
+    if (not isinstance(plan,dict) or set(plan)!=fields or not _integer(plan["version"],1,1)
+            or not isinstance(plan["kind"],str) or plan["kind"] not in COOPERATIVE_ROLES
+            or not wire.hex64(plan["request"]) or not _integer(plan["issuedAt"])
+            or not _integer(plan["expiresAt"]) or not 0<plan["expiresAt"]-plan["issuedAt"]<=COOPERATIVE_TTL):
+        raise ValueError("cooperative plan shape")
+    round_value=plan["round"]
+    if (not isinstance(round_value,dict) or set(round_value)!={"digest","term","membershipEpoch","members"}
+            or not wire.hex64(round_value["digest"]) or not wire.hex64(round_value["membershipEpoch"])
+            or not _integer(round_value["term"],1) or not isinstance(round_value["members"],list)
+            or not 2<=len(round_value["members"])<=wire.MAX_PEERS+1
+            or not all(wire.hex64(o) for o in round_value["members"])
+            or round_value["members"]!=sorted(set(round_value["members"]))):
+        raise ValueError("cooperative topology identity")
+    target=_subject(plan["target"])
+    members=plan["members"]
+    if not isinstance(members,list) or not 2<=len(members)<=16:
+        raise ValueError("cooperative member budget")
+    ids=[_subject(m,participant=True) for m in members]
+    if ids!=sorted(ids) or len({r[2] for r in ids+[target]})!=len(ids)+1:
+        raise ValueError("cooperative duplicate or noncanonical member")
+    if (any(m["role"] not in COOPERATIVE_ROLES[plan["kind"]] for m in members)
+            or sum(m["role"]=="lead" for m in members)!=1
+            or len({r[0] for r in ids})<2):
+        raise ValueError("cooperative roles")
+    scopes={}
+    for owner,scope,_ in ids+[target]:
+        if owner not in round_value["members"] or scopes.setdefault(owner,scope)!=scope:
+            raise ValueError("cooperative owner scope conflict")
+    if plan["kind"]=="hunt":
+        from .shared_boundary_encounter import PURSUIT_PREY
+        if plan["target"]["species"] not in PURSUIT_PREY or any(m["species"]!="orca" for m in members):
+            raise ValueError("cooperative capture species")
+    elif any(m["species"] not in ("humpback_whale",plan["target"]["species"]) for m in members):
+        raise ValueError("cooperative defense species")
+    return scopes
+
+
+def _fresh(plan,now):
+    if not contact.numeric(now,plan["issuedAt"],plan["expiresAt"]) or now>=plan["expiresAt"]:
+        raise ValueError("cooperative plan expired")
+
+
+def approval_body(plan,owner,head,snapshot_digest,approved_at):
+    scopes=validate_plan(plan)
+    if owner not in scopes or not _integer(head,1) or not wire.hex64(snapshot_digest):
+        raise ValueError("cooperative approval identity")
+    _fresh(plan,approved_at)
+    return {"version":1,"owner":owner,"scope":scopes[owner],"planDigest":cap.hash_value(plan),
+            "head":head,"snapshotDigest":snapshot_digest,"approvedAt":approved_at}
+
+
+def _local_ready(plan,data,auth):
+    scopes=validate_plan(plan)
+    owner=auth["owner"]
+    if scopes.get(owner)!=auth["scope"] or not contact.compatible(data,"capture" if plan["kind"]=="hunt" else "defense"):
+        raise ValueError("cooperative local policy or scope")
+    local={r["uuid"] for r in data["world"]["creatures"]}
+    for member in [plan["target"],*plan["members"]]:
+        if member["owner"]!=owner:
+            if member["subject"] in local:
+                raise ValueError("cooperative duplicate local ownership")
+            continue
+        is_target=member is plan["target"]
+        row=contact.resident(data,member["subject"],member["species"],
+                             capture_target=is_target and plan["kind"]=="hunt")
+        if is_target:
+            if plan["kind"]=="hunt" and not contact.capture.target_ready(data,row,"orca"):
+                raise ValueError("cooperative target unavailable")
+            continue
+        if not contact.actor_ready(data,row,"capture" if plan["kind"]=="hunt" else "defense"):
+            raise ValueError("cooperative participant unavailable")
+        if plan["kind"]=="defense" and row["spec"]["id"]!="humpback_whale" and not (
+                row["spec"].get("school") is True and row["spec"].get("combat",{}).get("defendGroup") is True):
+            raise ValueError("cooperative defender species policy")
+
+
+def approve_plan(store,key,pins,plan,current_round,now):
+    """Sign exact owner-local opening head; this is not a durable vote lock."""
+    import json
+    from . import shared_v2_store as v2
+    auth=v2.guard(store.root,store.db)
+    owner=wire.identity(keys.public_key(key))
+    if owner!=auth["owner"] or pins.get(owner)!=keys.public_key(key) or plan["round"]!=current_round:
+        raise ValueError("cooperative approval owner or round")
+    sid,raw,digest=v2.head(store.db)
+    _local_ready(plan,json.loads(raw),auth)
+    return cap.signed(COOPERATIVE_DOMAIN,approval_body(plan,owner,sid,digest,now),key)
+
+
+def plan_event(plan,votes,pins):
+    scopes=validate_plan(plan)
+    if not isinstance(votes,dict) or set(votes)!=set(scopes) or not set(scopes)<=set(pins):
+        raise ValueError("cooperative missing owner approval")
+    id=cap.hash_value({"domain":"cooperative-plan-journal-v1","request":plan["request"]})
+    value={"id":id,"kind":COOPERATIVE_KIND,"subject":"cooperative:"+id,"plan":plan,
+           "votes":votes,"pins":{o:pins[o].hex() for o in sorted(scopes)}}
+    verify_plan_event(value)
+    return value
+
+
+def verify_plan_event(value,auth=None,approved_pins=None):
+    if (not isinstance(value,dict) or set(value)!={"id","kind","subject","plan","votes","pins"}
+            or value["kind"]!=COOPERATIVE_KIND):
+        raise ValueError("cooperative journal shape")
+    plan=value["plan"];scopes=validate_plan(plan)
+    id=cap.hash_value({"domain":"cooperative-plan-journal-v1","request":plan["request"]})
+    if value["id"]!=id or value["subject"]!="cooperative:"+id:
+        raise ValueError("cooperative journal identity")
+    if (not isinstance(value["votes"],dict) or not isinstance(value["pins"],dict)
+            or set(value["votes"])!=set(scopes) or set(value["pins"])!=set(scopes)):
+        raise ValueError("cooperative incomplete certificate")
+    pins={}
+    for owner,encoded in value["pins"].items():
+        if not wire.hex64(encoded): raise ValueError("cooperative pin encoding")
+        pub=bytes.fromhex(encoded)
+        if wire.identity(pub)!=owner or approved_pins is not None and approved_pins.get(owner)!=pub:
+            raise ValueError("cooperative pin identity")
+        pins[owner]=pub
+    for owner,proof in value["votes"].items():
+        body=cap.verify(COOPERATIVE_DOMAIN,proof,owner,pins)
+        if not isinstance(body,dict) or set(body)!={"version","owner","scope","planDigest","head","snapshotDigest","approvedAt"}:
+            raise ValueError("cooperative approval shape")
+        if body!=approval_body(plan,owner,body["head"],body["snapshotDigest"],body["approvedAt"]):
+            raise ValueError("cooperative approval binding")
+    if auth is not None and (scopes.get(auth["owner"])!=auth["scope"]
+            or value["pins"].get(auth["owner"])!=auth["public"]):
+        raise ValueError("cooperative journal local authority")
+    return plan
+
+
+def validate_plan_commit(db,current,after,event,now):
+    from . import shared_resource_journal as resource, shared_v2_store as v2
+    auth=resource.enrollment(db)
+    plan=verify_plan_event(event,auth)
+    _fresh(plan,now)
+    if current!=after:
+        raise ValueError("cooperative certificate cannot change ecology")
+    sid,_,digest=v2.head(db)
+    approval=event["votes"][auth["owner"]]["body"]
+    if approval["head"]!=sid or approval["snapshotDigest"]!=digest or approval["approvedAt"]>now:
+        raise ValueError("cooperative approval stale local head")
+    if any(proof["body"]["approvedAt"]>now for proof in event["votes"].values()):
+        raise ValueError("cooperative future approval")
+    _local_ready(plan,current,auth)
+
+
+def prepare_plan(store,plan,votes,pins,current_round,now):
+    """Detached candidate for the existing fenced writer, not a live mailbox."""
+    from . import shared_v2_store as v2
+    auth=v2.guard(store.root,store.db)
+    event=plan_event(plan,votes,pins)
+    verify_plan_event(event,auth,pins)
+    old=v2.existing(store.db,event["id"],COOPERATIVE_KIND)
+    if old is not None:
+        if old!=event: raise ValueError("cooperative request replay conflict")
+        return None,old
+    if plan["round"]!=current_round: raise ValueError("cooperative round changed")
+    current=store.load()["data"]
+    validate_plan_commit(store.db,current,current,event,now)
+    return current,event
+
+
+def allocation_preview(plan,total_units,contributions):
+    """Integer weighted per-participant shares, never a credit authorization.
+
+    Inputs must ultimately come from a native execution receipt. This preview
+    deliberately does not claim they are measured or grant a ledger write.
+    """
+    validate_plan(plan)
+    if plan["kind"]!="hunt" or not _integer(total_units) or not isinstance(contributions,dict):
+        raise ValueError("cooperative allocation shape")
+    members=plan["members"]
+    subjects={m["subject"] for m in members}
+    if set(contributions)!=subjects or not all(_integer(w) for w in contributions.values()):
+        raise ValueError("cooperative contribution mismatch")
+    denominator=sum(contributions.values())
+    if not denominator and total_units:
+        raise ValueError("cooperative allocation without contribution")
+    rows=[];remainders=[]
+    for member in members:
+        uid=member["subject"]
+        units,remainder=divmod(total_units*contributions[uid],denominator) if denominator else (0,0)
+        share=cap.hash_value({"domain":"cooperative-meal-share-v1","request":plan["request"],
+                             "owner":member["owner"],"scope":member["scope"],"subject":uid})
+        rows.append({"id":share,"owner":member["owner"],"scope":member["scope"],"subject":uid,"units":units})
+        remainders.append(remainder)
+    missing=total_units-sum(r["units"] for r in rows)
+    for i in sorted(range(len(rows)),key=lambda i:(-remainders[i],i))[:missing]:
+        rows[i]["units"]+=1
+    return {"planDigest":cap.hash_value(plan),"totalUnits":total_units,"shares":rows,"writes":False}

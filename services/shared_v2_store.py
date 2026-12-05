@@ -56,16 +56,24 @@ def events(db,*,verify_resources=True):
     """
     from . import shared_resource_archive as archive
     rows=archive.logical_rows(db,TABLE)
-    resident_count=resource_count=contact_count=0
+    resident_count=resource_count=contact_count=cooperative_count=0
     from . import shared_contact as contact
-    from . import shared_resource_journal as resource
+    from . import shared_resource_journal as resource, shared_group_decision as cooperative
     records={};summary=[];resources={};meal_groups={};resource_auth=None;cold_groups={};contacts={};cold_contacts={};previous=None
     for id,kind,uid,raw,digest,cold in rows:
         if previous==id: raise ValueError("v2 duplicate retained journal id")
         previous=id
         if (cold==1 and kind not in resource.KINDS) or (cold==2 and kind not in archive.RESIDENT_KINDS) or (cold==3 and kind not in contact.KINDS): raise ValueError("v2 archive kind")
-        if kind not in ("export","import","refusal","refund",*resource.KINDS,*contact.KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
+        if kind not in ("export","import","refusal","refund",*resource.KINDS,*contact.KINDS,cooperative.COOPERATIVE_KIND) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
+        if kind==cooperative.COOPERATIVE_KIND:
+            cooperative_count+=1
+            value=json.loads(raw)
+            if (cold or cooperative_count>cooperative.COOPERATIVE_LIMIT or uid!="cooperative:"+id
+                    or tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid)):
+                raise ValueError("cooperative retained journal integrity")
+            if verify_resources: cooperative.verify_plan_event(value,resource.enrollment(db))
+            summary.append([id,kind,uid,digest]);continue
         if kind in contact.KINDS:
             if not cold: contact_count+=1
             value=json.loads(raw)
@@ -101,7 +109,7 @@ def events(db,*,verify_resources=True):
         summary.append([id,kind,uid,digest,generation] if generation else [id,kind,uid,digest])
     subjects={}
     for row in summary:
-        if row[1] not in (*resource.KINDS,*contact.KINDS):
+        if row[1] not in (*resource.KINDS,*contact.KINDS,cooperative.COOPERATIVE_KIND):
             subjects.setdefault(row[2],[]).append(row)
     archive.verify_closed(cold_groups)
     contact.verify_groups(contacts)
@@ -775,7 +783,7 @@ def resource_capacity(log,db=None):
     return sum(counts.values()),pending
 
 
-def validate_save(db,data,event):
+def validate_save(db,data,event,*,now=None):
     log=events(db,verify_resources=False)
     current=json.loads(head(db)[1])
     if event is None:
@@ -796,7 +804,13 @@ def validate_save(db,data,event):
     if event is None: return
     if any(event["id"]==r[0] for r in log):
         raise ValueError("v2 subject or transaction already used")
-    from . import shared_resource_journal as resource, shared_contact as contact
+    from . import shared_resource_journal as resource, shared_contact as contact, shared_group_decision as cooperative
+    if event["kind"]==cooperative.COOPERATIVE_KIND:
+        if sum(r[1]==cooperative.COOPERATIVE_KIND for r in log)>=cooperative.COOPERATIVE_LIMIT:
+            raise ValueError("cooperative retained certificate capacity")
+        no_resurrection(data,log)
+        cooperative.validate_plan_commit(db,current,data,event,now)
+        return
     if event["kind"] in contact.KINDS:
         no_resurrection(data,log)
         request_id=event["attempt"]["body"]["offer"]["body"]["id"]
@@ -854,8 +868,8 @@ def append(db,event,sid,data,stamp):
     if event is None: return
     raw=tx.canonical(event)
     if len(raw)>cap.LIMIT*2: raise ValueError("v2 journal event size")
-    from . import shared_resource_journal as resource, shared_contact as contact
-    if event["kind"] in (*resource.KINDS,*contact.KINDS):
+    from . import shared_resource_journal as resource, shared_contact as contact, shared_group_decision as cooperative
+    if event["kind"] in (*resource.KINDS,*contact.KINDS,cooperative.COOPERATIVE_KIND):
         db.execute("INSERT INTO "+TABLE+" VALUES(?,?,?,?,?)",(event["id"],event["kind"],event["subject"],raw,sha(raw)))
         db.execute("INSERT OR REPLACE INTO metadata VALUES(\'migration_floor\',?)",(str(sid),))
         return

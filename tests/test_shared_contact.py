@@ -67,6 +67,52 @@ class IndependentContactTests(unittest.TestCase):
             return event
         finally: store.close()
 
+    def test_cooperative_certificate_fenced_journal_and_replay(self):
+        from services import shared_group_decision as group, shared_v2_capsule as cap
+        third_key,third,third_pub=keys.device(self.root/"c")
+        pins={**self.pins,third:third_pub}
+        store=WorldStore(self.dst)
+        try:
+            current=store.load()
+            enabled=deepcopy(current["data"])
+            enabled["life"]["natural_death"]=True
+            enabled["ecology"]["lethal_predation"]=True
+            store.save(enabled,now=1001,expected_head=current["snapshotId"])
+            opening=store.load()
+            round_value={"digest":"f"*64,"membershipEpoch":"e"*64,"term":1,
+                         "members":sorted(pins)}
+            plan={"version":1,"kind":"hunt","round":round_value,"request":"d"*64,
+                  "target":{"owner":self.b,"scope":self.target["scope"],"subject":OTHER,"species":"seal"},
+                  "members":sorted([{"owner":self.a,"scope":self.source["scope"],"subject":UID,"species":"orca","role":"lead"},
+                      {"owner":third,"scope":"c"*64,"subject":"00000000-0000-4000-8000-000000000003",
+                       "species":"orca","role":"block"}],key=lambda m:(m["owner"],m["scope"],m["subject"])),
+                  "issuedAt":1002,"expiresAt":1022}
+            votes={self.b:group.approve_plan(store,self.bk,pins,plan,round_value,1003)}
+            # Remote signatures are fixtures; this test is not a three-engine encounter.
+            for key,owner in ((self.ak,self.a),(third_key,third)):
+                votes[owner]=cap.signed(group.COOPERATIVE_DOMAIN,group.approval_body(plan,owner,1,"a"*64,1003),key)
+            with self.assertRaises(ValueError):
+                group.prepare_plan(store,plan,{self.b:votes[self.b]},pins,round_value,1004)
+            after,event=group.prepare_plan(store,plan,votes,pins,round_value,1004)
+            self.assertEqual(after,opening["data"])
+            changed=deepcopy(after);changed["world"]["creatures"][0]["health"]=89.0
+            with self.assertRaises(ValueError):
+                store.save(changed,now=1004,expected_head=opening["snapshotId"],_v2_event=event)
+            store.save(after,now=1004,expected_head=opening["snapshotId"],_v2_event=event)
+            self.assertEqual(store.load()["data"],opening["data"])
+            self.assertIn(event["id"],[r[0] for r in v2.events(store.db)])
+            v2.guard(store.root,store.db)
+        finally: store.close()
+        store=WorldStore(self.dst)
+        try:
+            self.assertEqual(group.prepare_plan(store,plan,votes,pins,round_value,1050),(None,event))
+            self.assertEqual(v2.existing(store.db,event["id"],group.COOPERATIVE_KIND),event)
+            result=group.allocation_preview(plan,101,{UID:3,plan["members"][0]["subject"] if plan["members"][0]["subject"]!=UID else plan["members"][1]["subject"]:1})
+            self.assertEqual(sum(r["units"] for r in result["shares"]),101)
+            self.assertFalse(result["writes"])
+            self.assertEqual(sorted(r["units"] for r in result["shares"]),[25,76])
+        finally: store.close()
+
     def test_contact_hit_and_durable_replay_without_migration_or_mass(self):
         opening=[self.load(p)["data"] for p in (self.src,self.dst)]
         offer=self.offer()

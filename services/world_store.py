@@ -272,7 +272,7 @@ class WorldStore:
                 resource_archive.compact(self.db,v2.TABLE)
                 resource_archive.compact_residents(self.db,v2.TABLE,self.root)
                 resource_archive.compact_contacts(self.db,v2.TABLE,now=now)
-                v2.validate_save(self.db,data,_v2_event)
+                v2.validate_save(self.db,data,_v2_event,now=now)
             elif _v2_event is not None or _v2_replay:
                 raise ValueError("v2 enrollment required")
             elif _shared_replay:
