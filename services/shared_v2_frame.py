@@ -126,6 +126,7 @@ def request_pins(request,key,pins):
             plan=decision.verify_plan_event(request["offer"]["body"]["certificate"],approved_pins=pins)
             if cooperative_round(Path(key).parent,wire_owner(key),pins)!=plan["round"]:
                 raise ValueError("cooperative source action topology changed")
+            return pins
         return bilateral
     if set(request)!={"kind","plan","votes"}:
         raise ValueError("cooperative frame request shape")
@@ -193,6 +194,12 @@ def prepare(store,request,key,pins,repo,base,now):
             return None,prior
         if cooperative_round(Path(key).parent,enrollment["owner"],pins)!=event["plan"]["round"]:
             raise ValueError("cooperative actions topology changed")
+        activation=v2.target_activation(control_master(store.root))
+        for proof in event["actions"].values():
+            _,offer=contact.read_attempt(proof,pins)
+            if offer["targetActivation"]!=activation:
+                raise ValueError("cooperative action target activation changed")
+            contact.local_descriptor(current,repo,offer,now)
         v2.validate_save(store.db,current["data"],event,now=now)
         return current["data"],event
     if kind=="cooperative_plan":
@@ -215,7 +222,7 @@ def prepare(store,request,key,pins,repo,base,now):
         return after,event
     if kind in contact.KINDS:
         activation=v2.target_activation(control_master(store.root))
-        after,event=contact.prepare(store,request,key,pins,repo,enrollment,now,activation)
+        after,event=contact.prepare(store,request,key,bilateral_pins(request,key,pins),repo,enrollment,now,activation)
         if after is not None: v2.validate_save(store.db,after,event)
         return after,event
     if kind in resource.KINDS:
@@ -324,6 +331,9 @@ def remote_peer(key,pins):
 
 def request_policy_allowed(config,request,key,pins,env=os.environ):
     from . import shared_group_decision as decision
+    if request.get("kind")=="contact_attempt" and request["offer"]["body"].get("version")==7:
+        b=request["offer"]["body"]
+        return policy_allowed(config,env,peer=b["target"])
     if request.get("kind") not in decision.COOPERATIVE_KINDS:
         return policy_allowed(config,env,peer=remote_peer(key,pins))
     scopes=decision.validate_plan(request["certificate"]["plan"] if request["kind"]==decision.COOPERATIVE_ACTIONS_KIND else request["plan"])

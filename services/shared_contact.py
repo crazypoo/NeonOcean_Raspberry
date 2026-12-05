@@ -358,6 +358,7 @@ def target_candidate(data,d,b,now,activation,*,db=None,pins=None):
 
 def read_result(proof,attempt,pins):
     d,b=read_attempt(attempt,pins);r=proof["body"]
+    if b["version"]==7: raise ValueError("cooperative action requires aggregate terminal receipt")
     if (set(r)!={"version","attemptDigest","at","activation","outcome","transition"} or type(r["version"]) is not int or r["version"]!=1
             or r["attemptDigest"]!=cap.hash_value(attempt) or r["outcome"] not in ("hit","miss")
             or not numeric(r["at"],d["at"],253402300799)):
