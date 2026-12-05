@@ -287,7 +287,7 @@ def read_attempt(proof,pins):
     if not edge(p,side,True) or distance(p,b["targetPosition"],side)>REACH: raise ValueError("contact attempt seam")
     return cap.verify("contact-attempt-v1",proof,b["source"],pins),b
 
-def target_candidate(data,d,b,now,activation):
+def target_candidate(data,d,b,now,activation,*,db=None,pins=None):
     # A stale or escaped target is a durable miss, never forced damage.
     if (not compatible(data,b["purpose"]) or activation!=b["targetActivation"] or not d["at"]<=now<min(b["expiresAt"],d["at"]+CONTACT_TTL)):
         return data,"miss"
@@ -298,7 +298,13 @@ def target_candidate(data,d,b,now,activation):
             return data,"miss"
     except (ValueError,KeyError,TypeError): return data,"miss"
     if b["purpose"]=="group" and not group.permits(c,b["actor"],b["source"],b["sourceScope"],now): return data,"miss"
-    if b["purpose"]=="capture": return capture.admit(data,c,d,b,now)
+    if b["purpose"]=="capture":
+        binding=None
+        if db is not None:
+            from .shared_group_decision import capture_admission
+            try: binding=capture_admission(db,data,d,b,pins,now)
+            except ValueError: return data,"miss"
+        return capture.admit(data,c,d,b,now,cooperative=binding)
     if b["purpose"]=="territory": return territory.resolve(data,c,d,b,now)
     result=deepcopy(data);result.pop("commitJournal",None)
     row=next(r for r in result["world"]["creatures"] if r["uuid"]==b["victim"])
@@ -405,7 +411,7 @@ def validate_event(db,current,after,value,repo):
             raise ValueError("territory strength exact source binding")
         tr=d["transition"]
     else:
-        expected,outcome=target_candidate(current,d,b,r["at"],r["activation"])
+        expected,outcome=target_candidate(current,d,b,r["at"],r["activation"],db=db,pins=pins)
         if outcome!=r["outcome"]: raise ValueError("contact outcome binding")
         tr=r["transition"]
     if tr!=transition(v2.head(db)[0],current,after) or expected!=after: raise ValueError("contact exact local candidate")
@@ -513,7 +519,7 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
         else:
             if auth["owner"]!=b["target"] or auth["scope"]!=b["targetScope"]: raise ValueError("contact target scope")
             if now<d["at"]: raise ValueError("contact clock skew")
-            after,outcome=target_candidate(data,d,b,now,activation)
+            after,outcome=target_candidate(data,d,b,now,activation,db=store.db,pins=pins)
             if outcome=="hit": local_descriptor(current,repo,b,now)
             body={"version":1,"attemptDigest":cap.hash_value(attempt),"at":now,"activation":activation,
                   "outcome":outcome,"transition":transition(current["snapshotId"],data,after)}

@@ -423,6 +423,32 @@ class IndependentContactTests(unittest.TestCase):
         with self.assertRaises(ValueError): capture.validate_change(value,after,None)
         capture.validate_change(value,after,{"kind":"contact_result","attempt":{"body":{"offer":{"body":b}}}})
 
+    def test_certified_capture_cannot_substitute_native_participants(self):
+        from services import shared_capture_intent as capture
+        opening=deepcopy(self.load(self.dst)["data"])
+        local="00000000-0000-4000-8000-000000000003"
+        predator=deepcopy(opening["world"]["creatures"][0])
+        predator["uuid"]=local;predator["spec"]["id"]="orca"
+        opening["world"]["creatures"].append(predator)
+        binding={"certificate":"a"*64,"planDigest":"b"*64,"localMembers":[local],"expiresAt":1020}
+        target=opening["world"]["creatures"][0]
+        target["sharedCapture"]={"request":"d"*64,"actor":UID,"power":12.0,
+            "recipientScope":self.source["scope"],"donorScope":self.target["scope"],
+            "donor":self.b,"mealExpiresAt":1120,"cooperative":binding}
+        after=deepcopy(opening);after["world"]["creatures"][0].pop("sharedCapture")
+        event={"type":"creature.eco.shared_injury","uuid":OTHER,"sharedRequest":"d"*64,
+            "sharedActor":UID,"sharedTarget":OTHER,"sharedOutcome":"injured",
+            "sharedCooperation":{"members":[local],"teamSize":2,"unguardedDamage":12.0},
+            "sharedCertifiedCapture":binding}
+        after["life"]["events"].append(event)
+        capture.validate_execution(opening,after,None)
+        forged=deepcopy(after);forged["life"]["events"][-1].pop("sharedCertifiedCapture")
+        with self.assertRaises(ValueError): capture.validate_execution(opening,forged,None)
+        forged=deepcopy(after);forged["life"]["events"][-1].pop("sharedCooperation")
+        with self.assertRaises(ValueError): capture.validate_execution(opening,forged,None)
+        forged=deepcopy(after);forged["life"]["events"][-1]["sharedCertifiedCapture"]["planDigest"]="c"*64
+        with self.assertRaises(ValueError): capture.validate_execution(opening,forged,None)
+
     def test_native_capture_provenance_requires_consumed_intent(self):
         from services import shared_capture_intent as capture
         opening=deepcopy(self.load(self.dst)["data"])

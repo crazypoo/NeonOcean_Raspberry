@@ -24,7 +24,7 @@ def strike_power(row):
         raise ValueError("capture source boldness")
     return 8.0+8.0*float(value)
 
-def admit(data,row,d,b,now):
+def admit(data,row,d,b,now,*,cooperative=None):
     if not target_ready(data,row,b["actorSpecies"]): return data,"miss"
     result=deepcopy(data);result.pop("commitJournal",None)
     target=next(c for c in result["world"]["creatures"] if c["uuid"]==row["uuid"])
@@ -36,6 +36,9 @@ def admit(data,row,d,b,now):
     # carcasses. Real V2 offers always carry both signed owner scopes.
     if "sourceScope" in b and "targetScope" in b:
         target["sharedCapture"].update(recipientScope=b["sourceScope"],donor=b["target"],donorScope=b["targetScope"],mealExpiresAt=d["at"]+120.0)
+    if cooperative is not None:
+        target["sharedCapture"]["cooperative"]=deepcopy(cooperative)
+        target["sharedCapture"]["expiresAt"]=min(target["sharedCapture"]["expiresAt"],cooperative["expiresAt"])
     result["world"].get("lifeSummaries",{}).pop(row["uuid"],None)
     return result,"hit"
 
@@ -94,6 +97,14 @@ def validate_execution(current,after,event):
                     or not all(k in intent for k in ("recipientScope","donorScope","donor","mealExpiresAt"))):
                 raise ValueError("native shared hunt evidence bounds")
             max_damage=22.4
+        certified=intent.get("cooperative")
+        actual=e.get("sharedCertifiedCapture")
+        if certified is not None:
+            if (actual!=certified or cooperation is None
+                    or sorted(cooperation["members"])!=certified["localMembers"]):
+                raise ValueError("native certified capture participant binding")
+        elif actual is not None:
+            raise ValueError("native certified capture without certificate")
         defense=e.get("sharedDefense")
         if defense is not None:
             from .scale_roster import UUID

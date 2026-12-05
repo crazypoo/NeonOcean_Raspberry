@@ -270,6 +270,47 @@ def prepare_plan(store,plan,votes,pins,current_round,now):
     return current,event
 
 
+def capture_admission(db,data,attempt,offer,pins,now):
+    """Consume a retained certificate via the existing unique contact result.
+
+    The signed contact attempt is a committed source energy debit, not an
+    approval alone. Only the existing one-remote native ABI is supported.
+    An unsupported certificate must never silently fall back to solo damage.
+    """
+    from . import shared_v2_store as v2, shared_resource_journal as resource
+    if offer["purpose"]!="capture": return None
+    event_id=cap.hash_value({"domain":"cooperative-plan-journal-v1","request":offer["id"]})
+    certificate=v2.existing(db,event_id,COOPERATIVE_KIND)
+    if certificate is None: return None
+    auth=resource.enrollment(db)
+    plan=verify_plan_event(certificate,auth)
+    _fresh(plan,now)
+    if (plan["kind"]!="hunt" or plan["request"]!=offer["id"]
+            or plan["target"]!={"owner":offer["target"],"scope":offer["targetScope"],
+                                "subject":offer["victim"],"species":offer["targetSpecies"]}
+            or offer["source"]==offer["target"] or auth["owner"]!=offer["target"]):
+        raise ValueError("cooperative capture offer binding")
+    # Require the exact source and destination keys; a third owner cannot
+    # be squeezed into the legacy one-remote capture/organic-escrow ABI.
+    if set(certificate["pins"])!={offer["source"],offer["target"]} or any(
+            pins.get(o)!=bytes.fromhex(p) for o,p in certificate["pins"].items()):
+        raise ValueError("cooperative capture multiple remote owners unsupported")
+    remote=[m for m in plan["members"] if m["owner"]!=offer["target"]]
+    local=[m for m in plan["members"] if m["owner"]==offer["target"]]
+    if (remote!=[{"owner":offer["source"],"scope":offer["sourceScope"],
+                  "subject":offer["actor"],"species":"orca","role":"lead"}]
+            or not 1<=len(local)<=3 or any(m["role"]!="pursue" for m in local)):
+        raise ValueError("cooperative capture role not supported by native ABI")
+    # Source action must occur after its signed authorization, during the
+    # certificate window; the target has already retained the certificate.
+    if not plan["issuedAt"]<=attempt["at"]<=now<plan["expiresAt"] or attempt["at"]<certificate["votes"][offer["source"]]["body"]["approvedAt"]:
+        raise ValueError("cooperative capture source action outside approval")
+    _local_ready(plan,data,auth)
+    return {"certificate":event_id,"planDigest":cap.hash_value(plan),
+            "localMembers":sorted(m["subject"] for m in local),
+            "expiresAt":plan["expiresAt"]}
+
+
 def allocation_preview(plan,total_units,contributions):
     """Integer weighted per-participant shares, never a credit authorization.
 

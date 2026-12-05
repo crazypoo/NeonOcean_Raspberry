@@ -720,9 +720,11 @@ static func school_defense_factor(predator:Dictionary,prey:Dictionary,live:Dicti
 # remote participant is never added to the native local entity table.
 # The remote strike has already paid its own owner-local energy. Only
 # actual locally planned, reachable orcas can join its single resolution.
-func shared_hunt_members(sim,prey:Dictionary,live:Dictionary) -> Array[Dictionary]:
+func shared_hunt_members(sim,prey:Dictionary,live:Dictionary,authorized:Array=[]) -> Array[Dictionary]:
 	var members:Array[Dictionary]=[]
 	for uid in hunt_targets:
+		if not authorized.is_empty() and not authorized.has(uid):
+			continue
 		if hunt_targets[uid]!=prey.uuid or not live.has(uid) or hunt_cooldown.has(uid):
 			continue
 		var c:Dictionary=live[uid]
@@ -786,8 +788,20 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			if other.spec.id==c.spec.id:
 				count+=1
 		var members:Array[Dictionary]=[]
+		var certified:Variant=hint.get("cooperative")
+		var authorized:Array=[]
+		if certified!=null:
+			if not certified is Dictionary or not certified.get("localMembers") is Array:
+				continue
+			authorized=certified.localMembers
+			if authorized.is_empty() or authorized.size()>3 or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("certificate")) or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("planDigest")):
+				continue
 		if cooperative and sim.graph_kernel!=null and sim.graph_kernel.has_method("scale_atomic_predation") and sim.graph_kernel.graph_active():
-			members=shared_hunt_members(sim,c,live)
+			members=shared_hunt_members(sim,c,live,authorized)
+		# A certified pursuit may not degrade into an uncertified solo strike.
+		# All named local hunters must actually be in reach and ready now.
+		if certified!=null and members.size()!=authorized.size():
+			continue
 		var guards:Array[Dictionary]=combat.shared_guard_members(c,live,self,sim)
 		var factor:float=combat.shared_guard_factor(guards)
 		# Capped native team bonus, not a second strike for each participant.
@@ -799,6 +813,8 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			continue
 		Vitals.adjust(c,Vitals.STRESS,8.0,sim.vitals_kernel)
 		var evidence:Dictionary={"sharedRequest":request,"sharedActor":remote,"sharedTarget":c.uuid,"sharedOutcome":"killed" if float(c.health)<=0.0 else "injured"}
+		if certified!=null:
+			evidence["sharedCertifiedCapture"]=certified.duplicate(true)
 		if not members.is_empty():
 			var participants:Array[String]=[]
 			for member in members:
