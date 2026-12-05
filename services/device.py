@@ -31,6 +31,28 @@ class Device(Scenes):
             raise OSError("world database unavailable") from exc
     def query(self,cmd):
         op=cmd.get("op")
+        # Science and MESH are read-only projections on the device lane.  Their
+        # write operations are accepted only by the authenticated scene lane.
+        if op in ("science_status","science_sources","science_evidence","science_candidates"):
+            from .science import Science
+            return Science(self.worlds.root if self.worlds is not None else self.root).command(cmd)
+        if op == "science_pack_status":
+            from .science_pack import SciencePackRegistry
+            return SciencePackRegistry(self.worlds.root if self.worlds is not None else self.root).status()
+        if op in ("mesh_status","mesh_announce","mesh_content_list"):
+            from .mesh import Mesh
+            return Mesh(self.worlds.root if self.worlds is not None else self.root).command(cmd)
+        if op in ("intelligence_status","intelligence_profile","intelligence_compare","intelligence_explain"):
+            from . import intelligence
+            return intelligence.query(cmd, self.worlds)
+        if op in ("product_status","product_backup_manifest","product_life_passport","product_diagnostics","product_experiment_preview"):
+            if self.worlds is None:
+                raise ValueError("product worlds unavailable")
+            from . import product
+            return product.query(cmd, self.worlds)
+        if op in ("notify_status","notify_payload_preview"):
+            from .notify import Notify
+            return Notify(self.worlds.root if self.worlds is not None else self.root).command(cmd, worlds=self.worlds)
         if op=="scale_roster_v1":
             scale_roster.validate(cmd)
         if op=="world_delta":
@@ -84,7 +106,7 @@ class Device(Scenes):
             from .shared_owner_lifecycle import configured as lifecycle_configured
             from .shared_display_owner import configured as display_configured
             from .shared_enrollment_owner import available as enrollment_available
-            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":(["shared_enrollment_v1","shared_enrollment_batch_v1","shared_enrollment_recovery_v1"] if self.worlds is not None and enrollment_available(os.environ) else [])+(["shared_layout_v1"] if self.worlds is not None and display_configured(os.environ) else [])+(["shared_lifecycle_v1","shared_history_v1","shared_activity_v1","shared_encounter_history_v1","shared_breeding_history_v1","shared_interaction_history_v1","shared_contact_history_v1","shared_contact_species_v2"] if self.worlds is not None and lifecycle_configured(os.environ) else [])+(["shared_control_v1","shared_event_replay_v1"] if self.worlds is not None and configured(os.environ) else [])+["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","food_web_current_interactions","balance_boundary_v2","companions","population_exact_v1","population_filter_v1","observe_history_v1","observe_calendar_zone_v1","scale_roster_v1","observe_roster_v1","display_v2_lan","display_v2_ble","render_ceiling_v2"]+ (["population_capacity_v1","world_delta_v1","population_expand_v1"] if self.engine is not None else [])+ (["world_context_v1","shared_status_v1","observe_camera_v1","population_receipt","world_maintenance_v1","background_policy_v1","background_summary_v1","background_events_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm","scale_initial_v1"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
+            return {"protocol":1,"resourceEngine":".".join(map(str,ENGINE)),"databaseSchema":SCHEMA,"architecture":platform.machine(),"device":"NeonOcean","capabilities":(["shared_enrollment_v1","shared_enrollment_batch_v1","shared_enrollment_recovery_v1"] if self.worlds is not None and enrollment_available(os.environ) else [])+(["shared_layout_v1"] if self.worlds is not None and display_configured(os.environ) else [])+(["shared_lifecycle_v1","shared_history_v1","shared_activity_v1","shared_encounter_history_v1","shared_breeding_history_v1","shared_interaction_history_v1","shared_contact_history_v1","shared_contact_species_v2"] if self.worlds is not None and lifecycle_configured(os.environ) else [])+(["shared_control_v1","shared_event_replay_v1"] if self.worlds is not None and configured(os.environ) else [])+["status","creatures","individual","lineage","events","territories","relations","diagnostics","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","food_web_current_interactions","balance_boundary_v2","companions","population_exact_v1","population_filter_v1","observe_history_v1","observe_calendar_zone_v1","scale_roster_v1","observe_roster_v1","display_v2_lan","display_v2_ble","render_ceiling_v2","science_v1","science_source_v1","science_evidence_v1","science_candidate_v1","science_pack_v1","mesh_v1","mesh_config_v1","mesh_content_v1","intelligence_v1","intelligence_explain_v1","product_v1","product_backup_v1","product_passport_v1","notify_v1","notify_claim_v1"]+ (["population_capacity_v1","world_delta_v1","population_expand_v1"] if self.engine is not None else [])+ (["world_context_v1","shared_status_v1","observe_camera_v1","population_receipt","world_maintenance_v1","background_policy_v1","background_summary_v1","background_events_v1","world_settings_v1","world_scene_v1","world_feeding_v1","population_companion_v1","launcher_config_guard_v1","universe_v1","universe_retry_v1"] if self.worlds else [])+(["launcher_config_ready_v1"] if os.getenv("NEONOCEAN_LAUNCHER_WORLDSET")=="2" and os.getenv("NEONOCEAN_LAUNCHER_TRIAL_CONFIG")=="1" else [])+(["bootstrap_status","bootstrap_preview","bootstrap_confirm","scale_initial_v1"] if self.bootstrap else [])+(["world_list","world_preview","world_create","world_switch"] if self.worlds else [])}
         if op=="diagnostics":
             from deployment.diagnostics import collect
             result=collect()

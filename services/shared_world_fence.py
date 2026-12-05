@@ -41,14 +41,20 @@ def read(db,schema="main"):
 
 def require_no_birth(db,schema="main"):
     if schema not in ("main","target"): raise ValueError("shared fence schema")
-    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name IN (?,?,?,?,?,?)",(BIRTH_TABLE,BIRTH_PEER_TABLE,GESTATION_TABLE,NATIVE_GESTATION_TABLE,GESTATION_PROGRESS_TABLE,BIRTH_OUTCOME_TABLE)).fetchone():
+    # Query each fixed table name separately.  Some read-only SQLite builds
+    # materialize a multi-value IN expression in a temporary file, which can
+    # fail even though the database itself is readable (for example in a
+    # sandboxed restore preflight).  This remains fail-closed and performs no
+    # write or schema mutation.
+    tables=(BIRTH_TABLE,BIRTH_PEER_TABLE,GESTATION_TABLE,NATIVE_GESTATION_TABLE,GESTATION_PROGRESS_TABLE,BIRTH_OUTCOME_TABLE)
+    if any(db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name=? LIMIT 1",(table,)).fetchone() for table in tables):
         # A birth fence table is only ever created as part of a stage.
         # Empty/corrupt evidence must also block after seal loss.
         raise ValueError("shared birth reservation active; offline recovery required")
 
 def require_no_apply(db,schema="main"):
     if schema not in ("main","target"): raise ValueError("shared fence schema")
-    if db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name IN (?,?)",(APPLY_TABLE,MINERAL_TABLE)).fetchone():
+    if any(db.execute("SELECT 1 FROM "+schema+".sqlite_master WHERE name=? LIMIT 1",(table,)).fetchone() for table in (APPLY_TABLE,MINERAL_TABLE)):
         raise ValueError("shared migration evidence active; offline recovery required")
 
 def require_unreserved(db,schema="main"):

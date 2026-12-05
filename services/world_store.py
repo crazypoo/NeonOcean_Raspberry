@@ -521,7 +521,10 @@ class WorldStore:
         source=Path(source).resolve()
         if source==self.path.resolve():
             raise ValueError("backup must differ from live database")
-        with sqlite3.connect(source.as_uri()+"?mode=ro",uri=True) as db:
+        # Restore sources are completed, offline SQLite backups. Marking the
+        # source immutable keeps validation strictly read-only and avoids
+        # SQLite attempting lock/journal side files on restricted media.
+        with sqlite3.connect(source.as_uri()+"?mode=ro&immutable=1",uri=True) as db:
             shared_world_fence.require_unreserved(db)
             rows=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC").fetchall()
             for sid,raw,digest in rows:

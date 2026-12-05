@@ -1,4 +1,6 @@
 """BLE v1 compact feeding frames; independent of D-Bus and renderer."""
+from __future__ import annotations
+
 import struct
 import time
 import uuid

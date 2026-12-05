@@ -13,6 +13,8 @@ class DeploymentTests(unittest.TestCase):
     def test_default_on_flags_exclude_high_risk_lifecycle_actions(self):
         self.assertIn("NEONOCEAN_COGNITION",DEFAULT_ON_FEATURE_FLAGS)
         self.assertIn("NEONOCEAN_BACKGROUND_EXPERIMENT",DEFAULT_ON_FEATURE_FLAGS)
+        self.assertIn("NEONOCEAN_UNIVERSE",DEFAULT_ON_FEATURE_FLAGS)
+        self.assertIn("NEONOCEAN_MESH",DEFAULT_ON_FEATURE_FLAGS)
         self.assertNotIn("NEONOCEAN_LIVE_WORLD_SWITCH",DEFAULT_ON_FEATURE_FLAGS)
         self.assertNotIn("NEONOCEAN_AUTO_MIGRATION",DEFAULT_ON_FEATURE_FLAGS)
         self.assertNotIn("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL",DEFAULT_ON_FEATURE_FLAGS)
@@ -62,19 +64,19 @@ class DeploymentTests(unittest.TestCase):
                 smoke.return_value=SimpleNamespace(stdout="",stderr="")
                 switch(pointer,root/"world",root/"a")
                 switch(pointer,root/"world",root/"b")
-                self.assertEqual((pointer/"current").resolve(),root/"b")
-                self.assertEqual((pointer/"previous").resolve(),root/"a")
+                self.assertEqual((pointer/"current").resolve(),(root/"b").resolve())
+                self.assertEqual((pointer/"previous").resolve(),(root/"a").resolve())
                 switch(pointer,root/"world",rollback=True)
-                self.assertEqual((pointer/"current").resolve(),root/"a")
+                self.assertEqual((pointer/"current").resolve(),(root/"a").resolve())
                 self.assertEqual(smoke.call_count,3)
                 smoke.return_value=SimpleNamespace(stdout="",stderr="SCRIPT ERROR")
                 with self.assertRaises(ValueError):
                     switch(pointer,root/"world",root/"b")
-                self.assertEqual((pointer/"current").resolve(),root/"a")
+                self.assertEqual((pointer/"current").resolve(),(root/"a").resolve())
                 smoke.side_effect=RuntimeError("failed smoke")
                 with self.assertRaises(RuntimeError):
                     switch(pointer,root/"world",root/"b")
-                self.assertEqual((pointer/"current").resolve(),root/"a")
+                self.assertEqual((pointer/"current").resolve(),(root/"a").resolve())
     def test_cognition_release_preflight(self):
         from deployment.switch_release import cognition_preflight
         import subprocess

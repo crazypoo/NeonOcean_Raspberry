@@ -33,6 +33,8 @@ DEFAULT_ON_FEATURE_FLAGS = (
     "NEONOCEAN_BACKGROUND_EXPERIMENT",
     "NEONOCEAN_BACKGROUND_STEERING_EXPERIMENT",
     "NEONOCEAN_DYNAMIC_SCALE",
+    "NEONOCEAN_UNIVERSE",
+    "NEONOCEAN_MESH",
 )
 
 def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
@@ -293,6 +295,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             restore_physical=env.get("NEONOCEAN_RESTORE_PHYSICAL_DISPLAY")=="1"
             next_thermal=0.0
             next_migration=started+300.0
+            next_universe=0.0
             while not stopping:
                 # Only an explicitly provisioned disposable V2 frame session
                 # may start the separate read-only delivery worker.
@@ -332,6 +335,17 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             if sample.get("worldInitialized") is True and not sample.get("saveErrors",1) and worlds.snapshot(active_id):
                                 worlds.finish(active_id,True)
                         except (OSError,ValueError,sqlite3.Error): pass
+                    # Five-ocean initialization is a default-on, bounded
+                    # coordinator over the existing durable world transition.
+                    # It never writes ecology directly and pauses on any error.
+                    if time.monotonic()>=next_universe:
+                        next_universe=time.monotonic()+2
+                        try:
+                            from services.universe import Universe
+                            Universe(worlds).tick()
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+                            pass
+                    state=worlds.read()
                     if state.get("pending") and time.monotonic()-started>=5:
                         if live_switch_eligible(env,background,state["pending"]):
                             handover_switch=LiveSwitch(runtime,engine,background,worlds,env,state)

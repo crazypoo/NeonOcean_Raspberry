@@ -66,7 +66,31 @@ class Scenes:
         release=os.getenv("NEONOCEAN_RELEASE_ROOT")
         if release and (Path(release)/"trial.json").exists() and not (op in ("list","get","export","population_catalog","population_list","population_receipt","world_preview","bootstrap_preview") or (op=="world_setting" and "frame" not in cmd)):
             raise Conflict("software trial pending")
-        if op in ("world_preview","world_create","world_switch","world_rename","world_archive","world_restore","world_background"):
+        if op in ("science_status","science_sources","science_evidence","science_candidates","science_pack_status",
+                  "science_source_register","science_source_revoke","science_evidence_stage",
+                  "science_candidate_stage","science_candidate_review"):
+            if self.worlds is None:
+                raise ValueError("science worlds unavailable")
+            if op == "science_pack_status":
+                from .science_pack import SciencePackRegistry
+                return SciencePackRegistry(self.worlds.root).status()
+            from .science import Science
+            return Science(self.worlds.root).command(cmd, owner=owner)
+        if op in ("mesh_status","mesh_announce","mesh_content_list","mesh_configure","mesh_content_advertise"):
+            if self.worlds is None:
+                raise ValueError("mesh worlds unavailable")
+            from .mesh import Mesh
+            return Mesh(self.worlds.root).command(cmd, owner=owner)
+        if op in ("intelligence_status","intelligence_profile","intelligence_compare","intelligence_explain",
+                  "product_status","product_backup_manifest","product_life_passport","product_diagnostics","product_experiment_preview"):
+            if self.worlds is None:
+                raise ValueError("product worlds unavailable")
+            from . import intelligence, product
+            return intelligence.query(cmd, self.worlds) if op.startswith("intelligence_") else product.query(cmd, self.worlds)
+        if op in ("notify_status","notify_payload_preview","notify_subscription_register","notify_subscription_toggle","notify_claim","notify_ack","notify_sync_outbox"):
+            from .notify import Notify
+            return Notify(self.worlds.root if self.worlds is not None else self.root).command(cmd, owner=owner, worlds=self.worlds)
+        if op in ("world_preview","world_create","world_switch","world_rename","world_archive","world_restore","world_background","universe_initialize","universe_retry"):
             if self.worlds is None: raise ValueError("worlds unavailable")
             return self.worlds.command(cmd)
         if self.worlds is not None and self.worlds.transitioning() and op not in ("list","get","export","population_catalog","population_list","population_receipt"):

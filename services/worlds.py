@@ -156,6 +156,8 @@ class Worlds:
         archived=[{"id":key,"config":row["config"],"name":row.get("name"),"population":0,"state":"archived"} for key,row in d.get("archived",{}).items()]
         from .world_observation import read_observation
         result={"schemaVersion":1,"revision":d["revision"],"activationEpoch":d.get("activationEpoch",d["revision"]),"activeWorldId":d["active"],"worlds":rows,"pending":d["pending"],"last":d["last"],"limit":LIMIT,"archivedWorlds":archived,"archiveLimit":ARCHIVE_LIMIT,"lastMaintenance":d.get("lastMaintenance")}
+        from .universe import Universe
+        result["universeV1"]=Universe(self).projection(d)
         observation=read_observation(d)
         latest=self.read()
         if observation and latest["revision"]==d["revision"] and latest.get("activationEpoch",latest["revision"])==result["activationEpoch"] and latest["active"]==d["active"]:
@@ -165,6 +167,9 @@ class Worlds:
         from . import scale_founders
         op=cmd.get("op")
         if op=="world_list" and set(cmd)=={"op"}: return self.summary()
+        if op in ("universe_initialize","universe_retry"):
+            from .universe import Universe
+            return Universe(self).command(cmd)
         if op=="world_preview" and set(cmd)=={"op","config"}:
             b=config_valid(cmd["config"])
             d=self.read()
@@ -179,17 +184,23 @@ class Worlds:
             if release and (Path(release)/"trial.json").exists():
                 raise ValueError("software trial in progress")
             d=self.read()
+            retry_failed=False
             if d["pending"] or d["last"]:
                 previous=d["pending"] or d["last"].get("command")
                 if previous and previous.get("requestId")==cmd["requestId"]:
                     if previous!=cmd: raise ValueError("request conflict")
-                    return self.summary()
+                    if d["pending"] or d["last"]["state"]!="failed":
+                        return self.summary()
+                    retry_failed=True
                 if d["pending"]: raise ValueError("world transition busy")
             if d.get("last") and d["last"]["state"]=="activating": raise ValueError("world activation pending")
             if cmd["revision"]!=d["revision"] or not self.durable_head(d["active"]): raise ValueError("world revision or initial setup")
             if op=="world_create":
                 b=config_valid(cmd["config"])
-                if b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or len(d["worlds"])>=LIMIT or cmd["requestId"] in d["worlds"] or cmd["requestId"] in d.get("archived",{}):
+                existing=d["worlds"].get(cmd["requestId"])
+                retry_target=(retry_failed and existing is not None and existing.get("config")==cmd["config"] and not self.snapshot(cmd["requestId"]))
+                at_capacity=len(d["worlds"])>=LIMIT and existing is None
+                if b["id"] not in STARTERS or b.get("runtime",{}).get("ready") is not True or b["seedCapacity"]<=0 or cmd["previewToken"]!=token(cmd["config"]) or at_capacity or (existing is not None and not retry_target) or cmd["requestId"] in d.get("archived",{}):
                     raise ValueError("world create blocked")
                 if shutil.disk_usage(self.root).free<128*1024*1024: raise ValueError("world disk capacity")
             elif not isinstance(cmd["worldId"],str) or cmd["worldId"] not in d["worlds"] or cmd["worldId"]==d["active"] or not self.durable_head(cmd["worldId"]):
@@ -227,6 +238,9 @@ class Worlds:
             elif op=="world_archive":
                 if key in ("legacy",d["active"]) or key not in d["worlds"] or len(archived)>=ARCHIVE_LIMIT:
                     raise ValueError("world archive blocked")
+                from .universe import Universe
+                if key in Universe(self).protected_world_ids():
+                    raise ValueError("canonical ocean world is protected")
                 from deployment.background_admission import locked_world
                 if locked_world(self.world_root(key)): raise ValueError("world context still owned; stop experimental session first")
                 # Only change manifest membership. No recursive deletion, no DB mutation.
@@ -255,8 +269,18 @@ class Worlds:
                 root.mkdir(parents=True,exist_ok=True,mode=0o700)
                 if self.snapshot(key): raise ValueError("unexpected existing world")
                 record={"schemaVersion":1,"requestId":key,"config":cmd["config"],"modeRevision":0,"lifetimeRevision":0}
-                atomic_json(root/"bootstrap-request.json",record)
-                d["worlds"][key]={"id":key,"config":cmd["config"],"backgroundPolicy":"continue"}
+                request=root/"bootstrap-request.json"
+                if request.exists():
+                    existing=strict_json(request.read_bytes())
+                    if existing.get("requestId")!=key or existing.get("config")!=cmd["config"]:
+                        raise ValueError("world bootstrap retry conflict")
+                else:
+                    atomic_json(request,record)
+                if key in d["worlds"]:
+                    if d["worlds"][key].get("config")!=cmd["config"]:
+                        raise ValueError("world retry config changed")
+                else:
+                    d["worlds"][key]={"id":key,"config":cmd["config"],"backgroundPolicy":"continue"}
             else:
                 key=cmd["worldId"]
                 if not self.durable_head(key): raise ValueError("destination head unavailable")

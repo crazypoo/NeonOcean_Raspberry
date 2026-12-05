@@ -45,7 +45,13 @@ def png_info(path):
     raise ValueError("incomplete PNG")
 
 def digest(path):
-    with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+    with path.open("rb") as f:
+        if hasattr(hashlib,"file_digest"):
+            return hashlib.file_digest(f,"sha256").hexdigest()
+        value=hashlib.sha256()
+        for chunk in iter(lambda:f.read(1024*1024),b""):
+            value.update(chunk)
+        return value.hexdigest()
 
 def validate_case(folder,case):
     folder=Path(folder)
