@@ -564,6 +564,8 @@ func native_death_graph(sim,c:Dictionary,body:float,pet:bool,row:Dictionary,even
 			if not proxy.is_empty() or not event.has("sharedMeal"):
 				return false
 			graph.requested=structural_mass(c)*0.65*float(capture_members.size())/float(capture_members.size()+1)
+			if event.has("sharedRemoteParticipant"):
+				graph.requested=float(event.get("sharedLocalUnits",-1))/1000000.0
 		graph.mineralLayer=column.index_at(eco.habitat.depth(690.0)) if environment and eco.habitat.active() else -1
 	var receipt:Dictionary=physiology_kernel.death_graph_commit(str(c.uuid),native_physiology_opening(c),native_material_opening(),body,pet,graph)
 	if receipt.is_empty():

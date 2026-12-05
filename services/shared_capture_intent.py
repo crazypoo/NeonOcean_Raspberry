@@ -39,6 +39,12 @@ def admit(data,row,d,b,now,*,cooperative=None):
     if cooperative is not None:
         target["sharedCapture"]["cooperative"]=deepcopy(cooperative)
         target["sharedCapture"]["expiresAt"]=min(target["sharedCapture"]["expiresAt"],cooperative["expiresAt"])
+        if "sourceScope" in b and "targetScope" in b:
+            from .shared_v2_capsule import hash_value
+            from .shared_capture_meal import tag_for,share_identity
+            tag=tag_for(target["sharedCapture"],row["uuid"])
+            target["sharedCapture"]["remoteParticipant"]={"owner":b["source"],"scope":b["sourceScope"],
+                "subject":b["actor"],"actionDigest":hash_value(d),"shareId":share_identity(tag)}
     result["world"].get("lifeSummaries",{}).pop(row["uuid"],None)
     return result,"hit"
 
@@ -177,9 +183,18 @@ def validate_execution(current,after,event):
             validate_strike(e["sharedStrike"],intent,cooperation,defense,outcome)
         elif intent.get("strikeABI")==1:
             raise ValueError("native strike receipt required")
+        if e.get("sharedRemoteParticipant")!=intent.get("remoteParticipant"):
+            raise ValueError("native weighted source action binding")
         if "sharedMealAllocation" in e:
             from .shared_capture_meal import validate_allocation
-            validate_allocation(e)
+            allocation=validate_allocation(e)
+            if allocation is not None and allocation["version"]==2:
+                if (intent.get("remoteParticipant") is None or allocation["remoteParticipant"]!=intent["remoteParticipant"]
+                        or allocation["contributions"]!=e["sharedStrike"]["contributions"]
+                        or e.get("sharedLocalUnits")!=round(allocation["localCaptured"]*1000000)):
+                    raise ValueError("native weighted allocation strike binding")
+        if outcome=="killed" and intent.get("remoteParticipant") is not None and e.get("sharedMealAllocation",{}).get("version")!=2:
+            raise ValueError("native weighted settlement required")
         from .shared_capture_meal import settlement_from_event, tag_for
         settlement=settlement_from_event(e)
         if settlement is not None:

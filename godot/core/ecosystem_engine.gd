@@ -829,6 +829,8 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			"applied":strike.applied,"contributions":strike.contributions,"defenses":strike.defenses}
 		if certified!=null:
 			evidence["sharedCertifiedCapture"]=certified.duplicate(true)
+			if hint.has("remoteParticipant"):
+				evidence["sharedRemoteParticipant"]=hint.remoteParticipant.duplicate(true)
 		if not members.is_empty():
 			var participants:Array[String]=[]
 			for member in members:
@@ -847,6 +849,12 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 			if hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt"):
 				evidence["sharedMeal"]={"version":1,"request":request,"actor":remote,"victim":c.uuid,"recipient":source,"recipientScope":hint.recipientScope,"donor":hint.donor,"donorScope":hint.donorScope,"expiresAt":hint.mealExpiresAt,"phase":"donor"}
 			var local_mass:float=Balance.structural_mass(c)*0.65*float(members.size())/float(members.size()+1)
+			if evidence.has("sharedRemoteParticipant"):
+				if int(strike.localNutritionUnits)<0:
+					sim.lifecycle_fault=true
+					return false
+				local_mass=float(strike.localNutritionUnits)/1000000.0
+				evidence["sharedLocalUnits"]=int(strike.localNutritionUnits)
 			if not sim.life.record_death(sim,c,"predation",local_mass,members,evidence):
 				sim.lifecycle_fault=true
 				return false

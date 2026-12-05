@@ -59,12 +59,32 @@ def particles(data):
         rows[tag["request"]]=p
     return rows
 
+def weighted_entitlements(total,rows,subjects):
+    weights={}
+    if not isinstance(rows,list) or len(rows)!=len(subjects):
+        raise ValueError("native weighted participant count")
+    for r in rows:
+        if (not isinstance(r,dict) or set(r)!={"subject","units"} or r["subject"] not in subjects
+                or r["subject"] in weights or type(r["units"]) not in (int,float)
+                or not math.isfinite(r["units"]) or int(r["units"])!=r["units"]
+                or not 0<=r["units"]<=100000000):
+            raise ValueError("native weighted participant evidence")
+        weights[r["subject"]]=int(r["units"])
+    denominator=sum(weights.values())
+    if not 0<denominator<=100000000: raise ValueError("native weighted damage total")
+    values={k:total*w//denominator for k,w in weights.items()}
+    order=sorted((k for k,w in weights.items() if w),key=lambda k:(-(total*weights[k]%denominator),k))
+    for k in order[:total-sum(values.values())]: values[k]+=1
+    return values
+
+
 def validate_allocation(event):
     """Recompute the native retained-carcass split; older evidence stays readable."""
     a=event.get("sharedMealAllocation")
     if a is None: return None
     fields={"version","openingBody","localCaptured","retained","directed","ordinary","slotsBefore"}
-    if (not isinstance(a,dict) or set(a)!=fields or a["version"]!=1
+    weighted_fields={"contributions","remoteParticipant","remoteUnits"}
+    if (not isinstance(a,dict) or not (a.get("version")==1 and set(a)==fields or a.get("version")==2 and set(a)==fields|weighted_fields)
             or event.get("type")!="creature.life.death" or event.get("sharedOutcome")!="killed"
             or "sharedMeal" not in event or type(a["slotsBefore"]) not in (int,float)
             or not math.isfinite(a["slotsBefore"]) or int(a["slotsBefore"])!=a["slotsBefore"]
@@ -78,11 +98,26 @@ def validate_allocation(event):
     cooperation=event.get("sharedCooperation")
     count=len(cooperation["members"]) if cooperation is not None else 0
     expected_local=body*.65*count/(count+1)
+    expected_units=None
+    if a["version"]==2:
+        tag=event["sharedMeal"]
+        remote=a["remoteParticipant"]
+        if (not isinstance(remote,dict) or set(remote)!={"owner","scope","subject","actionDigest","shareId"}
+                or (remote["owner"],remote["scope"],remote["subject"])!=(tag["recipient"],tag["recipientScope"],tag["actor"])
+                or not wire.hex64(remote["actionDigest"]) or remote["shareId"]!=share_identity(tag)
+                or body>10000.00000001 or not cooperation):
+            raise ValueError("native weighted remote share identity")
+        ids=set(cooperation["members"])
+        entitlement=weighted_entitlements(math.floor(body*.65*1000000),a["contributions"],ids|{tag["actor"]})
+        expected_local=sum(entitlement[k] for k in ids)/1000000.
+        expected_units=min(entitlement[tag["actor"]],math.floor(retained*1000000))
     if (not math.isclose(local,expected_local,rel_tol=1e-8,abs_tol=1e-8)
             or retained>25 or a["slotsBefore"]==96 and retained!=0):
         raise ValueError("native capture meal allocation budget")
-    expected=math.floor(min(retained,max(0.,body*.65-local))*1000000.)/1000000.
+    expected=expected_units/1000000. if expected_units is not None else math.floor(min(retained,max(0.,body*.65-local))*1000000.)/1000000.
     if expected<.001 or a["slotsBefore"]==95 and retained>expected: expected=0.
+    if a["version"]==2 and (type(a["remoteUnits"]) not in (int,float) or a["remoteUnits"]!=round(expected*1000000)):
+        raise ValueError("native weighted share units")
     if (not math.isclose(directed,expected,rel_tol=0,abs_tol=1e-9)
             or not math.isclose(ordinary,retained-directed,rel_tol=0,abs_tol=1e-9)):
         raise ValueError("native capture meal allocation conservation")
@@ -117,6 +152,11 @@ def validate_settlement(value):
         "sharedCooperation":{"members":ids} if ids else None,"sharedMealAllocation":value["allocation"]})
     if a is None or not math.isclose(math.fsum(consumed),a["localCaptured"],rel_tol=1e-9,abs_tol=1e-9):
         raise ValueError("capture settlement local total")
+    if a["version"]==2:
+        if "certifiedCapture" not in value: raise ValueError("weighted settlement requires certificate")
+        entitlements=weighted_entitlements(math.floor(a["openingBody"]*.65*1000000),a["contributions"],set(ids)|{meal["actor"]})
+        if any(not math.isclose(row["consumed"],entitlements[row["subject"]]/1000000.,rel_tol=0,abs_tol=1e-9) for row in rows):
+            raise ValueError("native weighted local nutrition binding")
     if "certifiedCapture" in value:
         binding=value["certifiedCapture"]
         if (not isinstance(binding,dict) or set(binding)!={"certificate","planDigest","localMembers","expiresAt"}
@@ -287,6 +327,8 @@ def check_journal(db,current,b,kind,pins,*,history_checked=False):
         if retained is not None and "certifiedCapture" in retained:
             from . import shared_group_decision as decision, shared_v2_capsule as cap
             binding=retained["certifiedCapture"]
+            if retained["allocation"]["version"]==2 and retained["allocation"]["remoteParticipant"]["actionDigest"]!=cap.hash_value(d):
+                raise ValueError("capture settlement paid action digest changed")
             certificate=v2.existing(db,binding["certificate"],decision.COOPERATIVE_KIND)
             if certificate is None:
                 raise ValueError("capture settlement missing retained certificate")

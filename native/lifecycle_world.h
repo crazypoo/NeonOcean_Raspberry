@@ -198,6 +198,7 @@ struct CaptureStrikeReceipt {
     double before=0,after=0,stress=0,unguarded=0,applied=0;
     std::vector<ContributionReceipt> contributions,defenses;
     std::map<std::string,double> energy;
+    int64_t local_nutrition_units=-1;
 };
 inline bool capture_strike_transaction(VitalState &v,const std::string &target,double health,double stress,
     const std::vector<CaptureStrikeActor> &remote,const std::vector<CaptureStrikeActor> &hunters,
@@ -252,6 +253,13 @@ inline bool capture_strike_transaction(VitalState &v,const std::string &target,d
         std::map<std::string,uint64_t> guarded;
         if(!capture_apportion(prevented,guard_weights,guarded))return false;
         for(const auto &r:guarded)out.defenses.push_back({r.first,r.second});
+    }
+    if(prey->second.has_physiology){
+        std::map<std::string,uint64_t> damage,entitlements;
+        for(const auto &r:out.contributions)damage.emplace(r.subject,r.applied_damage_units);
+        if(!capture_apportion(uint64_t(std::floor(prey->second.physiology[5]*.65*1000000.0)),damage,entitlements))return false;
+        out.local_nutrition_units=0;
+        for(const auto &r:hunters)out.local_nutrition_units+=int64_t(entitlements.at(r.subject));
     }
     v=std::move(next);receipt=std::move(out);return true;
 }

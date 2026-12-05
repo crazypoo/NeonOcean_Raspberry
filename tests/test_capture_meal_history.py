@@ -101,6 +101,19 @@ class NativeMealAllocationTests(unittest.TestCase):
                 "sharedMealAllocation":{"version":1,"openingBody":20.0,"localCaptured":6.5,
                     "retained":13.5,"directed":6.5,"ordinary":7.0,"slotsBefore":slots}}
 
+    def test_weighted_allocation_matches_actual_strike_units(self):
+        e=self.event()
+        tag=e["sharedMeal"];local="00000000-0000-4000-8000-000000000003"
+        e["sharedCooperation"]["members"]=[local]
+        remote={"owner":tag["recipient"],"scope":tag["recipientScope"],"subject":tag["actor"],
+                "actionDigest":h(123),"shareId":meal.share_identity(tag)}
+        e["sharedMealAllocation"].update(version=2,localCaptured=3.714286,retained=16.285714,
+            directed=9.285714,ordinary=7.0,contributions=[{"subject":tag["actor"],"units":5},
+                {"subject":local,"units":2}],remoteParticipant=remote,remoteUnits=9285714)
+        meal.validate_allocation(e)
+        e["sharedMealAllocation"]["remoteUnits"]+=1
+        with self.assertRaises(ValueError): meal.validate_allocation(e)
+
     def test_actual_retained_split(self):
         self.assertEqual(meal.validate_allocation(self.event())["directed"],6.5)
 
