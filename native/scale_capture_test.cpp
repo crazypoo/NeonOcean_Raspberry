@@ -14,6 +14,42 @@ int main(){
     assert(split.directed==5&&split.ordinary==0);
     split=split_directed_carcass(0.0009,20,0,0);
     assert(split.directed==0&&split.ordinary==0.0009);
+    // Three independent owners, two remote subjects, real numeric death.
+    {
+        const std::string prey="00000000-0000-4000-8000-000000000001",
+            local="00000000-0000-4000-8000-000000000002",
+            remote_a="00000000-0000-4000-8000-000000000003",
+            remote_b="00000000-0000-4000-8000-000000000004";
+        auto h=[](char c){return std::string(64,c);};
+        CooperativeCapture plan{h('a'),h('b'),
+            {{h('c'),h('d'),remote_a,h('e'),h('1')},{h('f'),h('2'),remote_b,h('3'),h('4')}},
+            {{local,5000000},{remote_a,3000000},{remote_b,2000000}}};
+        VitalState v;MaterialState m;IdentityTransactions identity;WaterState w;StockState stocks;
+        std::string ids[]={prey,local};double rows[20]{};
+        rows[1]=50;rows[3]=50;rows[9]=20;
+        rows[10]=100;rows[11]=50;rows[13]=50;rows[19]=10;
+        double opening[17]{};
+        assert(v.sync(ids,rows,2,10)&&identity.sync_members(ids,2)&&m.sync(opening,17)&&w.sync(12,nullptr,0));
+        VitalState::Physiology p{},l{};assert(v.phys_read(prey,p)&&v.phys_read(local,l));
+        std::vector<CaptureDonor> donors={{local,l,2,.75}};
+        auto original=m.values;CaptureReceipt receipt;
+        auto invalid=plan;invalid.remote[1].share_id=invalid.remote[0].share_id;
+        assert(!capture_death_transaction(v,m,identity,w,stocks,prey,p,original,donors,-1,0,6.5,true,0,12,-1,-1,receipt,0,&invalid));
+        assert(v.rows.size()==2&&m.values==original);
+        assert(capture_death_transaction(v,m,identity,w,stocks,prey,p,original,donors,-1,0,6.5,true,0,12,-1,-1,receipt,0,&plan));
+        assert(v.rows.size()==1&&receipt.remote_shares.size()==2);
+        assert(receipt.remote_shares[0].units==3900000&&receipt.remote_shares[1].units==2600000);
+        assert(std::abs(receipt.captured-6.5)<1e-9&&std::abs(receipt.ordinary_carcass-7.0)<1e-9);
+        assert(std::abs(receipt.death.retained-receipt.ordinary_carcass-6.5)<1e-9);
+        assert(!capture_death_transaction(v,m,identity,w,stocks,prey,p,m.values,donors,-1,0,6.5,true,0,w.total,-1,-1,receipt,0,&plan));
+        std::map<std::string,uint64_t> entitlement;
+        assert(capture_cooperative_budget(plan,prey,donors,20,entitlement));
+        std::vector<NutritionShare> shares;double ordinary=0;
+        assert(capture_remote_shares(plan,entitlement,13.5,95,shares,ordinary));
+        assert(shares[0].units==0&&shares[1].units==0&&ordinary==13.5);
+        assert(capture_remote_shares(plan,entitlement,2,94,shares,ordinary));
+        assert(shares[0].units==1200000&&shares[1].units==800000&&ordinary==0);
+    }
     for(bool proxy:{false,true})for(bool environment:{false,true}){
         VitalState v;MaterialState m;IdentityTransactions identity;WaterState w;StockState stocks;
         std::string ids[]={"prey","p1","p2"};

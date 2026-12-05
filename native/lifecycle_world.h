@@ -51,12 +51,152 @@ struct CaptureDonor {
     VitalState::Physiology opening{};
     double factor=0,efficiency=0;
 };
+// Numeric core accepts only a caller-verified, measured encounter. A digest
+// is a binding, not a signature verifier. The existing V2 journal must
+// authenticate each owner action and bind the target's actual strike receipt
+// before the graph bridge may pass this input.
+struct RemoteParticipant {
+    std::string owner,scope,subject,action_digest,share_id;
+};
+struct ContributionReceipt {
+    std::string subject;
+    uint64_t applied_damage_units=0;
+};
+struct DefenseParticipant {
+    std::string owner,scope,subject,action_digest,role;
+    uint64_t prevented_damage_units=0;
+};
+struct NutritionShare {
+    std::string id,owner,scope,subject;
+    uint64_t units=0;
+};
+struct CooperativeCapture {
+    std::string certificate,plan_digest;
+    std::vector<RemoteParticipant> remote;
+    std::vector<ContributionReceipt> contributions;
+};
+inline bool capture_hex64(const std::string &s){
+    return s.size()==64&&std::all_of(s.begin(),s.end(),[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f');});
+}
+inline bool capture_subject(const std::string &s){
+    if(s.size()!=36)return false;
+    for(size_t i=0;i<s.size();++i){
+        const char c=s[i];
+        if(i==8||i==13||i==18||i==23){if(c!='-')return false;}
+        else if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;
+    }
+    return true;
+}
+// 1 unit = 1e-6 physical mass, maximum body mass 10000.
+// Weights are measured damage in 1e-6 health units (<=100 per strike).
+// Bounds keep product and sum within uint64_t; ties use lexical subject.
+inline bool capture_apportion(uint64_t total,const std::map<std::string,uint64_t> &weights,
+    std::map<std::string,uint64_t> &shares){
+    if(total>10000000000ULL||weights.empty()||weights.size()>16)return false;
+    uint64_t denominator=0;
+    for(const auto &row:weights){
+        if(!capture_subject(row.first)||row.second>100000000ULL)return false;
+        denominator+=row.second;
+    }
+    if(!denominator)return false;
+    std::map<std::string,uint64_t> result;
+    std::vector<std::pair<uint64_t,std::string>> remainders;
+    uint64_t assigned=0;
+    for(const auto &row:weights){
+        const uint64_t product=total*row.second;
+        const uint64_t amount=product/denominator;
+        result[row.first]=amount;assigned+=amount;
+        if(row.second)remainders.emplace_back(product%denominator,row.first);
+    }
+    std::sort(remainders.begin(),remainders.end(),[](const auto &a,const auto &b){
+        return a.first!=b.first?a.first>b.first:a.second<b.second;
+    });
+    if(total-assigned>remainders.size())return false;
+    for(size_t i=0;i<total-assigned;++i)++result[remainders[i].second];
+    shares=std::move(result);return true;
+}
+inline bool capture_cooperative_budget(const CooperativeCapture &plan,const std::string &prey,
+    const std::vector<CaptureDonor> &donors,double body,std::map<std::string,uint64_t> &shares){
+    if(!capture_hex64(plan.certificate)||!capture_hex64(plan.plan_digest)||plan.remote.empty()||
+       plan.remote.size()>15||donors.size()+plan.remote.size()>16||
+       !std::isfinite(body)||body<0||body>10000.00000001)return false;
+    std::set<std::string> members,share_ids;
+    std::map<std::string,std::string> scopes;
+    for(const auto &d:donors)if(d.id==prey||!capture_subject(d.id)||!members.insert(d.id).second)return false;
+    for(const auto &r:plan.remote){
+        if(r.subject==prey||!capture_subject(r.subject)||!members.insert(r.subject).second||
+           !capture_hex64(r.owner)||!capture_hex64(r.scope)||!capture_hex64(r.action_digest)||
+           !capture_hex64(r.share_id)||!share_ids.insert(r.share_id).second)return false;
+        auto prior=scopes.emplace(r.owner,r.scope);
+        if(prior.first->second!=r.scope)return false;
+    }
+    if(scopes.size()>4||plan.contributions.size()!=members.size())return false;
+    std::map<std::string,uint64_t> weights;
+    uint64_t damage=0;
+    for(const auto &r:plan.contributions){
+        if(!members.count(r.subject)||r.applied_damage_units>100000000ULL||
+           !weights.emplace(r.subject,r.applied_damage_units).second)return false;
+        damage+=r.applied_damage_units;
+    }
+    if(damage>100000000ULL)return false;
+    return capture_apportion(uint64_t(std::floor(body*0.65*1000000.0)),weights,shares);
+}
+// Only actual retained carcass material can fund remote shares. If storage
+// cannot fit every directed particle plus the remainder, retain it locally.
+// This preserves the original single-remote fail-closed capacity policy.
+inline bool capture_remote_shares(const CooperativeCapture &plan,const std::map<std::string,uint64_t> &entitlements,
+    double retained,int slots_before,std::vector<NutritionShare> &out,double &ordinary){
+    if(!std::isfinite(retained)||retained<0||retained>25||slots_before<0||slots_before>96||
+       (slots_before==96&&retained>0))return false;
+    uint64_t requested=0;std::map<std::string,uint64_t> remote_weights;
+    for(const auto &r:plan.remote){
+        auto it=entitlements.find(r.subject);
+        if(it==entitlements.end()||!remote_weights.emplace(r.subject,it->second).second||
+           it->second>10000000000ULL)return false;
+        requested+=it->second;
+    }
+    const uint64_t available=std::min(requested,uint64_t(std::floor(retained*1000000.0)));
+    std::map<std::string,uint64_t> allocated;
+    // Proportional reduction using the already rounded entitlements would
+    // overflow the generic damage-weight limit. Available <=25e6 and each
+    // entitlement <=1e10, so the exact product still fits uint64_t.
+    uint64_t assigned=0;
+    std::vector<std::pair<uint64_t,std::string>> remainders;
+    if(requested){
+        for(const auto &r:remote_weights){
+            const uint64_t product=available*r.second;
+            allocated[r.first]=product/requested;assigned+=allocated[r.first];
+            if(r.second)remainders.emplace_back(product%requested,r.first);
+        }
+        std::sort(remainders.begin(),remainders.end(),[](const auto &a,const auto &b){return a.first!=b.first?a.first>b.first:a.second<b.second;});
+        if(available-assigned>remainders.size())return false;
+        for(size_t i=0;i<available-assigned;++i)++allocated[remainders[i].second];
+    }
+    std::vector<NutritionShare> result;
+    uint64_t used=0;size_t particles=0;
+    for(const auto &r:plan.remote){
+        uint64_t units=requested?allocated.at(r.subject):0;
+        if(units<1000)units=0;
+        result.push_back({r.share_id,r.owner,r.scope,r.subject,units});
+        used+=units;if(units)++particles;
+    }
+    double remainder=retained-double(used)/1000000.0;
+    if(remainder<0)return false;
+    if(particles+(remainder>0?1:0)>size_t(96-slots_before)){
+        for(auto &r:result)r.units=0;
+        remainder=retained;
+    }
+    out=std::move(result);ordinary=remainder;return true;
+}
+
 struct CaptureNutritionReceipt {
     double consumed=0,assimilated=0,gut=0,overflow=0;
 };
 struct CaptureReceipt {
     std::vector<VitalState::Physiology> predators;
     std::vector<CaptureNutritionReceipt> nutrition;
+    std::vector<NutritionShare> remote_shares;
+    double ordinary_carcass=0;
     double captured=0,stock_removed=0,consumed=0,gut_overflow=0;
     DeathWorldReceipt death;
 };
@@ -64,8 +204,9 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
     WaterState &water,StockState &stocks,const std::string &id,const VitalState::Physiology &before,
     const std::array<double,17> &expected,const std::vector<CaptureDonor> &donors,
     int stock_slot,double stock_opening,double requested,bool environment,int detritus_count,
-    double nutrients,int carcass_layer,int mineral_layer,CaptureReceipt &receipt,int remote_members=0){
-    if(donors.empty()||donors.size()>size_t(release_residents)||!m.ready||m.values!=expected||
+    double nutrients,int carcass_layer,int mineral_layer,CaptureReceipt &receipt,int remote_members=0,
+    const CooperativeCapture *cooperative=nullptr){
+    if((donors.empty()&&!cooperative)||donors.size()>size_t(release_residents)||!m.ready||m.values!=expected||
        !identity.members_ready||!identity.members.count(id)||!std::isfinite(requested)||requested<0||
        stock_slot< -1||stock_slot>=StockState::size||!VitalState::valid_phys(before)||
        (environment&&(!water.ready||water.total!=nutrients)))return false;
@@ -75,7 +216,16 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
     // hunter may leave its share in the actual carcass for organic escrow.
     // The ordinary local and proxy paths retain the original exact contract.
     if(remote_members<0||remote_members>1||(remote_members!=0&&stock_slot>=0))return false;
-    const double local_requested=before[5]*0.65*double(donors.size())/double(donors.size()+remote_members);
+    std::map<std::string,uint64_t> entitlements;
+    double local_requested=0;
+    if(cooperative){
+        if(remote_members||stock_slot>=0||!environment||
+           !capture_cooperative_budget(*cooperative,id,donors,before[5],entitlements))return false;
+        for(const auto &r:cooperative->remote)if(identity.members.count(r.subject)||v.rows.count(r.subject))return false;
+        uint64_t units=0;
+        for(const auto &d:donors)units+=entitlements.at(d.id);
+        local_requested=double(units)/1000000.0;
+    }else local_requested=before[5]*0.65*double(donors.size())/double(donors.size()+remote_members);
     if(stock_slot<0&&std::abs(requested-local_requested)>1e-8*std::max(1.0,before[5]))return false;
     if(stock_slot>=0&&(!stocks.ready||stocks.values[stock_slot]!=stock_opening||before[5]!=0))return false;
     auto nv=v;auto nm=m;auto ni=identity;auto nw=water;auto ns=stocks;
@@ -87,7 +237,7 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
            donor.efficiency<0||donor.efficiency>1)return false;
         VitalState::Physiology old{};
         if(!nv.phys_read(donor.id,old)||old!=donor.opening||nv.rows.at(donor.id).vital[0]<=0.0)return false;
-        double mass=requested/double(donors.size());
+        double mass=cooperative?double(entitlements.at(donor.id))/1000000.0:requested/double(donors.size());
         if(stock_slot>=0){
             double transfer[2]{};
             if(!ns.commit(stock_slot,ns.values[stock_slot],mass,false,transfer))return false;
@@ -113,6 +263,9 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
     const double body=std::max(0.0,before[5]-next.captured);
     if(!death_world_transaction(nv,nm,ni,nw,id,before,nm.values,body,false,environment,
         detritus_count,nw.total,carcass_layer,next.death))return false;
+    next.ordinary_carcass=next.death.retained;
+    if(cooperative&&!capture_remote_shares(*cooperative,entitlements,next.death.retained,detritus_count,
+        next.remote_shares,next.ordinary_carcass))return false;
     v=std::move(nv);m=nm;identity=std::move(ni);water=nw;stocks=ns;receipt=std::move(next);
     return true;
 }
