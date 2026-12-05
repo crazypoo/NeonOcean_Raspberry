@@ -128,7 +128,7 @@ def targets(kind,actor):
 def offer_pair(b):
     if b["version"]==1:
         return species_pair(b["purpose"])
-    if (b["version"]==3)!=(b["purpose"]=="school") or (b["version"]==4)!=(b["purpose"]=="territory") or (b["version"]==5)!=(b["purpose"]=="capture") or (b["version"]==6)!=(b["purpose"]=="group"): raise ValueError("contact purpose version")
+    if (b["version"]==3)!=(b["purpose"]=="school") or (b["version"]==4)!=(b["purpose"]=="territory") or (b["version"] in (5,7))!=(b["purpose"]=="capture") or (b["version"]==6)!=(b["purpose"]=="group"): raise ValueError("contact purpose version")
     a,t=b["actorSpecies"],b["targetSpecies"]
     if not isinstance(a,str) or not isinstance(t,str) or t not in targets(b["purpose"],a):
         raise ValueError("contact species pair")
@@ -145,11 +145,12 @@ def read_offer(proof,pins):
     b=proof["body"]
     fields={"version","id","source","target","sourceScope","targetScope","targetActivation","descriptor",
             "actor","victim","purpose","protectedVictim","sourcePosition","targetPosition","issuedAt","expiresAt","nonce"}
-    if b.get("version") in (2,3,4,5,6): fields|={"actorSpecies","targetSpecies"}
+    if b.get("version") in (2,3,4,5,6,7): fields|={"actorSpecies","targetSpecies"}
+    if b.get("version")==7: fields.add("certificate")
     if b.get("version") in (3,6): fields.add("schoolDirection")
     if b.get("version")==6: fields.add("targetRank")
     if b.get("version")==4: fields.add("territorySite")
-    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2,3,4,5,6)
+    if (set(b)!=fields or type(b["version"]) is not int or b["version"] not in (1,2,3,4,5,6,7)
             or not all(wire.hex64(b[k]) for k in ("id","source","target","sourceScope","targetScope","nonce"))
             or b["source"]==b["target"] or not uid(b["actor"]) or not uid(b["victim"]) or b["actor"]==b["victim"]
             or not numeric(b["issuedAt"],0,253402300799) or b["expiresAt"]!=b["issuedAt"]+TTL):
@@ -170,7 +171,11 @@ def read_offer(proof,pins):
     cap.validate_activation(b["targetActivation"])
     from .shared_session import descriptor
     if descriptor(b["descriptor"])!=b["descriptor"] or b["descriptor"]["mode"]!="natural": raise ValueError("contact descriptor")
-    return cap.verify("contact-offer-v1",proof,b["target"],pins)
+    verified=cap.verify("contact-offer-v1",proof,b["target"],pins)
+    if b["version"]==7:
+        from .shared_group_decision import verify_action_offer
+        verify_action_offer(verified,pins)
+    return verified
 
 def local_descriptor(snapshot,repo,b,now):
     _,desc=runtime.project(snapshot,repo,now)
@@ -179,7 +184,7 @@ def local_descriptor(snapshot,repo,b,now):
     a,t=offer_pair(b)
     if not catalog_pair(food,desc["biome"],b["purpose"],a,t): raise ValueError("contact catalog pair")
 
-def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,purpose,position,nonce,now,*,actor_species=None):
+def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,purpose,position,nonce,now,*,actor_species=None,certificate=None):
     if actor_species is None:
         a,t=species_pair(purpose);allowed=frozenset((t,))
     else:
@@ -191,8 +196,18 @@ def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,
     if not edge(position,side,True) or not compatible(data,purpose): return None
     _,desc=runtime.project(snapshot,repo,now)
     food=boundary.food_web(repo,data)
+    plan=None
+    if certificate is not None:
+        from .shared_group_decision import verify_plan_event,_fresh
+        plan=verify_plan_event(certificate,auth,pins)
+        _fresh(plan,now)
+        if plan["kind"]!="hunt" or purpose!="capture" or actor_species!="orca":
+            raise ValueError("cooperative offer purpose")
+        if not any(m["owner"]==source and m["scope"]==source_scope and m["subject"]==actor for m in plan["members"]):
+            raise ValueError("cooperative offer participant")
     options=[]
     for row in data["world"]["creatures"]:
+        if plan is not None and row["uuid"]!=plan["target"]["subject"]: continue
         t=row["spec"]["id"]
         if t not in allowed or row["uuid"]==actor or not catalog_pair(food,desc["biome"],purpose,a,t): continue
         try:
@@ -218,9 +233,13 @@ def make_offer(snapshot,repo,key,pins,auth,activation,source,source_scope,actor,
         vy=chosen.get("vel",{}).get("$vec2",[0,0])[1]
         b["schoolDirection"]=1 if (pos[1]<100 or pos[1]<=620 and vy>=0) else -1
         if purpose=="group": b["targetRank"]=group.rank(chosen)
+    if plan is not None:
+        b.update(version=7,certificate=certificate)
     b["id"]=cap.hash_value({"domain":"contact-offer-v1",**b})
     local_descriptor(snapshot,repo,b,now)
-    return cap.signed("contact-offer-v1",b,key)
+    proof=cap.signed("contact-offer-v1",b,key)
+    if plan is not None: read_offer(proof,pins)
+    return proof
 
 def school_hint(row,b,clock,expiry,source):
     # Same signed direction on either side. Only local steering, no graph edge.
@@ -273,13 +292,13 @@ def read_attempt(proof,pins):
     d=proof["body"];b=read_offer(d["offer"],pins)
     fields={"version","offer","position","at","transition"}
     if b["version"]==4: fields.add("territoryStrength")
-    if b["version"]==5: fields.add("strikePower")
+    if b["version"] in (5,7): fields.add("strikePower")
     if b["version"]==6: fields.add("sourceRank")
     if (set(d)!=fields or type(d["version"]) is not int or d["version"]!=1
             or not numeric(d["at"],b["issuedAt"],b["expiresAt"]) or d["at"]>=b["expiresAt"]):
         raise ValueError("contact attempt fields")
     if b["version"]==6 and not numeric(d["sourceRank"],0,210): raise ValueError("shared group source rank")
-    if b["version"]==5 and not numeric(d["strikePower"],8,16): raise ValueError("capture strike power")
+    if b["version"] in (5,7) and not numeric(d["strikePower"],8,16): raise ValueError("capture strike power")
     if b["version"]==4 and not numeric(d["territoryStrength"],0,150): raise ValueError("territory strength")
     check_transition(d["transition"])
     if d["transition"]["before"]==d["transition"]["after"]: raise ValueError("contact attempt must pay local energy")
@@ -288,6 +307,8 @@ def read_attempt(proof,pins):
     return cap.verify("contact-attempt-v1",proof,b["source"],pins),b
 
 def target_candidate(data,d,b,now,activation,*,db=None,pins=None):
+    # A cooperative action cannot be resolved in the bilateral lane.
+    if b["version"]==7: raise ValueError("cooperative action requires aggregate admission")
     # A stale or escaped target is a durable miss, never forced damage.
     if (not compatible(data,b["purpose"]) or activation!=b["targetActivation"] or not d["at"]<=now<min(b["expiresAt"],d["at"]+CONTACT_TTL)):
         return data,"miss"
@@ -402,10 +423,13 @@ def validate_event(db,current,after,value,repo):
         require_inventory(current);require_inventory(after)
         return
     if kind=="contact_attempt":
+        if b["version"]==7:
+            from .shared_group_decision import validate_action_source
+            validate_action_source(db,current,b,pins,d["at"])
         expected,p=source_candidate(current,b,d["at"])
         if p!=d["position"]: raise ValueError("contact position binding")
         if b["version"]==6 and d["sourceRank"]!=group.rank(resident(current,b["actor"],offer_pair(b)[0])): raise ValueError("shared group exact source rank")
-        if b["version"]==5 and d["strikePower"]!=capture.strike_power(resident(current,b["actor"],offer_pair(b)[0])):
+        if b["version"] in (5,7) and d["strikePower"]!=capture.strike_power(resident(current,b["actor"],offer_pair(b)[0])):
             raise ValueError("capture exact source power binding")
         if b["version"]==4 and d["territoryStrength"]!=territory.strength(resident(current,b["actor"],offer_pair(b)[0]),False):
             raise ValueError("territory strength exact source binding")
@@ -499,11 +523,14 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
             old,previous,_,_=verify(pending,auth)
             if previous["target"]==b["target"] or (previous["actor"]==b["actor"] and now<min(previous["expiresAt"],old["at"]+CONTACT_TTL)):
                 raise ValueError("contact actor or peer already pending")
+        if b["version"]==7:
+            from .shared_group_decision import validate_action_source
+            validate_action_source(store.db,data,b,pins,now)
         local_descriptor(current,repo,b,now)
         after,p=source_candidate(data,b,now)
         body={"version":1,"offer":offered,"position":p,"at":now,"transition":transition(current["snapshotId"],data,after)}
         if b["version"]==6: body["sourceRank"]=group.rank(resident(data,b["actor"],offer_pair(b)[0]))
-        if b["version"]==5: body["strikePower"]=capture.strike_power(resident(data,b["actor"],offer_pair(b)[0]))
+        if b["version"] in (5,7): body["strikePower"]=capture.strike_power(resident(data,b["actor"],offer_pair(b)[0]))
         if b["version"]==4: body["territoryStrength"]=territory.strength(resident(data,b["actor"],offer_pair(b)[0]),False)
         attempt=cap.signed("contact-attempt-v1",body,key)
         value=event(kind,attempt,None,pins)

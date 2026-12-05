@@ -311,6 +311,140 @@ def capture_admission(db,data,attempt,offer,pins,now):
             "expiresAt":plan["expiresAt"]}
 
 
+COOPERATIVE_ACTIONS_KIND="cooperative_actions"
+COOPERATIVE_KINDS=(COOPERATIVE_KIND,COOPERATIVE_ACTIONS_KIND)
+
+
+def verify_action_offer(offer,pins):
+    """Each participant has a distinct signed offer; the common plan is separate."""
+    certificate=offer["certificate"]
+    plan=verify_plan_event(certificate)
+    # Bilateral transport has only two pins. The target's signed offer
+    # binds the full certificate; the aggregate writer checks every pin.
+    if any(certificate["pins"].get(o)!=p.hex() for o,p in pins.items() if o in (offer["source"],offer["target"])):
+        raise ValueError("cooperative offer pinned identity")
+    if (plan["kind"]!="hunt" or offer["purpose"]!="capture" or offer["version"]!=7
+            or plan["target"]!={"owner":offer["target"],"scope":offer["targetScope"],
+                                "subject":offer["victim"],"species":offer["targetSpecies"]}
+            or not plan["issuedAt"]<=offer["issuedAt"]<plan["expiresAt"]
+            or not any(m["owner"]==offer["source"] and m["scope"]==offer["sourceScope"]
+                       and m["subject"]==offer["actor"] and m["species"]==offer["actorSpecies"] for m in plan["members"])):
+        raise ValueError("cooperative offer plan binding")
+    return plan
+
+
+def validate_action_source(db,current,offer,pins,now):
+    from . import shared_resource_journal as resource, shared_resource_archive as archive, shared_v2_store as v2
+    import json
+    auth=resource.enrollment(db)
+    plan=verify_action_offer(offer,pins)
+    _fresh(plan,now)
+    if (auth["owner"],auth["scope"])!=(offer["source"],offer["sourceScope"]):
+        raise ValueError("cooperative action local owner")
+    approval=offer["certificate"]["votes"][auth["owner"]]["body"]
+    if approval["approvedAt"]>now or approval["head"]>v2.head(db)[0]:
+        raise ValueError("cooperative source action precedes approval")
+    _local_ready(plan,current,auth)
+    # Persisted source debit is unique even if a new offer nonce or a
+    # different transaction ID is supplied after archive or restart.
+    for id,kind,subject,raw,digest,_ in archive.logical_rows(db,v2.TABLE):
+        if kind!="contact_attempt": continue
+        if v2.sha(raw)!=digest: raise ValueError("cooperative source history digest")
+        value=json.loads(raw)
+        _,old,_,_=contact.verify(value,auth)
+        if (old["version"]==7 and old["certificate"]["plan"]["request"]==plan["request"]
+                and old["actor"]==offer["actor"]):
+            raise ValueError("cooperative source action already paid")
+
+
+def action_bundle(certificate,actions,pins,*,now=None,auth=None):
+    """Verify a complete set of signed, source-paid actions.
+
+    The source signature attests its committed snapshot transition;
+    it is not cryptographic proof that an untrusted device ran native code.
+    The target will still have to execute and measure actual damage.
+    """
+    plan=verify_plan_event(certificate,auth,pins)
+    if plan["kind"]!="hunt": raise ValueError("cooperative action hunt required")
+    if now is not None: _fresh(plan,now)
+    target=plan["target"]["owner"]
+    members={m["subject"]:m for m in plan["members"] if m["owner"]!=target}
+    if not isinstance(actions,dict) or set(actions)!=set(members):
+        raise ValueError("cooperative action set incomplete")
+    result=[];ids=set()
+    for subject in sorted(members):
+        member=members[subject]
+        bilateral={o:pins[o] for o in (member["owner"],target)}
+        d,b=contact.read_attempt(actions[subject],bilateral)
+        if (b["version"]!=7 or b["certificate"]!=certificate or b["actor"]!=subject
+                or (b["source"],b["sourceScope"])!=(member["owner"],member["scope"])
+                or b["id"] in ids
+                or not plan["issuedAt"]<=d["at"]<plan["expiresAt"]
+                or d["at"]<certificate["votes"][member["owner"]]["body"]["approvedAt"]
+                or (now is not None and not d["at"]<=now<min(plan["expiresAt"],d["at"]+contact.CONTACT_TTL))):
+            raise ValueError("cooperative action exact participant binding")
+        ids.add(b["id"])
+        result.append({"owner":member["owner"],"scope":member["scope"],"subject":subject,
+            "role":member["role"],"actionId":b["id"],"actionDigest":cap.hash_value(d),
+            "shareId":cap.hash_value({"domain":"cooperative-meal-share-v1","request":plan["request"],
+                "owner":member["owner"],"scope":member["scope"],"subject":subject}),
+            "power":d["strikePower"],"side":contact.seam(b["source"],b["target"]),
+            "contactY":d["position"][1]})
+    return result
+
+
+def actions_event(certificate,actions,pins):
+    plan=certificate["plan"]
+    remote=action_bundle(certificate,actions,pins)
+    id=cap.hash_value({"domain":"cooperative-actions-journal-v1","request":plan["request"]})
+    return {"id":id,"kind":COOPERATIVE_ACTIONS_KIND,"subject":"cooperative:"+id,
+            "plan":plan,"certificate":certificate,"actions":actions,"remote":remote,
+            "pins":certificate["pins"]}
+
+
+def verify_actions_event(value,auth=None,approved_pins=None):
+    if (not isinstance(value,dict) or set(value)!={"id","kind","subject","plan","certificate","actions","remote","pins"}
+            or value["kind"]!=COOPERATIVE_ACTIONS_KIND):
+        raise ValueError("cooperative action journal shape")
+    if value["pins"]!=value["certificate"]["pins"] or value["plan"]!=value["certificate"]["plan"]:
+        raise ValueError("cooperative action certificate identity")
+    pins={o:bytes.fromhex(p) for o,p in value["pins"].items()}
+    if approved_pins is not None and any(approved_pins.get(o)!=p for o,p in pins.items()):
+        raise ValueError("cooperative action journal pin identity")
+    plan=verify_plan_event(value["certificate"],auth,pins)
+    if auth is not None and auth["owner"]!=plan["target"]["owner"]:
+        raise ValueError("cooperative action journal target authority")
+    if actions_event(value["certificate"],value["actions"],pins)!=value:
+        raise ValueError("cooperative action journal binding")
+    return plan
+
+
+def validate_actions_commit(db,current,after,event,now):
+    from . import shared_resource_journal as resource, shared_v2_store as v2
+    auth=resource.enrollment(db)
+    plan=verify_actions_event(event,auth)
+    certificate=v2.existing(db,event["certificate"]["id"],COOPERATIVE_KIND)
+    if certificate!=event["certificate"]: raise ValueError("cooperative action lacks retained certificate")
+    if current!=after: raise ValueError("cooperative action collection cannot yet change ecology")
+    pins={o:bytes.fromhex(p) for o,p in event["pins"].items()}
+    action_bundle(certificate,event["actions"],pins,now=now,auth=auth)
+    _local_ready(plan,current,auth)
+    target=contact.resident(current,plan["target"]["subject"],plan["target"]["species"],capture_target=True)
+    from .shared_boundary_encounter import point
+    position=point(target["pos"])
+    for proof in event["actions"].values():
+        d,b=contact.read_attempt(proof,pins)
+        side=contact.seam(b["source"],b["target"])
+        if not contact.edge(position,side,False) or contact.distance(d["position"],position,side)>contact.REACH:
+            raise ValueError("cooperative target escaped before aggregate")
+
+
+def verify_cooperative_event(value,auth=None,approved_pins=None):
+    if value["kind"]==COOPERATIVE_ACTIONS_KIND:
+        return verify_actions_event(value,auth,approved_pins)
+    return verify_plan_event(value,auth,approved_pins)
+
+
 def allocation_preview(plan,total_units,contributions):
     """Integer weighted per-participant shares, never a credit authorization.
 

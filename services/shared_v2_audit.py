@@ -51,11 +51,11 @@ def inspect(master,peer_pins):
         rows=[];health=[];resource_rows=[];contact_rows=[];cooperative_rows=[]
         from . import shared_group_decision as cooperative
         for id,kind,uid,digest,*generation in log:
-            if kind==cooperative.COOPERATIVE_KIND:
+            if kind in cooperative.COOPERATIVE_KINDS:
                 event=v2.existing(store.db,id,kind)
-                plan=cooperative.verify_plan_event(event,authority,pins)
+                plan=cooperative.verify_cooperative_event(event,authority,pins)
                 cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
-                                         "planDigest":cap.hash_value(plan),"digest":digest,"writes":False})
+                                         "planDigest":cap.hash_value(plan),"digest":digest,"stage":kind,"writes":False})
                 continue
             if kind in contact.KINDS:
                 from . import shared_resource_archive as archive

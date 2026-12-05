@@ -111,6 +111,13 @@ def bilateral_pins(request,key,pins):
 
 def request_pins(request,key,pins):
     from . import shared_group_decision as decision
+    if request.get("kind")==decision.COOPERATIVE_ACTIONS_KIND:
+        if set(request)!={"kind","certificate","actions"}:
+            raise ValueError("cooperative actions frame shape")
+        plan=decision.verify_plan_event(request["certificate"],approved_pins=pins)
+        if wire_owner(key)!=plan["target"]["owner"]:
+            raise ValueError("cooperative actions coordinator")
+        return pins
     if request.get("kind")!=decision.COOPERATIVE_KIND:
         return bilateral_pins(request,key,pins)
     if set(request)!={"kind","plan","votes"}:
@@ -169,6 +176,18 @@ def prepare(store,request,key,pins,repo,base,now):
     if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund"):
         raise ValueError("v2 terminal-only frame cannot initiate or accept a new transfer")
     from . import shared_resource_journal as resource, shared_contact as contact
+    if kind=="cooperative_actions":
+        from . import shared_group_decision as decision
+        event=decision.actions_event(request["certificate"],request["actions"],pins)
+        prior=v2.existing(store.db,event["id"],kind)
+        if prior is not None:
+            if prior!=event: raise ValueError("cooperative action replay conflict")
+            decision.verify_actions_event(prior,enrollment,pins)
+            return None,prior
+        if cooperative_round(Path(key).parent,enrollment["owner"],pins)!=event["plan"]["round"]:
+            raise ValueError("cooperative actions topology changed")
+        v2.validate_save(store.db,current["data"],event,now=now)
+        return current["data"],event
     if kind=="cooperative_plan":
         from . import shared_group_decision as decision
         plan=request["plan"];owner=enrollment["owner"]
@@ -298,9 +317,9 @@ def remote_peer(key,pins):
 
 def request_policy_allowed(config,request,key,pins,env=os.environ):
     from . import shared_group_decision as decision
-    if request.get("kind")!=decision.COOPERATIVE_KIND:
+    if request.get("kind") not in decision.COOPERATIVE_KINDS:
         return policy_allowed(config,env,peer=remote_peer(key,pins))
-    scopes=decision.validate_plan(request["plan"])
+    scopes=decision.validate_plan(request["certificate"]["plan"] if request["kind"]==decision.COOPERATIVE_ACTIONS_KIND else request["plan"])
     return all(policy_allowed(config,env,peer=p) for p in scopes if p!=wire_owner(key))
 
 
@@ -423,7 +442,7 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
 
 def managed_export_authority(runtime,event,scope,revision,pins,*,identity_root=None):
     from . import shared_group_decision as decision
-    if event["kind"]==decision.COOPERATIVE_KIND:
+    if event["kind"] in decision.COOPERATIVE_KINDS:
         plan=event["plan"];owner=plan["target"]["owner"]
         try:
             if cooperative_round(identity_root,owner,pins)!=plan["round"]: return False,None
@@ -495,7 +514,7 @@ def reject_before_commit(runtime,base,detail,error="precommit_expired"):
     return result
 
 def debit_expired(event,now):
-    if event["kind"]=="cooperative_plan": return now>=event["plan"]["expiresAt"]
+    if event["kind"] in ("cooperative_plan","cooperative_actions"): return now>=event["plan"]["expiresAt"]
     if event["kind"]=="contact_attempt": return now>=event["attempt"]["body"]["offer"]["body"]["expiresAt"]
     if event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit":
         from .shared_contact import CONTACT_TTL
@@ -567,7 +586,7 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"peer authority changed","precommit_paused")
                 from contextlib import nullcontext
                 from . import shared_term_journal as journal
-                new_debit=data is not None and (event["kind"] in ("export","resource_debit","contact_attempt","cooperative_plan") or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"))
+                new_debit=data is not None and (event["kind"] in ("export","resource_debit","contact_attempt","cooperative_plan","cooperative_actions") or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"))
                 # Hold the same identity lock as voting through SQLite save.
                 # Terminal settlement does not depend on this lock.
                 gate=journal.admission(Path(key).parent) if new_debit else nullcontext(True)

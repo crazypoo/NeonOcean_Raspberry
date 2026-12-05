@@ -87,7 +87,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
             if v2.sha(raw)!=digest: raise ValueError("shared activity digest")
             event=json.loads(raw)
             from . import shared_contact as contact, shared_group_decision as decision
-            if kind==decision.COOPERATIVE_KIND:
+            if kind in decision.COOPERATIVE_KINDS:
                 # A retained certificate is not an executed encounter.
                 continue
             if kind in contact.KINDS:

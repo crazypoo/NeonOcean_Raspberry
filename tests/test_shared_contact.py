@@ -67,6 +67,44 @@ class IndependentContactTests(unittest.TestCase):
             return event
         finally: store.close()
 
+    def test_cooperative_action_set_requires_exact_paid_participants(self):
+        from services import shared_group_decision as decision, shared_v2_capsule as cap
+        third_key,third,third_pub=keys.device(self.root/"c")
+        pins={**self.pins,third:third_pub}
+        local="00000000-0000-4000-8000-000000000003"
+        plan={"version":1,"kind":"hunt","round":{"digest":"f"*64,"membershipEpoch":"e"*64,
+            "term":1,"members":sorted(pins)},"request":"d"*64,
+            "target":{"owner":self.b,"scope":self.target["scope"],"subject":OTHER,"species":"seal"},
+            "members":sorted([{"owner":self.a,"scope":self.source["scope"],"subject":UID,"species":"orca","role":"lead"},
+                {"owner":third,"scope":"c"*64,"subject":local,"species":"orca","role":"pursue"}],
+                key=lambda m:(m["owner"],m["scope"],m["subject"])),"issuedAt":1002,"expiresAt":1022}
+        votes={o:cap.signed(decision.COOPERATIVE_DOMAIN,decision.approval_body(plan,o,1,"a"*64,1003),k)
+            for o,k in ((self.a,self.ak),(self.b,self.bk),(third,third_key))}
+        certificate=decision.plan_event(plan,votes,pins)
+        # These are signed action fixtures, not a multi-device runtime test.
+        from unittest.mock import patch
+        attempts={}
+        decoded={}
+        for m in plan["members"]:
+            b={"version":7,"certificate":certificate,"source":m["owner"],"sourceScope":m["scope"],
+                "target":self.b,"targetScope":self.target["scope"],"actor":m["subject"],"victim":OTHER,
+                "actorSpecies":"orca","targetSpecies":"seal","purpose":"capture","issuedAt":1004,
+                "id":cap.hash_value(m)}
+            d={"at":1005,"strikePower":12.0,"position":[1245,300] if m["owner"]<self.b else [35,300]}
+            attempts[m["subject"]]={"fixture":m["subject"]}
+            decoded[m["subject"]]=(d,b)
+        with patch.object(contact,"read_attempt",side_effect=lambda proof,p:decoded[proof["fixture"]]):
+            result=decision.actions_event(certificate,attempts,pins)
+            self.assertEqual(len(result["remote"]),2)
+            self.assertEqual(len({r["shareId"] for r in result["remote"]}),2)
+            self.assertEqual(decision.verify_actions_event(result,self.target,pins),plan)
+            with self.assertRaises(ValueError): decision.action_bundle(certificate,{UID:attempts[UID]},pins,now=1006)
+            with self.assertRaises(ValueError): decision.action_bundle(certificate,attempts,pins,now=1022)
+            with self.assertRaises(ValueError): decision.action_bundle(certificate,{UID:attempts[UID],local:attempts[UID]},pins)
+            self.assertEqual(decision.action_bundle(certificate,attempts,pins,now=1006),result["remote"])
+        with self.assertRaisesRegex(ValueError,"aggregate admission"):
+            contact.target_candidate(self.load(self.dst)["data"],decoded[UID][0],decoded[UID][1],1006,self.activation)
+
     def test_cooperative_certificate_fenced_journal_and_replay(self):
         from services import shared_group_decision as group, shared_v2_capsule as cap
         third_key,third,third_pub=keys.device(self.root/"c")
