@@ -753,6 +753,14 @@ func shared_capture_pending(sim,c:Dictionary) -> bool:
 	var expiry:Variant=hint.get("expiresAt")
 	return OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")=="1" and sim.life.mode=="natural" and sim.life.natural_death and predation_enabled and lethal_predation and environment_enabled and combat.intensity>0 and balance.boundary_mode(self)=="open" and c.spec.id==hint.get("species") and c.spec.shape=="seal" and (expiry is int or expiry is float) and is_finite(float(expiry)) and float(expiry)>Time.get_unix_time_from_system() and float(expiry)<=Time.get_unix_time_from_system()+20.000001 and hint.has("recipientScope") and hint.has("donorScope") and hint.has("donor") and hint.has("mealExpiresAt")
 
+func cancel_shared_aggregate(sim,c:Dictionary,hint:Variant) -> void:
+	if not hint is Dictionary or not hint.has("aggregate"):
+		return
+	sim.life.emit(sim,"creature.eco.shared_cancelled",c,"",{
+		"sharedRequest":hint.request,"sharedActor":hint.actor,"sharedTarget":c.uuid,
+		"sharedAggregate":hint.aggregate,"sharedRemoteParticipants":hint.remoteParticipants.duplicate(true),
+		"sharedOutcome":"not_executed","sharedCancelReason":"native_admission_rejected"})
+
 func resolve_shared_captures(sim,live:Dictionary) -> bool:
 	var dead:Array[String]=[]
 	for c in sim.creatures:
@@ -762,6 +770,7 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		var hint:Variant=c.get("sharedCapture")
 		c.erase("sharedCapture")
 		if not hint is Dictionary or hint.get("version")!=1:
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		var expires:Variant=hint.get("expiresAt")
 		var power:Variant=hint.get("power")
@@ -771,17 +780,23 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		var remote:Variant=hint.get("actor")
 		var contact_y:Variant=hint.get("contactY")
 		if OS.get_environment("NEONOCEAN_SHARED_V2_FRAME")!="1" or not predation_enabled or not lethal_predation or combat.intensity<=0 or not environment_enabled or sim.life.mode!="natural" or not sim.life.natural_death or balance.boundary_mode(self)!="open":
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		if not (expires is int or expires is float) or not is_finite(float(expires)) or float(expires)<=Time.get_unix_time_from_system() or float(expires)>Time.get_unix_time_from_system()+20.000001 or not (power is int or power is float) or not is_finite(float(power)) or float(power)<8.0 or float(power)>16.0 or not (contact_y is int or contact_y is float) or not is_finite(float(contact_y)):
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		if not preload("res://core/shared_rendezvous.gd").valid_request(request) or not preload("res://core/shared_rendezvous.gd").valid_request(source) or not remote is String or remote.length()!=36 or remote==c.uuid or not side in ["left","right"]:
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		if c.spec.id!=hint.get("species") or c.spec.shape!="seal" or not FoodWeb.DIET.get("orca",[]).has(c.spec.id) or not FoodWeb.region_allows(biome_id,"orca") or not FoodWeb.region_allows(biome_id,c.spec.id) or c.stage!="adult" or c.protected or c.get("favorite",false) or not str(c.get("companion_name","")).is_empty() or c.get("brooding",false) or not str(c.get("partner_uuid","")).is_empty() or c.get("environment_risk",false) or c.get("air_risk",false) or not Balance.proxy_stock(c.spec).is_empty() or not c.pos.is_finite() or float(c.health)<=0.0 or combat.recovering(c,clock):
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		if (side=="left" and c.pos.x>65.0) or (side=="right" and c.pos.x<1215.0) or absf(c.pos.y-float(contact_y))>65.0:
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		# Local native death graph is mandatory; do not emulate it in Python.
 		if not balance.native_lifecycle_available(sim,"death_graph_commit"):
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		var count:int=0
 		for other in live.values():
@@ -794,6 +809,7 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		var remote_rows:Array=[{"subject":remote,"power":float(power)}]
 		if aggregate!=null:
 			if OS.get_environment("NEONOCEAN_SHARED_COOPERATIVE_ACTIONS")!="1" or not hint.get("remoteParticipants") is Array:
+				cancel_shared_aggregate(sim,c,hint)
 				continue
 			remote_rows=[]
 			var reachable:bool=true
@@ -803,12 +819,15 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 					break
 				remote_rows.append({"subject":participant.subject,"power":float(participant.power)})
 			if not reachable or remote_rows.is_empty() or remote_rows.size()>15:
+				cancel_shared_aggregate(sim,c,hint)
 				continue
 		if certified!=null:
 			if not certified is Dictionary or not certified.get("localMembers") is Array:
+				cancel_shared_aggregate(sim,c,hint)
 				continue
 			authorized=certified.localMembers
 			if (authorized.is_empty() and aggregate==null) or authorized.size()>3 or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("certificate")) or not preload("res://core/shared_rendezvous.gd").valid_request(certified.get("planDigest")):
+				cancel_shared_aggregate(sim,c,hint)
 				continue
 		if cooperative and sim.graph_kernel!=null and sim.graph_kernel.has_method("scale_atomic_predation") and sim.graph_kernel.graph_active():
 			if aggregate==null or not authorized.is_empty():
@@ -816,10 +835,12 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		# A certified pursuit may not degrade into an uncertified solo strike.
 		# All named local hunters must actually be in reach and ready now.
 		if certified!=null and members.size()!=authorized.size():
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		var guards:Array[Dictionary]=combat.shared_guard_members(c,live,self,sim)
 		# One atomic native vitality transaction, not a series of fallback writes.
 		if sim.graph_kernel==null or not sim.graph_kernel.has_method("shared_capture_strike") or sim.vitals_kernel!=sim.graph_kernel:
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		var hunter_rows:Array=[]
 		var guard_rows:Array=[]
@@ -830,6 +851,7 @@ func resolve_shared_captures(sim,live:Dictionary) -> bool:
 		var strike:Dictionary=sim.graph_kernel.shared_capture_strike(str(c.uuid),float(c.health),float(c.stress),
 			remote_rows,hunter_rows,guard_rows,scarcity_factor(count))
 		if strike.is_empty():
+			cancel_shared_aggregate(sim,c,hint)
 			continue
 		# Mirror committed native values. Health history is a read projection.
 		c.health=float(strike.after)

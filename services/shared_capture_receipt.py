@@ -147,7 +147,8 @@ def verify_cooperative_terminal(proof,attempt,pins):
         if body["nativeOutcome"] not in ("injured","killed"):
             raise ValueError("cooperative aggregate terminal execution evidence")
     elif body["outcome"]=="miss":
-        if body["nativeOutcome"]!="not_admitted" or body["at"]<contact.cooperative_action_deadline(d,b):
+        if (body["nativeOutcome"] not in ("not_admitted","not_executed")
+                or body["nativeOutcome"]=="not_admitted" and body["at"]<contact.cooperative_action_deadline(d,b)):
             raise ValueError("cooperative aggregate terminal premature nonadmission")
     else: raise ValueError("cooperative aggregate terminal outcome")
     return body
@@ -184,6 +185,16 @@ def issue_cooperative_terminal(store,key,attempt,pins,now):
         remote=value["remote"];lead=next((r for r in remote if r["role"]=="lead"),remote[0])
         uid=plan["target"]["subject"]
         expected={"request":plan["request"],"actor":lead["subject"],"target":uid}
+        retained=v2.existing(store.db,terminal_id(ident),TERMINAL_KIND)
+        if retained is not None:
+            verify_retained_terminal(store.db,retained,auth)
+            if retained["snapshotId"]>sid: raise ValueError("cooperative terminal future snapshot")
+            body={"version":1,"attemptDigest":cap.hash_value(attempt),"aggregate":ident,
+                "at":retained["at"],"outcome":"miss" if retained["outcome"]=="not_executed" else "hit",
+                "nativeOutcome":retained["outcome"],"evidenceKey":retained["eventDigest"],"snapshotId":retained["snapshotId"]}
+            proof=cap.signed(COOPERATIVE_TERMINAL_DOMAIN,body,key)
+            verify_cooperative_terminal(proof,attempt,pins)
+            return proof
         terminal=settlement_evidence(store.db,data,uid,expected,sid)
         if terminal is not None:
             if (terminal.get("version")!=2 or terminal["aggregate"]!=ident
@@ -227,3 +238,65 @@ def cooperative_pending_page(store,remote,pins,cursor="",limit=32):
         if b["version"]==7 and b["target"]==remote and historical==pins and contact.existing(store.db,"contact_ack",b["id"]) is None:
             return event,ident
     return None,rows[-1][0] if len(rows)==limit else ""
+
+
+# Internal target-owned journal record. Created only by the same fenced
+# WorldStore save that consumes the admitted intent; never by a wire frame.
+TERMINAL_KIND="cooperative_execution"
+
+
+def terminal_id(aggregate):
+    return cap.hash_value({"domain":"cooperative-execution-journal-v1","aggregate":aggregate})
+
+
+def verify_retained_terminal(db,value,auth=None,pins=None):
+    from . import shared_group_decision as decision
+    fields={"id","kind","subject","aggregate","planDigest","snapshotId","at","outcome","eventDigest"}
+    if (not isinstance(value,dict) or set(value)!=fields or value["kind"]!=TERMINAL_KIND
+            or not wire.hex64(value["aggregate"]) or not wire.hex64(value["planDigest"])
+            or not wire.hex64(value["eventDigest"]) or value["id"]!=terminal_id(value["aggregate"])
+            or value["subject"]!="cooperative:"+value["id"]
+            or type(value["snapshotId"]) is not int or not 1<=value["snapshotId"]<=2147483646
+            or not contact.numeric(value["at"],0,253402300799)
+            or value["outcome"] not in ("injured","killed","not_executed")):
+        raise ValueError("cooperative retained terminal shape")
+    action=v2.existing(db,value["aggregate"],decision.COOPERATIVE_ACTIONS_KIND)
+    if action is None: raise ValueError("cooperative retained terminal without admission")
+    plan=decision.verify_actions_event(action,auth,pins)
+    if cap.hash_value(plan)!=value["planDigest"] or value["at"]<max(p["body"]["at"] for p in action["actions"].values()):
+        raise ValueError("cooperative retained terminal plan binding")
+    return plan
+
+
+def terminal_candidates(db,current,after,event,now):
+    """Derive permanent proof from validated native events, not absence.
+
+    A committed aggregate intent cannot disappear without a terminal event.
+    A pruned ring or an interrupted strike therefore fails closed rather
+    than inventing an outcome. Legacy admitted intents are unaffected.
+    """
+    from . import shared_capture_intent as capture, shared_group_decision as decision
+    from .shared_resource_journal import enrollment
+    old=capture.intents(current);new=capture.intents(after)
+    consumed={uid:i for uid,i in old.items() if "aggregate" in i and uid not in new}
+    if not consumed: return []
+    if event is not None: raise ValueError("cooperative intent cannot be consumed by a wire frame")
+    prior=capture.native_events(current)
+    events=[e for e in capture.native_events(after) if e not in prior]
+    result=[]
+    for uid,intent in sorted(consumed.items()):
+        aggregate=intent["aggregate"]
+        action=v2.existing(db,aggregate,decision.COOPERATIVE_ACTIONS_KIND)
+        if action is None: raise ValueError("cooperative execution without aggregate admission")
+        plan=decision.verify_actions_event(action,enrollment(db))
+        matches=[e for e in events if e.get("uuid")==uid and e.get("sharedAggregate")==aggregate]
+        if len(matches)!=1: raise ValueError("cooperative consumed intent requires exactly one terminal event")
+        e=matches[0];outcome=e["sharedOutcome"]
+        if outcome not in ("injured","killed","not_executed"): raise ValueError("cooperative terminal outcome")
+        if v2.existing(db,terminal_id(aggregate),TERMINAL_KIND) is not None:
+            raise ValueError("cooperative execution already terminal")
+        ident=terminal_id(aggregate)
+        result.append({"id":ident,"kind":TERMINAL_KIND,"subject":"cooperative:"+ident,
+            "aggregate":aggregate,"planDigest":cap.hash_value(plan),"at":now,
+            "outcome":outcome,"eventDigest":cap.hash_value(e)})
+    return result

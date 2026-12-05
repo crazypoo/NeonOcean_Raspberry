@@ -67,12 +67,15 @@ def events(db,*,verify_resources=True):
         if kind not in ("export","import","refusal","refund",*resource.KINDS,*contact.KINDS,*cooperative.COOPERATIVE_KINDS) or not wire.hex64(id) or len(raw)>cap.LIMIT*2 or sha(raw)!=digest:
             raise ValueError("v2 journal integrity")
         if kind in cooperative.COOPERATIVE_KINDS:
-            cooperative_count+=1
+            if kind!=cooperative.COOPERATIVE_EXECUTION_KIND: cooperative_count+=1
             value=json.loads(raw)
             if (cold or cooperative_count>cooperative.COOPERATIVE_LIMIT or uid!="cooperative:"+id
                     or tx.canonical(value)!=raw or (value["id"],value["kind"],value["subject"])!=(id,kind,uid)):
                 raise ValueError("cooperative retained journal integrity")
-            if verify_resources: cooperative.verify_cooperative_event(value,resource.enrollment(db))
+            if kind==cooperative.COOPERATIVE_EXECUTION_KIND:
+                from .shared_capture_receipt import verify_retained_terminal
+                verify_retained_terminal(db,value,resource.enrollment(db) if verify_resources else None)
+            elif verify_resources: cooperative.verify_cooperative_event(value,resource.enrollment(db))
             summary.append([id,kind,uid,digest]);continue
         if kind in contact.KINDS:
             if not cold: contact_count+=1
@@ -807,7 +810,9 @@ def validate_save(db,data,event,*,now=None):
         raise ValueError("v2 subject or transaction already used")
     from . import shared_resource_journal as resource, shared_contact as contact, shared_group_decision as cooperative
     if event["kind"] in cooperative.COOPERATIVE_KINDS:
-        if sum(r[1] in cooperative.COOPERATIVE_KINDS for r in log)>=cooperative.COOPERATIVE_LIMIT:
+        if event["kind"]==cooperative.COOPERATIVE_EXECUTION_KIND:
+            raise ValueError("cooperative terminal must be derived from native save")
+        if sum(r[1] in (cooperative.COOPERATIVE_KIND,cooperative.COOPERATIVE_ACTIONS_KIND) for r in log)>=cooperative.COOPERATIVE_LIMIT:
             raise ValueError("cooperative retained certificate capacity")
         no_resurrection(data,log)
         if event["kind"]==cooperative.COOPERATIVE_ACTIONS_KIND:

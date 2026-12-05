@@ -53,6 +53,13 @@ def inspect(master,peer_pins):
         for id,kind,uid,digest,*generation in log:
             if kind in cooperative.COOPERATIVE_KINDS:
                 event=v2.existing(store.db,id,kind)
+                if kind==cooperative.COOPERATIVE_EXECUTION_KIND:
+                    from .shared_capture_receipt import verify_retained_terminal
+                    plan=verify_retained_terminal(store.db,event,authority,pins)
+                    cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
+                        "planDigest":event["planDigest"],"digest":digest,"stage":kind,"writes":False,
+                        "outcome":event["outcome"],"snapshotId":event["snapshotId"]})
+                    continue
                 plan=cooperative.verify_cooperative_event(event,authority,pins)
                 cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
                                          "planDigest":cap.hash_value(plan),"digest":digest,"stage":kind,"writes":False})
@@ -74,8 +81,13 @@ def inspect(master,peer_pins):
                             settlement=execution.settlement_evidence(store.db,snapshot["data"],offer["victim"],origin,snapshot["snapshotId"])
                             if settlement is not None: row["nativeSettlement"]=settlement
                         elif kind=="contact_ack":
-                            proof=execution.load_receipt(store.root,event,pins)
-                            row["nativeExecution"]=None if proof is None else proof["body"]["evidence"]
+                            _,offer=contact.read_attempt(event["attempt"],pins)
+                            if offer["version"]==7:
+                                proof=execution.verify_cooperative_terminal(event["result"],event["attempt"],pins)
+                                row["nativeExecution"]={"outcome":proof["nativeOutcome"],"key":proof["evidenceKey"]}
+                            else:
+                                proof=execution.load_receipt(store.root,event,pins)
+                                row["nativeExecution"]=None if proof is None else proof["body"]["evidence"]
                 contact_rows.append({**row,"digest":digest})
                 continue
             if kind in resource.KINDS:

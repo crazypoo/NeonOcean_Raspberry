@@ -86,6 +86,32 @@ class IndependentContactTests(unittest.TestCase):
             miss={**body,"outcome":"miss","nativeOutcome":"not_admitted"}
             self.assertEqual(execution.verify_cooperative_terminal(sign(miss),attempt,self.pins),miss)
             with self.assertRaises(ValueError): execution.verify_cooperative_terminal(sign({**miss,"at":1021.}),attempt,self.pins)
+            cancelled={**miss,"nativeOutcome":"not_executed","at":1006.}
+            self.assertEqual(execution.verify_cooperative_terminal(sign(cancelled),attempt,self.pins),cancelled)
+
+    def test_consumed_aggregate_requires_permanent_terminal(self):
+        from unittest.mock import patch
+        from services import shared_capture_receipt as execution,shared_group_decision as decision
+        from services import shared_resource_journal as resource,shared_v2_capsule as cap
+        ident="a"*64;plan={"request":"b"*64}
+        intent={"aggregate":ident}
+        before={"world":{"creatures":[{"uuid":OTHER,"sharedCapture":intent}]},"life":{"events":[]}}
+        after={"world":{"creatures":[{"uuid":OTHER}]},"life":{"events":[]}}
+        def retained(db,id,kind):
+            return {"fixture":True} if id==ident else None
+        with patch.object(v2,"existing",side_effect=retained),patch.object(resource,"enrollment",return_value={}),patch.object(decision,"verify_actions_event",return_value=plan):
+            with self.assertRaisesRegex(ValueError,"exactly one terminal"):
+                execution.terminal_candidates(None,before,after,None,1006.)
+            e={"type":"creature.eco.shared_injury","uuid":OTHER,"sharedRequest":plan["request"],
+                "sharedAggregate":ident,"sharedOutcome":"injured"}
+            after["life"]["events"]=[e]
+            rows=execution.terminal_candidates(None,before,after,None,1006.)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(rows[0]["eventDigest"],cap.hash_value(e))
+            self.assertEqual(rows[0]["id"],execution.terminal_id(ident))
+            self.assertEqual(rows,execution.terminal_candidates(None,before,after,None,1006.))
+            with self.assertRaisesRegex(ValueError,"wire frame"):
+                execution.terminal_candidates(None,before,after,{"kind":"other"},1006.)
 
     def test_cooperative_disabled_does_not_enqueue_or_admit(self):
         import os

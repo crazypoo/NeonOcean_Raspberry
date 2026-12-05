@@ -312,7 +312,8 @@ def capture_admission(db,data,attempt,offer,pins,now):
 
 
 COOPERATIVE_ACTIONS_KIND="cooperative_actions"
-COOPERATIVE_KINDS=(COOPERATIVE_KIND,COOPERATIVE_ACTIONS_KIND)
+COOPERATIVE_EXECUTION_KIND="cooperative_execution"
+COOPERATIVE_KINDS=(COOPERATIVE_KIND,COOPERATIVE_ACTIONS_KIND,COOPERATIVE_EXECUTION_KIND)
 
 
 def verify_action_offer(offer,pins):

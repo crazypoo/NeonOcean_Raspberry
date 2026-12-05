@@ -255,7 +255,7 @@ class WorldStore:
             candidate=None
             delta_audit=os.getenv("NEONOCEAN_BACKGROUND_DELTA_AUDIT")=="1"
             from . import shared_v2_store as v2
-            v2_body=None;v2_candidate=None
+            v2_body=None;v2_candidate=None;v2_terminals=[]
             if v2.present(self.root):
                 if _shared_replay: raise ValueError("v2 cannot replay v1")
                 released=None
@@ -273,6 +273,8 @@ class WorldStore:
                 resource_archive.compact_residents(self.db,v2.TABLE,self.root)
                 resource_archive.compact_contacts(self.db,v2.TABLE,now=now)
                 v2.validate_save(self.db,data,_v2_event,now=now)
+                from .shared_capture_receipt import terminal_candidates
+                v2_terminals=terminal_candidates(self.db,json.loads(v2.head(self.db)[1]),data,_v2_event,now)
             elif _v2_event is not None or _v2_replay:
                 raise ValueError("v2 enrollment required")
             elif _shared_replay:
@@ -376,6 +378,9 @@ class WorldStore:
                 self.db.execute("INSERT OR REPLACE INTO metadata VALUES('renderer_recovery',?)",(json.dumps({"from":recovery[1],"head":recovery[0],"promoted":sid},sort_keys=True),))
             if v2_body is not None:
                 v2.append(self.db,_v2_event,sid,data,now)
+                for terminal in v2_terminals:
+                    # Deterministically reconstructed on pending CAS replay.
+                    v2.append(self.db,{**terminal,"snapshotId":sid},sid,data,now)
                 v2.advance(self.root,self.db,expected_head,sid,digest,raw,now,delta_audit,_v2_event,v2_candidate)
             if released is not None:
                 from .shared_independent_release import advance_checkpoint

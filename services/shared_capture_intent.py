@@ -67,7 +67,7 @@ def validate_change(current,after,event):
             raise ValueError("native capture target binding")
 
 
-NATIVE_KINDS=("creature.eco.shared_injury","creature.life.death")
+NATIVE_KINDS=("creature.eco.shared_injury","creature.life.death","creature.eco.shared_cancelled")
 
 def native_events(data):
     return [e for e in data["life"]["events"] if isinstance(e,dict) and e.get("type") in NATIVE_KINDS and "sharedRequest" in e]
@@ -133,7 +133,7 @@ def validate_execution(current,after,event):
             raise ValueError("native capture execution lacks consumed intent")
         if (e.get("sharedRequest"),e.get("sharedActor"),e.get("sharedTarget"))!=(intent["request"],intent["actor"],uid):
             raise ValueError("native capture execution identity")
-        outcome="killed" if e["type"]=="creature.life.death" else "injured"
+        outcome="killed" if e["type"]=="creature.life.death" else "not_executed" if e["type"]=="creature.eco.shared_cancelled" else "injured"
         if e.get("sharedOutcome")!=outcome: raise ValueError("native capture execution outcome")
         aggregate=intent.get("aggregate")
         remote=intent.get("remoteParticipants",[])
@@ -142,6 +142,12 @@ def validate_execution(current,after,event):
                 raise ValueError("native aggregate action evidence binding")
         elif "sharedAggregate" in e or "sharedRemoteParticipants" in e:
             raise ValueError("native aggregate evidence without intent")
+        if outcome=="not_executed":
+            if (not aggregate or e.get("sharedCancelReason")!="native_admission_rejected"
+                    or any(k in e for k in ("sharedStrike","sharedMeal","sharedMeals","sharedAggregateSettlement","sharedDefense","sharedCooperation"))):
+                raise ValueError("cooperative cancellation evidence")
+            seen.add(uid)
+            continue
         cooperation=e.get("sharedCooperation")
         max_damage=16.0
         if cooperation is not None:
