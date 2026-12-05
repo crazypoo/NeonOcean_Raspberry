@@ -407,6 +407,28 @@ def counter_same_residency(db,attempt,authority):
         (authority["subject"],head)).fetchone() is None
 
 
+def legacy_counter_body(ack,auth=None):
+    # A retained ACK with no execution receipt cannot prove whether a
+    # historical binary applied a counter. Never mutate ecology or invent
+    # before/after health. This deterministic read projection is backed by
+    # the existing immutable ACK; the coordinator retains the signed result.
+    _,b,_,pins=contact.verify(ack,auth)
+    if ack["kind"]!="contact_ack" or "counterReceipt" in ack or b["version"]!=7:
+        return None
+    authority=counter_authority(ack["attempt"],ack["result"],pins)
+    if authority is None: return None
+    return {**authority,"at":authority["issuedAt"],"status":"legacy_unconfirmed","before":None,"after":None}
+
+
+def recover_counter_ack(ack,key,auth):
+    if "counterReceipt" in ack: return ack
+    body=legacy_counter_body(ack,auth)
+    if body is None: return None
+    result={**ack,"counterReceipt":cap.signed(COUNTER_DOMAIN,body,key)}
+    contact.verify(result,auth)
+    return result
+
+
 def verify_counter_receipt(proof,attempt,terminal,pins):
     authority=counter_authority(attempt,terminal,pins)
     if authority is None: raise ValueError("counter not authorized")
@@ -424,6 +446,9 @@ def verify_counter_receipt(proof,attempt,terminal,pins):
     elif status in ("expired","unavailable"):
         if body["before"] is not None or body["after"] is not None or (status=="expired")!=(body["at"]>=authority["expiresAt"]):
             raise ValueError("counter terminal state")
+    elif status=="legacy_unconfirmed":
+        if body["at"]!=authority["issuedAt"] or body["before"] is not None or body["after"] is not None:
+            raise ValueError("counter historical uncertainty binding")
     else: raise ValueError("counter unknown result")
     return body
 

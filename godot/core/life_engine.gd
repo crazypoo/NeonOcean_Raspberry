@@ -1011,6 +1011,16 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 		return false
 	if _lineage[c.uuid].death_at!=null:
 		return true
+	# An ordinary death can race an admitted cooperative capture (including
+	# after its deadline). Record its unexecuted terminal before removing
+	# the resident, instead of dropping the only durable pending intent.
+	if shared_evidence.is_empty() and c.has("sharedCapture"):
+		var pending:Variant=c.get("sharedCapture")
+		if pending is Dictionary and pending.has("aggregate"):
+			c.erase("sharedCapture")
+			sim.ecology.cancel_shared_aggregate(sim,c,pending)
+			if sim.lifecycle_fault:
+				return false
 	var row:Dictionary=_lineage[c.uuid].duplicate(true)
 	row.death_at=clock
 	row.death_cause=cause
@@ -1025,7 +1035,7 @@ func record_death(sim, c: Dictionary, cause: String,captured_mass:float=0.0,capt
 	var event:=prepare_event("creature.life.death",c,"RIP",details)
 	var body:=maxf(0.0,Balance.structural_mass(c)-clampf(captured_mass,0.0,Balance.structural_mass(c))) if mode=="natural" else 0.0
 	var full:bool=sim.ecology.balance.native_death_graph(sim,c,body,mode!="natural",row,event,capture_members)
-	if not full and not capture_members.is_empty():
+	if not full and (not capture_members.is_empty() or shared_evidence.has("sharedAggregate")):
 		sim.lifecycle_fault=true
 		push_error("atomic predation settlement rejected; world fenced")
 		return false

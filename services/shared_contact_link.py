@@ -274,7 +274,9 @@ def reply(context,sock,local,remote,pins,guard):
             if ack is not None:
                 contact.verify(ack,auth)
                 if ack["attempt"]!=attempt: raise ValueError("counter recovery exact attempt")
-                if "counterReceipt" not in ack: ack=None
+                if "counterReceipt" not in ack:
+                    from .shared_capture_receipt import recover_counter_ack
+                    ack=recover_counter_ack(ack,key,auth)
         finally: store.close()
         context.root(key,remote,guard)
         tls.send(sock,{"kind":"cooperative_counter_result_reply","nonce":nonce,"ack":ack},LIMIT)

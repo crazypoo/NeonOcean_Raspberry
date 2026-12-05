@@ -283,11 +283,12 @@ def validate_retained_settlements(db,current,after):
             raise ValueError("capture settlement terminal lineage changed")
 
 
-def validate_change(current,after,event):
+def validate_change(current,after,event,*,now=None):
     old=particles(current)
     from . import shared_capture_intent as capture
     intents=capture.intents(current)
-    for key,p in particles(after).items():
+    closing_particles=particles(after)
+    for key,p in closing_particles.items():
         tag=p["sharedMeal"];request=tag["request"]
         previous=old.get(key)
         if previous is not None:
@@ -322,6 +323,21 @@ def validate_change(current,after,event):
         allocation=validate_allocation(matches[0])
         if allocation is not None and (allocation["directed"]<=0 or float(p["amount"])>allocation["directed"]+1e-9):
             raise ValueError("capture meal exceeds native directed allocation")
+
+    # If a new aggregate death is being saved before escrow expiry, every
+    # positive native allocation must be present as the exact reserved
+    # material particle. No partial initial allocation can commit.
+    if event is None and now is not None:
+        for e in capture.native_events(after):
+            if "sharedAggregateSettlement" not in e or e in capture.native_events(current): continue
+            settlement=validate_aggregate_settlement(e["sharedAggregateSettlement"])
+            for tag,share in zip(settlement["meals"],settlement["allocation"]["shares"]):
+                if not share["units"] or now>=tag["expiresAt"]: continue
+                p=closing_particles.get(tag["shareId"])
+                if (p is None or p["sharedMeal"]!=tag
+                        or not math.isclose(float(p["amount"]),share["units"]/1000000.,rel_tol=0,abs_tol=1e-9)):
+                    raise ValueError("aggregate initial reserved material missing or altered")
+
 
 def share_identity(tag):
     """Same deterministic ID as the cooperative allocation contract.

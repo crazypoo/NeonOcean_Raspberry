@@ -136,6 +136,23 @@ class IndependentContactTests(unittest.TestCase):
         b["version"]=5
         with self.assertRaises(ValueError): contact.cooperative_action_deadline(d,b)
 
+    def test_legacy_counter_result_is_conservative_and_replay_stable(self):
+        from unittest.mock import patch
+        from services import shared_capture_receipt as execution,shared_v2_capsule as cap
+        ack={"kind":"contact_ack","attempt":{"fixture":"attempt"},"result":{"fixture":"terminal"}}
+        authority={"aggregate":"a"*64,"subject":UID,"owner":self.a,"scope":self.source["scope"],
+            "authorization":"b"*64,"units":8400000,"issuedAt":1000.,"expiresAt":1120.}
+        with patch.object(contact,"verify",return_value=({},{"version":7},None,self.pins)),patch.object(execution,"counter_authority",return_value=authority):
+            body=execution.legacy_counter_body(ack)
+            self.assertEqual(body["status"],"legacy_unconfirmed")
+            self.assertIsNone(body["before"]);self.assertIsNone(body["after"])
+            self.assertNotIn("counterReceipt",ack)
+            self.assertEqual(body,execution.legacy_counter_body(ack))
+            proof=cap.signed(execution.COUNTER_DOMAIN,body,self.ak)
+            self.assertEqual(execution.verify_counter_receipt(proof,ack["attempt"],ack["result"],self.pins),body)
+            with self.assertRaises(ValueError):
+                execution.verify_counter_receipt(cap.signed(execution.COUNTER_DOMAIN,{**body,"after":86.},self.ak),ack["attempt"],ack["result"],self.pins)
+
     def test_counter_residency_binding_survives_snapshot_pruning(self):
         import sqlite3
         from services import shared_capture_receipt as execution

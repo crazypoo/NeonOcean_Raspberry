@@ -139,6 +139,9 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                             row["defenseResult"]=result["defenseResult"]
                         if "counterReceipt" in event:
                             row["counterResult"]=event["counterReceipt"]["body"]
+                        elif kind=="contact_ack":
+                            legacy=execution.legacy_counter_body(event,auth)
+                            if legacy is not None: row["counterResult"]=legacy
                     elif result is not None and outcome=="hit":
                         proof=None
                         if kind=="contact_result":

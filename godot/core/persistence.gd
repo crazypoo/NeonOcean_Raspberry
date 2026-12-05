@@ -464,6 +464,13 @@ func shared_v2_frame() -> bool:
 	if changed:
 		if not journal_only:
 			Snapshot.adopt(sim,candidate)
+			if not sim.world_ready or sim.lifecycle_fault or not sim.graph_consistent():
+				# SQLite already committed. Never resume an older or partially
+				# adopted Native world; restore the fenced head on restart.
+				failed=true
+				sim.world_ready=false
+				shared_v2_error="strict_head_adoption_failed"
+				return false
 		shared_v2_revision+=1
 		fenced_head=int(receipt.snapshotId)
 		durable_journal={}
