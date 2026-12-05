@@ -423,6 +423,54 @@ class IndependentContactTests(unittest.TestCase):
         with self.assertRaises(ValueError): capture.validate_change(value,after,None)
         capture.validate_change(value,after,{"kind":"contact_result","attempt":{"body":{"offer":{"body":b}}}})
 
+    def test_certified_capture_binds_paid_source_attempt_and_local_roles(self):
+        from unittest.mock import patch
+        from services import shared_group_decision as group, shared_v2_capsule as cap, shared_capture_intent as capture
+        data=deepcopy(self.load(self.dst)["data"])
+        target=data["world"]["creatures"][0]
+        data["life"]["natural_death"]=True;data["ecology"]["lethal_predation"]=True
+        local="00000000-0000-4000-8000-000000000003"
+        actor=deepcopy(target);actor.update(uuid=local,health=90.0,energy=80.0,satiety=70.0)
+        actor["spec"]["id"]="orca";actor["spec"]["shape"]="orca"
+        data["world"]["creatures"].append(actor)
+        row=deepcopy(data["life"]["lineage"][OTHER]);row.update(uuid=local,species_id="orca")
+        data["life"]["lineage"][local]=row
+        b={"id":"d"*64,"purpose":"capture","actor":UID,"victim":OTHER,"source":self.a,
+           "sourceScope":self.source["scope"],"target":self.b,"targetScope":self.target["scope"],
+           "actorSpecies":"orca","targetSpecies":"seal","expiresAt":1046}
+        d={"at":1004,"strikePower":12.0,"position":[1245,300] if self.side=="left" else [35,300]}
+        plan={"version":1,"kind":"hunt","round":{"digest":"f"*64,"membershipEpoch":"e"*64,
+            "term":1,"members":sorted(self.pins)},"request":b["id"],
+            "target":{"owner":self.b,"scope":self.target["scope"],"subject":OTHER,"species":"seal"},
+            "members":sorted([{"owner":self.a,"scope":self.source["scope"],"subject":UID,"species":"orca","role":"lead"},
+                {"owner":self.b,"scope":self.target["scope"],"subject":local,"species":"orca","role":"pursue"}],
+                key=lambda m:(m["owner"],m["scope"],m["subject"])),"issuedAt":1002,"expiresAt":1022}
+        votes={}
+        for owner,key in ((self.a,self.ak),(self.b,self.bk)):
+            votes[owner]=cap.signed(group.COOPERATIVE_DOMAIN,group.approval_body(plan,owner,1,"a"*64,1003),key)
+        certificate=group.plan_event(plan,votes,self.pins)
+        store=WorldStore(self.dst,readonly=True)
+        try:
+            # Isolate certificate consumption from the live network transport.
+            # Signatures and local enrollment/eligibility are real fixture checks.
+            with patch.object(v2,"existing",return_value=certificate):
+                binding=group.capture_admission(store.db,data,d,b,self.pins,1005)
+                self.assertEqual(binding["localMembers"],[local])
+                after,outcome=capture.admit(data,target,d,b,1005,cooperative=binding)
+                self.assertEqual(outcome,"hit")
+                self.assertEqual(after["world"]["creatures"][0]["sharedCapture"]["cooperative"],binding)
+                self.assertEqual(after["world"]["creatures"][0]["sharedCapture"]["expiresAt"],1022)
+                self.assertEqual(capture.admit(after,after["world"]["creatures"][0],d,b,1006,cooperative=binding),(after,"miss"))
+                with self.assertRaises(ValueError):
+                    group.capture_admission(store.db,data,{**d,"at":1002},b,self.pins,1005)
+                with self.assertRaises(ValueError):
+                    group.capture_admission(store.db,data,d,b,self.pins,1022)
+                with self.assertRaises(ValueError):
+                    group.capture_admission(store.db,data,d,{**b,"actor":local},self.pins,1005)
+                with self.assertRaises(ValueError):
+                    group.capture_admission(store.db,after,d,b,self.pins,1006)
+        finally: store.close()
+
     def test_certified_capture_cannot_substitute_native_participants(self):
         from services import shared_capture_intent as capture
         opening=deepcopy(self.load(self.dst)["data"])

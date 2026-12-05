@@ -91,7 +91,8 @@ def validate_allocation(event):
 
 def validate_settlement(value):
     """A durable native material receipt, not a remote contribution claim."""
-    if (not isinstance(value,dict) or set(value)!={"version","meal","allocation","localNutrition"}
+    fields={"version","meal","allocation","localNutrition"}
+    if (not isinstance(value,dict) or set(value) not in (fields,fields|{"certifiedCapture"})
             or type(value["version"]) not in (int,float) or value["version"]!=1):
         raise ValueError("capture settlement shape")
     meal=valid(value["meal"])
@@ -116,13 +117,26 @@ def validate_settlement(value):
         "sharedCooperation":{"members":ids} if ids else None,"sharedMealAllocation":value["allocation"]})
     if a is None or not math.isclose(math.fsum(consumed),a["localCaptured"],rel_tol=1e-9,abs_tol=1e-9):
         raise ValueError("capture settlement local total")
+    if "certifiedCapture" in value:
+        binding=value["certifiedCapture"]
+        if (not isinstance(binding,dict) or set(binding)!={"certificate","planDigest","localMembers","expiresAt"}
+                or not wire.hex64(binding["certificate"]) or not wire.hex64(binding["planDigest"])
+                or not ids or binding["localMembers"]!=sorted(ids)
+                or type(binding["expiresAt"]) not in (int,float) or not math.isfinite(binding["expiresAt"])
+                or not 0<binding["expiresAt"]<=meal["expiresAt"]):
+            raise ValueError("capture settlement certified participant binding")
+        from .shared_v2_capsule import hash_value
+        if binding["certificate"]!=hash_value({"domain":"cooperative-plan-journal-v1","request":meal["request"]}):
+            raise ValueError("capture settlement certificate identity")
     return value
 
 
 def settlement_from_event(event):
     if "sharedLocalNutrition" not in event: return None
-    value=validate_settlement({"version":1,"meal":event.get("sharedMeal"),
-        "allocation":event.get("sharedMealAllocation"),"localNutrition":event["sharedLocalNutrition"]})
+    value={"version":1,"meal":event.get("sharedMeal"),
+        "allocation":event.get("sharedMealAllocation"),"localNutrition":event["sharedLocalNutrition"]}
+    if "sharedCertifiedCapture" in event: value["certifiedCapture"]=event["sharedCertifiedCapture"]
+    value=validate_settlement(value)
     expected=event.get("sharedCooperation",{}).get("members",[])
     if [r["subject"] for r in value["localNutrition"]]!=expected:
         raise ValueError("capture settlement execution participant binding")
@@ -246,4 +260,19 @@ def check_journal(db,current,b,kind,pins):
         if retained is not None and (retained["meal"]!=tag
                 or b["mass"]>retained["allocation"]["directed"]+1e-9):
             raise ValueError("capture meal exceeds retained native settlement")
+        if retained is not None and "certifiedCapture" in retained:
+            from . import shared_group_decision as decision, shared_v2_capsule as cap
+            binding=retained["certifiedCapture"]
+            certificate=v2.existing(db,binding["certificate"],decision.COOPERATIVE_KIND)
+            if certificate is None:
+                raise ValueError("capture settlement missing retained certificate")
+            plan=decision.verify_plan_event(certificate,auth)
+            if (cap.hash_value(plan)!=binding["planDigest"] or plan["request"]!=tag["request"]
+                    or plan["target"]["subject"]!=tag["victim"]
+                    or plan["target"]["owner"]!=tag["donor"]
+                    or plan["target"]["scope"]!=tag["donorScope"]
+                    or not any(m["subject"]==tag["actor"] and m["owner"]==tag["recipient"]
+                        and m["scope"]==tag["recipientScope"] for m in plan["members"])
+                    or sorted(m["subject"] for m in plan["members"] if m["owner"]==tag["donor"])!=binding["localMembers"]):
+                raise ValueError("capture settlement certificate changed")
     check_history(db,b,kind,auth)

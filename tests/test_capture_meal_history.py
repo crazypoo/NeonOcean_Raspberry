@@ -114,6 +114,20 @@ class RetainedNativeSettlementTests(unittest.TestCase):
         event["sharedCooperation"]["members"]=["00000000-0000-4000-8000-000000000004"]
         with self.assertRaises(ValueError): meal.settlement_from_event(event)
 
+    def test_certified_settlement_retains_request_and_participant_binding(self):
+        from services.shared_v2_capsule import hash_value
+        event=self.receipt()
+        tag=event["sharedMeal"]
+        binding={"certificate":hash_value({"domain":"cooperative-plan-journal-v1","request":tag["request"]}),
+                 "planDigest":"b"*64,"localMembers":event["sharedCooperation"]["members"],"expiresAt":1020}
+        event["sharedCertifiedCapture"]=binding
+        value=meal.settlement_from_event(event)
+        self.assertEqual(value["certifiedCapture"],binding)
+        invalid=deepcopy(value);invalid["certifiedCapture"]["certificate"]="c"*64
+        with self.assertRaises(ValueError): meal.validate_settlement(invalid)
+        invalid=deepcopy(value);invalid["certifiedCapture"]["localMembers"]=[]
+        with self.assertRaises(ValueError): meal.validate_settlement(invalid)
+
     def test_legacy_receipt_has_no_fabricated_measurement(self):
         event=self.receipt();event.pop("sharedLocalNutrition")
         self.assertIsNone(meal.settlement_from_event(event))

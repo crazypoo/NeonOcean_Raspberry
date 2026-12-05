@@ -735,6 +735,10 @@ public:
                 settlement["meal"]=meal.duplicate(true);
                 settlement["allocation"]=allocation.duplicate(true);
                 settlement["localNutrition"]=local_nutrition.duplicate(true);
+                if(event.has("sharedCertifiedCapture")){
+                    Dictionary certified=event["sharedCertifiedCapture"];
+                    settlement["certifiedCapture"]=certified.duplicate(true);
+                }
                 closed["sharedCaptureSettlement"]=settlement;
             }
         }
