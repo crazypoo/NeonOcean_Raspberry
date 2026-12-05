@@ -56,6 +56,39 @@ class CaptureMealHistoryTests(unittest.TestCase):
         groups={};generic=offer(20);generic["rows"][0]["before"].clear()
         meal.project_history(groups,generic,"resource_debit");self.assertEqual(groups,{})
 
+    def test_share_receipts_bind_all_signed_transfer_legs(self):
+        from services import shared_resource_journal as journal
+        body=offer(20);body["mass"]=6.5
+        group={}
+        for n,kind in enumerate(("resource_debit","resource_refund")):
+            event={"id":h(100+n),"kind":kind}
+            receipt=journal.capture_receipt(event,body)
+            self.assertEqual(receipt.share_id,meal.share_identity(body["rows"][0]["before"]["sharedMeal"]))
+            meal.project_history(group,body,kind,receipt)
+        meal.verify_history(group)
+        row=next(iter(group.values()))
+        self.assertEqual(len(row["receipts"][body["id"]]),2)
+        retry=offer(21);retry["mass"]=5.0
+        event={"id":h(102),"kind":"resource_debit"}
+        receipt=journal.capture_receipt(event,retry)
+        self.assertEqual(receipt.share_id,row["shareId"])
+        meal.project_history(group,retry,event["kind"],receipt)
+        meal.verify_history(group)
+
+    def test_terminal_share_mass_and_identity_rejected(self):
+        from services import shared_resource_journal as journal
+        body=offer(20);body["mass"]=6.5
+        group={}
+        debit=journal.capture_receipt({"id":h(100),"kind":"resource_debit"},body)
+        meal.project_history(group,body,"resource_debit",debit)
+        changed=deepcopy(body);changed["mass"]=7
+        refund=journal.capture_receipt({"id":h(101),"kind":"resource_refund"},changed)
+        with self.assertRaisesRegex(ValueError,"terminal mass mismatch"):
+            meal.project_history(group,changed,"resource_refund",refund)
+        refund=journal.capture_receipt({"id":h(101),"kind":"resource_refund"},body)
+        with self.assertRaisesRegex(ValueError,"share receipt binding"):
+            meal.project_history(group,body,"resource_refund",refund._replace(share_id=h(900)))
+
     def test_duplicate_role_rejected(self):
         groups={};meal.project_history(groups,offer(20),"resource_credit")
         with self.assertRaisesRegex(ValueError,"duplicate history role"): meal.project_history(groups,offer(20),"resource_credit")

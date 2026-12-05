@@ -5,6 +5,7 @@ not a committed debit. Transport must read the committed journal instead.
 No unilateral refund, timeout credit, or deletion of replay history.
 """
 import json
+from typing import NamedTuple
 from . import shared_resource_v2 as resource, shared_v2_capsule as cap
 from . import shared_contract as wire, shared_identity as keys
 from . import shared_transaction as tx
@@ -70,6 +71,29 @@ def bind_owner(value,b,pins,auth):
         raise ValueError("resource journal local scope")
 
 
+class SettlementReceipt(NamedTuple):
+    """Identity of a signed, retained resource journal leg.
+
+    These are projections of the authoritative journal payload, not a
+    separate ledger, receipt file, or permission to mint material.
+    """
+    share_id:str
+    transaction_id:str
+    kind:str
+    event_id:str
+    event_digest:str
+    mass:float
+
+
+def capture_receipt(value,verified_body):
+    from .shared_capture_meal import bind_offer, share_identity
+    tag=bind_offer(verified_body)
+    if tag is None: return None
+    mass=verified_body["mass"]
+    return SettlementReceipt(share_identity(tag),verified_body["id"],value["kind"],
+                             value["id"],cap.hash_value(value),mass)
+
+
 def add_history(groups,value,auth,meal_groups=None):
     """Keep only compact, verified evidence digests for each transaction.
 
@@ -84,7 +108,7 @@ def add_history(groups,value,auth,meal_groups=None):
     group[kind]=(cap.hash_value(value["debit"]),cap.hash_value(value["pins"]))
     if meal_groups is not None:
         from .shared_capture_meal import project_history
-        project_history(meal_groups,body,kind)
+        project_history(meal_groups,body,kind,capture_receipt(value,body))
 
 
 def verify_groups(groups):
@@ -140,6 +164,11 @@ def validate_event(db,current,data,value):
         prior=existing(db,"resource_debit",b["id"])
         if prior is None or prior["debit"]!=value["debit"] or prior["pins"]!=value["pins"]:
             raise ValueError("resource journal terminal requires exact debit")
+    # Every signed terminal leg participates in the same capture-share
+    # history, including refunds, refusals and cancels before early return.
+    from .shared_capture_meal import bind_offer, check_history
+    if bind_offer(b) is not None:
+        check_history(db,b,kind,enrollment(db),capture_receipt(value,b))
     if kind in ("resource_cancel","resource_refuse","resource_settle"):
         if current!=data: raise ValueError("resource journal terminal must preserve ecology")
         return
@@ -147,7 +176,7 @@ def validate_event(db,current,data,value):
     if transition["head"]!=v2.head(db)[0] or transition["before"]!=hash_snapshot(current) or transition["after"]!=hash_snapshot(data):
         raise ValueError("resource journal exact head binding")
     from .shared_capture_meal import check_journal
-    check_journal(db,current,b,kind,pins)
+    check_journal(db,current,b,kind,pins,history_checked=True)
     expected=resource.candidate(current,b,{"resource_debit":"debit","resource_credit":"credit","resource_refund":"refund"}[kind])
     if expected!=data:
         raise ValueError("resource journal unrelated ecology change")

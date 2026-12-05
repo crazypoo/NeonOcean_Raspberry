@@ -193,14 +193,38 @@ def validate_change(current,after,event):
         if allocation is not None and (allocation["directed"]<=0 or float(p["amount"])>allocation["directed"]+1e-9):
             raise ValueError("capture meal exceeds native directed allocation")
 
-def project_history(groups,b,kind):
+def share_identity(tag):
+    """Same deterministic ID as the cooperative allocation contract.
+
+    Legacy V1 tags remain limited to one directed share per request.
+    A future multi-share tag must prove its complete native settlement;
+    merely changing the recipient must never unlock another credit.
+    """
+    from .shared_v2_capsule import hash_value
+    tag=valid(tag)
+    return hash_value({"domain":"cooperative-meal-share-v1","request":tag["request"],
+                       "owner":tag["recipient"],"scope":tag["recipientScope"],"subject":tag["actor"]})
+
+
+def project_history(groups,b,kind,receipt=None):
     """Project the existing signed resource journal by native capture ID."""
     tag=bind_offer(b)
     if tag is None: return
-    group=groups.setdefault(tag["request"],{"tag":tag,"transfers":{}})
-    if group["tag"]!=tag: raise ValueError("capture meal historical provenance conflict")
+    share=share_identity(tag)
+    group=groups.setdefault(tag["request"],{"tag":tag,"shareId":share,"transfers":{},"receipts":{}})
+    if group["tag"]!=tag or group["shareId"]!=share: raise ValueError("capture meal historical provenance conflict")
     roles=group["transfers"].setdefault(b["id"],set())
     if kind in roles: raise ValueError("capture meal duplicate history role")
+    if receipt is not None:
+        if (receipt.share_id!=share or receipt.transaction_id!=b["id"] or receipt.kind!=kind
+                or not wire.hex64(receipt.event_id) or not wire.hex64(receipt.event_digest)
+                or receipt.mass!=b.get("mass") or type(receipt.mass) not in (int,float)
+                or not math.isfinite(receipt.mass) or receipt.mass<=0):
+            raise ValueError("capture share receipt binding")
+        legs=group["receipts"].setdefault(b["id"],{})
+        if any(prior.mass!=receipt.mass for prior in legs.values()):
+            raise ValueError("capture share terminal mass mismatch")
+        legs[kind]=receipt
     roles.add(kind)
 
 
@@ -214,7 +238,7 @@ def verify_history(groups):
             raise ValueError("capture meal multiple credits")
 
 
-def check_history(db,b,kind,auth):
+def check_history(db,b,kind,auth,receipt=None):
     """Include compressed terminal history, even after the particle is consumed."""
     import json
     from . import shared_resource_archive as archive, shared_resource_journal as resource
@@ -232,12 +256,12 @@ def check_history(db,b,kind,auth):
             raise ValueError("capture meal retained resource journal integrity")
         verified,_,historical_pins=resource.verify(value)
         resource.bind_owner(value,verified,historical_pins,auth)
-        project_history(groups,verified,role)
-    project_history(groups,b,kind)
+        project_history(groups,verified,role,resource.capture_receipt(value,verified))
+    project_history(groups,b,kind,receipt)
     verify_history(groups)
 
 
-def check_journal(db,current,b,kind,pins):
+def check_journal(db,current,b,kind,pins,*,history_checked=False):
     tag=bind_offer(b)
     if tag is None or kind not in ("resource_debit","resource_credit"): return
     from . import shared_contact as contact, shared_resource_journal as resource
@@ -275,4 +299,4 @@ def check_journal(db,current,b,kind,pins):
                         and m["scope"]==tag["recipientScope"] for m in plan["members"])
                     or sorted(m["subject"] for m in plan["members"] if m["owner"]==tag["donor"])!=binding["localMembers"]):
                 raise ValueError("capture settlement certificate changed")
-    check_history(db,b,kind,auth)
+    if not history_checked: check_history(db,b,kind,auth)
