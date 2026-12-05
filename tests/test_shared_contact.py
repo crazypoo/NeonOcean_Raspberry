@@ -136,6 +136,21 @@ class IndependentContactTests(unittest.TestCase):
         b["version"]=5
         with self.assertRaises(ValueError): contact.cooperative_action_deadline(d,b)
 
+    def test_counter_residency_binding_survives_snapshot_pruning(self):
+        import sqlite3
+        from services import shared_capture_receipt as execution
+        db=sqlite3.connect(":memory:")
+        try:
+            attempt={"body":{"transition":{"head":8}}}
+            authority={"subject":UID}
+            self.assertTrue(execution.counter_same_residency(db,attempt,authority))
+            db.execute("CREATE TABLE shared_v2_movement_binding(subject TEXT,snapshot_id INTEGER)")
+            db.execute("INSERT INTO shared_v2_movement_binding VALUES(?,?)",(UID,7))
+            self.assertTrue(execution.counter_same_residency(db,attempt,authority))
+            db.execute("INSERT INTO shared_v2_movement_binding VALUES(?,?)",(UID,9))
+            self.assertFalse(execution.counter_same_residency(db,attempt,authority))
+        finally: db.close()
+
     def test_counter_candidate_is_nonlethal_and_expiry_is_terminal(self):
         from services import shared_capture_receipt as execution
         authority={"aggregate":"a"*64,"subject":UID,"owner":self.a,"scope":self.source["scope"],
@@ -149,6 +164,9 @@ class IndependentContactTests(unittest.TestCase):
             self.assertEqual(body["status"],"applied")
             self.assertEqual(body["after"],86.)
             self.assertEqual(row["health"],90.)
+            unchanged,unavailable=execution.counter_candidate(data,authority,1001.,same_residency=False)
+            self.assertEqual(unchanged,data)
+            self.assertEqual(unavailable["status"],"unavailable")
             self.assertEqual(next(r for r in after["world"]["creatures"] if r["uuid"]==UID)["health"],86.)
             row["health"]=43.
             _,body=execution.counter_candidate(data,authority,1001.)

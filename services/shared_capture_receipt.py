@@ -372,7 +372,7 @@ def counter_authority(attempt,terminal,pins):
         "issuedAt":result["at"],"expiresAt":result["at"]+COUNTER_TTL}
 
 
-def counter_candidate(current,authority,now):
+def counter_candidate(current,authority,now,*,same_residency=True):
     from copy import deepcopy
     if not contact.numeric(now,authority["issuedAt"],253402300799):
         raise ValueError("cooperative counter clock")
@@ -380,7 +380,7 @@ def counter_candidate(current,authority,now):
     if now>=authority["expiresAt"]:
         return current,{**body,"status":"expired"}
     row=next((r for r in current["world"]["creatures"] if r["uuid"]==authority["subject"]),None)
-    if (row is None or row["spec"]["id"]!="orca" or not contact.compatible(current,"capture")
+    if (not same_residency or row is None or row["spec"]["id"]!="orca" or not contact.compatible(current,"capture")
             or not contact.numeric(row.get("health"),.001,100)
             or row.get("protected") or row.get("favorite") or row.get("companion_name")
             or row.get("brooding") or row.get("partner_uuid")):
@@ -392,6 +392,19 @@ def counter_candidate(current,authority,now):
     target["health"]=closing
     after["world"].get("lifeSummaries",{}).pop(target["uuid"],None)
     return after,{**body,"status":"applied","before":before,"after":closing}
+
+
+def counter_same_residency(db,attempt,authority):
+    """Do not strike a new visit of the same UUID after an owner transfer.
+
+    Movement bindings are retained independently of the hot snapshot ring.
+    The signed action's opening head precedes the counter authorization.
+    """
+    table=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='shared_v2_movement_binding'").fetchone()
+    if table is None: return True
+    head=attempt["body"]["transition"]["head"]
+    return db.execute("SELECT 1 FROM shared_v2_movement_binding WHERE subject=? AND snapshot_id>? LIMIT 1",
+        (authority["subject"],head)).fetchone() is None
 
 
 def verify_counter_receipt(proof,attempt,terminal,pins):

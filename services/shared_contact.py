@@ -439,11 +439,11 @@ def validate_event(db,current,after,value,repo):
         if prior is None or prior["attempt"]!=value["attempt"]: raise ValueError("contact ack requires exact attempt")
         expected=group.acknowledge(current,b,d,r)
         if b["version"]==7:
-            from .shared_capture_receipt import counter_authority,counter_candidate,verify_counter_receipt
+            from .shared_capture_receipt import counter_authority,counter_candidate,counter_same_residency,verify_counter_receipt
             authority=counter_authority(value["attempt"],value["result"],pins)
             if authority is not None:
                 receipt=verify_counter_receipt(value["counterReceipt"],value["attempt"],value["result"],pins)
-                expected,body=counter_candidate(current,authority,receipt["at"])
+                expected,body=counter_candidate(current,authority,receipt["at"],same_residency=counter_same_residency(db,value["attempt"],authority))
                 if body!=receipt: raise ValueError("counter exact native candidate")
         if expected!=after: raise ValueError("contact ack exact candidate")
         from .shared_ledger_gate import require_inventory
@@ -592,10 +592,10 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
             value=event(kind,attempt,request["result"],pins)
             after=group.acknowledge(data,b,d,read_result(request["result"],attempt,pins))
             if b["version"]==7:
-                from .shared_capture_receipt import counter_authority,counter_candidate,COUNTER_DOMAIN
+                from .shared_capture_receipt import counter_authority,counter_candidate,counter_same_residency,COUNTER_DOMAIN
                 authority=counter_authority(attempt,request["result"],pins)
                 if authority is not None:
-                    after,body=counter_candidate(data,authority,now)
+                    after,body=counter_candidate(data,authority,now,same_residency=counter_same_residency(store.db,attempt,authority))
                     value["counterReceipt"]=cap.signed(COUNTER_DOMAIN,body,key)
         else:
             if auth["owner"]!=b["target"] or auth["scope"]!=b["targetScope"]: raise ValueError("contact target scope")

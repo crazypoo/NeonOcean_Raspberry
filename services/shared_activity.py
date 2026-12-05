@@ -118,8 +118,8 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                 if not contacts or any(pins.get(peer)!=pub for peer,pub in historic.items()): continue
                 # School negotiation is not a strike or a completed school.
                 # Legacy history contract only understands combat contacts.
-                if offer["purpose"] in ("school","territory","group","guard"): continue
-                if offer["purpose"]=="capture" and not (native_capture and contact_species): continue
+                if offer["purpose"] in ("school","territory","group"): continue
+                if offer["purpose"] in ("capture","guard") and not (native_capture and contact_species): continue
                 actor_species,target_species=contact.offer_pair(offer)
                 if not contact_species and actor_species!=contact.species_pair(offer["purpose"])[0]: continue
                 peer=offer["target"] if offer["source"]==owner else offer["source"]
@@ -130,7 +130,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                      "encounterTarget":offer["victim"],"contactPurpose":offer["purpose"],
                      "contactRole":"target" if kind=="contact_result" else "source"}
                 if contact_species: row["contactTargetSpecies"]=target_species
-                if offer["purpose"]=="capture":
+                if offer["purpose"] in ("capture","guard"):
                     from . import shared_capture_receipt as execution
                     row["nativeOutcome"]="not_admitted" if outcome=="miss" else "unconfirmed"
                     if offer["version"]==7 and result is not None:
