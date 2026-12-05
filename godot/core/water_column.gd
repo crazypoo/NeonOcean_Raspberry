@@ -233,9 +233,18 @@ func restore_shared_boundary(raw:Variant) -> bool:
 	if raw==null:
 		clear_shared_boundary()
 		return true
-	if not raw is Dictionary or raw.size()!=3 or raw.get("version")!=1 or not raw.get("direction") in [-1,0,1] or not raw.get("rows") is Array:
+	if not raw is Dictionary or raw.size()!=3 or not raw.has("version") or not raw.has("direction") or not raw.get("rows") is Array:
 		return false
-	var direction:int=int(raw.direction)
+	# JSON restores integral values as floating-point Variants. Validate
+	# numbers before converting; Array.has on mixed types must not decide
+	# whether a valid committed snapshot is restorable.
+	var version:Variant=raw.version
+	var value:Variant=raw.direction
+	if not (version is int or version is float) or float(version)!=1.0:
+		return false
+	if not (value is int or value is float) or not is_finite(float(value)) or float(value)<-1.0 or float(value)>1.0 or floorf(float(value))!=float(value):
+		return false
+	var direction:int=int(value)
 	if direction==-1:
 		if not raw.rows.is_empty(): return false
 	else:

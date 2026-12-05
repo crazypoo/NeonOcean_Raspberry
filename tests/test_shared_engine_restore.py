@@ -794,7 +794,10 @@ class SharedEngineRestoreTests(unittest.TestCase):
                     result=runtimes[i]/f"partition-result-{serial[i]}.json"
                     deadline=time.monotonic()+25
                     while not result.exists():
-                        self.assertIsNone(processes[i].poll(),f"engine {i} exited")
+                        if processes[i].poll() is not None:
+                            stream_path=root/f"partition-engine-{i}.log"
+                            self.fail(f"engine {i} exited ({processes[i].returncode}): {stream_path.read_text()}")
+
                         self.assertLess(time.monotonic(),deadline,f"engine {i} barrier timeout")
                         time.sleep(.02)
                     row=json.loads(result.read_text())

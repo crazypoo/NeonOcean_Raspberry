@@ -58,8 +58,10 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 		sim.life.observe_wall_time=true
 		return true
 	var head:int=int(raw.get("headSnapshotId",raw.get("snapshotId",0)))
-	var candidate=Snapshot.prepare(sim,raw.data)
+	var opening_diagnostic:Dictionary={}
+	var candidate=Snapshot.prepare(sim,raw.data,false,opening_diagnostic)
 	if strict_head and (candidate==null or int(raw.get("snapshotId",0))!=head):
+		shared_v2_error="strict_opening_restore "+str(opening_diagnostic.get("reason","head_mismatch"))
 		failed=true
 		return false
 	for attempt in range(2):
