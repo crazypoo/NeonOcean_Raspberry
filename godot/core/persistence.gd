@@ -387,7 +387,9 @@ func shared_v2_frame() -> bool:
 		return false
 	var candidate=null
 	var changed:bool=raw.data!=null
-	if changed:
+	# Evidence-only commits advance the journal, not the live ecology.
+	var journal_only:bool=changed and raw.get("event") is Dictionary and raw.event.get("kind")=="cooperative_plan"
+	if changed and not journal_only:
 		if not raw.data is Dictionary:
 			DirAccess.remove_absolute(request)
 			DirAccess.remove_absolute(plan_path)
@@ -430,7 +432,8 @@ func shared_v2_frame() -> bool:
 		sim.world_ready=false
 		return false
 	if changed:
-		Snapshot.adopt(sim,candidate)
+		if not journal_only:
+			Snapshot.adopt(sim,candidate)
 		shared_v2_revision+=1
 		fenced_head=int(receipt.snapshotId)
 		durable_journal={}

@@ -150,6 +150,21 @@ def request_cooperative_approval(context,identity_root,trust,network,address,por
             return response["vote"]
 
 
+def queue_cooperative_plan(context,key,plan,votes,guard):
+    """Queue collected evidence for target-local frame commit, never a remote write."""
+    from . import shared_group_decision as decision
+    scopes=decision.validate_plan(plan);owner=wire.identity(keys.public_key(key))
+    if plan["target"]["owner"]!=owner or not isinstance(votes,dict) or set(votes)!=set(scopes)-{owner}:
+        raise ValueError("cooperative queue certificate incomplete")
+    with control.transaction_admission(context.master,context.policy) as admitted:
+        if not admitted or not guard(): return False
+        for peer,proof in sorted(votes.items()):
+            rv,pins=context.group_round(key,owner,peer,guard)
+            if rv!=plan["round"] or pins is None or not set(scopes)<=set(pins): return False
+            decision.read_approval(plan,peer,proof,pins,time.time())
+        return frame.enqueue(context.runtime,{"kind":decision.COOPERATIVE_KIND,"plan":plan,"votes":votes})
+
+
 def reply(context,sock,local,remote,pins,guard):
     key,owner,pub=local
     request=tls.receive(sock,LIMIT)

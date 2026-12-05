@@ -102,6 +102,16 @@ class IndependentContactTests(unittest.TestCase):
             changed_plan=deepcopy(plan);changed_plan["request"]="b"*64
             with self.assertRaises(ValueError):
                 group.read_approval(changed_plan,self.a,votes[self.a],pins,1004)
+            from unittest.mock import patch
+            from services import shared_v2_frame as frame
+            request={"kind":group.COOPERATIVE_KIND,"plan":plan,"votes":{o:p for o,p in votes.items() if o!=self.b}}
+            self.assertEqual(frame.request_pins(request,self.bk,pins),pins)
+            with patch.object(frame,"cooperative_round",return_value=round_value):
+                candidate,fresh_event=frame.prepare(store,request,self.bk,pins,REPO,opening["snapshotId"],1004)
+            self.assertEqual(candidate,opening["data"])
+            self.assertEqual(fresh_event["votes"][self.b]["body"]["approvedAt"],1004)
+            self.assertTrue(frame.debit_expired(fresh_event,1022))
+            self.assertFalse(frame.debit_expired(fresh_event,1021))
             after,event=group.prepare_plan(store,plan,votes,pins,round_value,1004)
             self.assertEqual(after,opening["data"])
             changed=deepcopy(after);changed["world"]["creatures"][0]["health"]=89.0

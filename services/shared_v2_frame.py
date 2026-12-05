@@ -109,6 +109,37 @@ def bilateral_pins(request,key,pins):
     return {owner:pins[owner],remote:pins[remote]}
 
 
+def request_pins(request,key,pins):
+    from . import shared_group_decision as decision
+    if request.get("kind")!=decision.COOPERATIVE_KIND:
+        return bilateral_pins(request,key,pins)
+    if set(request)!={"kind","plan","votes"}:
+        raise ValueError("cooperative frame request shape")
+    plan=request["plan"];scopes=decision.validate_plan(plan)
+    owner=wire_owner(key)
+    if (owner!=plan["target"]["owner"] or not set(scopes)<=set(pins)
+            or pins.get(owner)!=keys.public_key(key) or not isinstance(request["votes"],dict)
+            or set(request["votes"])!=set(scopes)-{owner}):
+        raise ValueError("cooperative frame owner or certificate incomplete")
+    return pins
+
+
+def wire_owner(key):
+    from .shared_contract import identity
+    return identity(keys.public_key(key))
+
+
+def cooperative_round(identity_root,owner,pins):
+    from . import shared_term_journal as journal, shared_group_view as view
+    if identity_root is None: raise ValueError("cooperative identity root unavailable")
+    record=journal.read(identity_root,owner,pins)
+    if (record is None or "membershipEpoch" not in record
+            or not journal.active_hold(identity_root,owner,record)
+            or not journal.activated(identity_root,owner,pins,record["membershipEpoch"])):
+        raise ValueError("cooperative live term unavailable")
+    return view.round_id(record)
+
+
 def context(root,runtime,config):
     from .shared_control import managed_runtime_allowed
     if os.environ.get("NEONOCEAN_SHARED_V2_FRAME")!="1" or not managed_runtime_allowed(os.environ):
@@ -133,11 +164,29 @@ def prepare(store,request,key,pins,repo,base,now):
     if current["snapshotId"]!=base or current["headSnapshotId"]!=base or current["recovered"]:
         raise ValueError("v2 frame head changed")
     if not isinstance(request,dict): raise ValueError("v2 frame request")
-    pins=bilateral_pins(request,key,pins)
+    pins=request_pins(request,key,pins)
     kind=request.get("kind")
     if os.environ.get("NEONOCEAN_SHARED_TERMINAL_ONLY")=="1" and kind not in ("resource_settle","resource_refund"):
         raise ValueError("v2 terminal-only frame cannot initiate or accept a new transfer")
     from . import shared_resource_journal as resource, shared_contact as contact
+    if kind=="cooperative_plan":
+        from . import shared_group_decision as decision
+        plan=request["plan"];owner=enrollment["owner"]
+        id=cap.hash_value({"domain":"cooperative-plan-journal-v1","request":plan["request"]})
+        old=v2.existing(store.db,id,kind)
+        if old is not None:
+            decision.verify_plan_event(old,enrollment,pins)
+            if old["plan"]!=plan or {o:p for o,p in old["votes"].items() if o!=owner}!=request["votes"]:
+                raise ValueError("cooperative certificate replay conflict")
+            return None,old
+        round_value=cooperative_round(Path(key).parent,owner,pins)
+        if round_value!=plan["round"]: raise ValueError("cooperative frame round changed")
+        for peer,proof in request["votes"].items():
+            decision.read_approval(plan,peer,proof,pins,now)
+        local=decision.approve_plan(store,key,pins,plan,round_value,now)
+        after,event=decision.prepare_plan(store,plan,{**request["votes"],owner:local},pins,round_value,now)
+        if after is not None: v2.validate_save(store.db,after,event,now=now)
+        return after,event
     if kind in contact.KINDS:
         activation=v2.target_activation(control_master(store.root))
         after,event=contact.prepare(store,request,key,pins,repo,enrollment,now,activation)
@@ -245,6 +294,14 @@ def remote_peer(key,pins):
     peers=set(pins)-{owner}
     if len(peers)!=1: raise ValueError("v2 frame bilateral peer")
     return next(iter(peers))
+
+
+def request_policy_allowed(config,request,key,pins,env=os.environ):
+    from . import shared_group_decision as decision
+    if request.get("kind")!=decision.COOPERATIVE_KIND:
+        return policy_allowed(config,env,peer=remote_peer(key,pins))
+    scopes=decision.validate_plan(request["plan"])
+    return all(policy_allowed(config,env,peer=p) for p in scopes if p!=wire_owner(key))
 
 
 def control_context(root):
@@ -365,6 +422,20 @@ def dynamic_peer_available(runtime,offered,scope,revision,kind,env=os.environ):
 
 
 def managed_export_authority(runtime,event,scope,revision,pins,*,identity_root=None):
+    from . import shared_group_decision as decision
+    if event["kind"]==decision.COOPERATIVE_KIND:
+        plan=event["plan"];owner=plan["target"]["owner"]
+        try:
+            if cooperative_round(identity_root,owner,pins)!=plan["round"]: return False,None
+            fences={}
+            for peer in sorted(decision.validate_plan(plan)):
+                if peer==owner: continue
+                allowed,fence=dynamic_peer_admission(runtime,{"body":{"source":owner,"target":peer}},
+                    scope,revision,"resident",identity_root=identity_root)
+                if not allowed or fence is None: return False,None
+                fences[peer]=fence
+            return True,cap.hash_value({"round":plan["round"],"fences":fences})
+        except (ValueError,KeyError,TypeError,OSError): return False,None
     if event["kind"]=="contact_attempt" or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"):
         offered=event["attempt"]["body"]["offer"]
         if event["kind"]=="contact_result":
@@ -390,8 +461,8 @@ def plan(root,runtime,config,base,repo,now=None):
     key,pins=context(root,runtime,config)
     scope,control=control_context(root)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
-    pins=bilateral_pins(request,key,pins)
-    if control["paused"] or not policy_allowed(config,peer=remote_peer(key,pins)):
+    pins=request_pins(request,key,pins)
+    if control["paused"] or not request_policy_allowed(config,request,key,pins):
         raise ValueError("v2 sharing paused or peer policy denied")
     stamp=time.time() if now is None else now
     topology_fence=None
@@ -424,6 +495,7 @@ def reject_before_commit(runtime,base,detail,error="precommit_expired"):
     return result
 
 def debit_expired(event,now):
+    if event["kind"]=="cooperative_plan": return now>=event["plan"]["expiresAt"]
     if event["kind"]=="contact_attempt": return now>=event["attempt"]["body"]["offer"]["body"]["expiresAt"]
     if event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit":
         from .shared_contact import CONTACT_TTL
@@ -449,7 +521,7 @@ def terminal_too_early(event,now):
 def commit(root,runtime,config,base,repo):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
-    pins=bilateral_pins(request,key,pins)
+    pins=request_pins(request,key,pins)
     value=read_private(runtime/"v2-frame-plan.json",PLAN_LIMIT)
     fields={"version","base","stamp","requestDigest","data","event","scope","controlRevision"}
     from .shared_contract import hex64
@@ -473,7 +545,7 @@ def commit(root,runtime,config,base,repo):
             except (ValueError,OSError):
                 return reject_before_commit(runtime,base,"world activation changed","precommit_paused")
             with shared_control.transaction_admission(master,os.environ.get("NEONOCEAN_SHARED_POLICY")) as admitted:
-                if not admitted or not policy_allowed(config,peer=remote_peer(key,pins)):
+                if not admitted or not request_policy_allowed(config,request,key,pins):
                     return reject_before_commit(runtime,base,"sharing paused, policy denied or control busy","precommit_paused")
                 if data is not None and event["kind"]=="export":
                     from . import shared_ownership_trail as trail
@@ -489,13 +561,13 @@ def commit(root,runtime,config,base,repo):
                     return reject_before_commit(runtime,base,"stale activation or owner control revision","precommit_paused")
                 try:
                     fresh_key,fresh_pins=context(root,runtime,config)
-                    if fresh_key!=key or bilateral_pins(request,fresh_key,fresh_pins)!=pins:
+                    if fresh_key!=key or request_pins(request,fresh_key,fresh_pins)!=pins:
                         raise ValueError("v2 frame peer authority changed")
                 except (ValueError,OSError,KeyError,TypeError):
                     return reject_before_commit(runtime,base,"peer authority changed","precommit_paused")
                 from contextlib import nullcontext
                 from . import shared_term_journal as journal
-                new_debit=data is not None and (event["kind"] in ("export","resource_debit","contact_attempt") or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"))
+                new_debit=data is not None and (event["kind"] in ("export","resource_debit","contact_attempt","cooperative_plan") or (event["kind"]=="contact_result" and event["result"]["body"]["outcome"]=="hit"))
                 # Hold the same identity lock as voting through SQLite save.
                 # Terminal settlement does not depend on this lock.
                 gate=journal.admission(Path(key).parent) if new_debit else nullcontext(True)
