@@ -412,6 +412,10 @@ def action_bundle(certificate,actions,pins,*,now=None,auth=None):
         member=members[subject]
         bilateral={o:pins[o] for o in (member["owner"],target)}
         d,b=contact.read_attempt(actions[subject],bilateral)
+        # Historical aggregates remain readable; new admission must have
+        # the exact source payment envelope on every participant.
+        if now is not None and "sourceVital" not in d:
+            raise ValueError("cooperative source native payment required")
         if (b["version"]!=7 or b["certificate"]!=certificate or b["actor"]!=subject
                 or (b["source"],b["sourceScope"])!=(member["owner"],member["scope"])
                 or b["id"] in ids

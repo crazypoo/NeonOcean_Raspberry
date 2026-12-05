@@ -413,7 +413,22 @@ func shared_v2_frame() -> bool:
 		candidate.elapsed=maxf(candidate.elapsed,sim.elapsed)
 	# Verify the exact signed counter candidate using the authoritative
 	# live Native opening state. Staging is isolated until SQLite commits.
-	if raw.get("event") is Dictionary and raw.event.has("counterReceipt"):
+	if changed and raw.get("event") is Dictionary and raw.event.get("kind")=="contact_attempt":
+		var attempt:Dictionary=raw.event.attempt.body
+		var offer:Dictionary=attempt.offer.body
+		if offer.get("version")==7:
+			shared_v2_error="source_native_stage"
+			var payment:Variant=attempt.get("sourceVital")
+			if not payment is Dictionary or sim.graph_kernel==null or sim.vitals_kernel!=sim.graph_kernel or not sim.graph_kernel.has_method("shared_source_stage"):
+				DirAccess.remove_absolute(request)
+				DirAccess.remove_absolute(plan_path)
+				return false
+			var paid:float=sim.graph_kernel.shared_source_stage(str(offer.actor),float(payment.health),float(payment.before))
+			if paid<0.0 or absf(paid-float(payment.after))>0.000000001:
+				DirAccess.remove_absolute(request)
+				DirAccess.remove_absolute(plan_path)
+				return false
+	if changed and raw.get("event") is Dictionary and raw.event.has("counterReceipt"):
 		var proof:Dictionary=raw.event.counterReceipt.body
 		if proof.status=="applied":
 			shared_v2_error="counter_native_stage"

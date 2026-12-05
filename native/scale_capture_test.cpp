@@ -36,6 +36,19 @@ int main(){
         assert(receipt.defenses[0].applied_damage_units==4200000);
         assert(!capture_strike_transaction(v,prey,20,10,r,h,g,1,receipt));
     }
+    // Source payment is staged against exact local vitality, for hunters
+    // and guards alike. Invalid opening and replay do not debit energy.
+    {
+        const std::string id="00000000-0000-4000-8000-000000000001";
+        VitalState v;double values[]={90,80,10,50};
+        assert(v.sync(&id,values,1));double closing=-1;
+        assert(!cooperative_source_transaction(v,id,89,80,closing));
+        assert(!cooperative_source_transaction(v,id,90,79,closing));
+        assert(v.rows.at(id).vital[1]==80);
+        assert(cooperative_source_transaction(v,id,90,80,closing)&&closing==75);
+        assert(v.rows.at(id).vital[0]==90&&v.rows.at(id).vital[1]==75);
+        assert(!cooperative_source_transaction(v,id,90,80,closing));
+    }
     // Counter staging rejects stale opening, caps damage and never heals.
     {
         const std::string id="00000000-0000-4000-8000-000000000001";

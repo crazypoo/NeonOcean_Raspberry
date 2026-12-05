@@ -284,6 +284,24 @@ def source_candidate(data,b,now):
     after["world"].get("lifeSummaries",{}).pop(c["uuid"],None)
     return after,p
 
+def source_vital_receipt(before,after,offer):
+    # Exact opening/closing projection for the foreground Native staging
+    # check. The owner's signature attests the committed action, not a
+    # remotely verifiable proof of execution in a particular binary.
+    opening=next(r for r in before["world"]["creatures"] if r["uuid"]==offer["actor"])
+    closing=next(r for r in after["world"]["creatures"] if r["uuid"]==offer["actor"])
+    value={"health":opening["health"],"before":opening["energy"],"after":closing["energy"]}
+    validate_source_vital(value)
+    if closing["health"]!=opening["health"]: raise ValueError("source action changed health")
+    return value
+
+def validate_source_vital(value):
+    if (not isinstance(value,dict) or set(value)!={"health","before","after"}
+            or not numeric(value["health"],75,100) or not numeric(value["before"],50,100)
+            or not numeric(value["after"],45,95) or value["after"]!=value["before"]-ENERGY_COST):
+        raise ValueError("cooperative source vital payment")
+    return value
+
 def transition(head,before,after):
     return {"head":head,"before":hash_snapshot(before),"after":hash_snapshot(after)}
 
@@ -298,6 +316,8 @@ def read_attempt(proof,pins):
     if b["version"]==4: fields.add("territoryStrength")
     if b["version"] in (5,7): fields.add("guardPower" if b["purpose"]=="guard" else "strikePower")
     if b["version"]==6: fields.add("sourceRank")
+    if b["version"]==7 and "sourceVital" in d:
+        fields.add("sourceVital");validate_source_vital(d["sourceVital"])
     if (set(d)!=fields or type(d["version"]) is not int or d["version"]!=1
             or not numeric(d["at"],b["issuedAt"],b["expiresAt"]) or d["at"]>=b["expiresAt"]):
         raise ValueError("contact attempt fields")
@@ -454,6 +474,8 @@ def validate_event(db,current,after,value,repo):
             from .shared_group_decision import validate_action_source
             validate_action_source(db,current,b,pins,d["at"])
         expected,p=source_candidate(current,b,d["at"])
+        if b["version"]==7 and d.get("sourceVital")!=source_vital_receipt(current,expected,b):
+            raise ValueError("cooperative source native payment required")
         if p!=d["position"]: raise ValueError("contact position binding")
         if b["version"]==6 and d["sourceRank"]!=group.rank(resident(current,b["actor"],offer_pair(b)[0])): raise ValueError("shared group exact source rank")
         if b["purpose"]=="guard":
@@ -576,6 +598,7 @@ def prepare(store,request,key,pins,repo,auth,now,activation):
         local_descriptor(current,repo,b,now)
         after,p=source_candidate(data,b,now)
         body={"version":1,"offer":offered,"position":p,"at":now,"transition":transition(current["snapshotId"],data,after)}
+        if b["version"]==7: body["sourceVital"]=source_vital_receipt(data,after,b)
         if b["version"]==6: body["sourceRank"]=group.rank(resident(data,b["actor"],offer_pair(b)[0]))
         if b["purpose"]=="guard": body["guardPower"]=capture.guard_power(resident(data,b["actor"],offer_pair(b)[0]))
         elif b["version"] in (5,7): body["strikePower"]=capture.strike_power(resident(data,b["actor"],offer_pair(b)[0]))

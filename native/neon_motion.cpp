@@ -86,6 +86,7 @@ protected:
         ClassDB::bind_method(D_METHOD("vitals_commit","id","field","expected","op","amount","floor"),&NeonMotionKernel::vitals_commit);
         ClassDB::bind_method(D_METHOD("vitals_clear"),&NeonMotionKernel::vitals_clear);
         ClassDB::bind_method(D_METHOD("shared_counter_stage","subject","before","units"),&NeonMotionKernel::shared_counter_stage);
+        ClassDB::bind_method(D_METHOD("shared_source_stage","subject","health","energy"),&NeonMotionKernel::shared_source_stage);
         ClassDB::bind_method(D_METHOD("shared_capture_strike","target","health","stress","remote","hunters","guards","scarcity","remote_guards","counter_target"),&NeonMotionKernel::shared_capture_strike,DEFVAL(Array()),DEFVAL(String()));
         ClassDB::bind_method(D_METHOD("member_sync","ids"),&NeonMotionKernel::member_sync);
         ClassDB::bind_method(D_METHOD("member_commit","id","add"),&NeonMotionKernel::member_commit);
@@ -410,6 +411,12 @@ public:
             counter["before"]=receipt.counter_before;counter["after"]=receipt.counter_after;out["counter"]=counter;
         }
         return out;
+    }
+    double shared_source_stage(const String &subject,double health,double energy){
+        if(!graph_ready||graph_fault||!graph_verify())return -1.;
+        auto staged=vitals;double closing=-1.;
+        if(!neon::cooperative_source_transaction(staged,native_id(subject),health,energy,closing))return -1.;
+        return closing;
     }
     double shared_counter_stage(const String &subject,double before,int64_t units){
         if(!graph_ready||graph_fault||!graph_verify()||units<0||units>22400000)return -1.;

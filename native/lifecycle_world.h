@@ -195,6 +195,17 @@ inline bool capture_remote_shares(const CooperativeCapture &plan,const std::map<
 // not independently measured physical hits from remote devices.
 // Staged owner-local counter. The live world is adopted only after
 // its exact SQLite candidate is durably committed.
+inline bool cooperative_source_transaction(VitalState &v,const std::string &subject,
+    double health,double energy,double &closing){
+    if(!capture_subject(subject)||!std::isfinite(health)||health<75||health>100||
+       !std::isfinite(energy)||energy<50||energy>100)return false;
+    auto row=v.rows.find(subject);
+    if(!v.ready||row==v.rows.end()||row->second.vital[0]!=health||row->second.vital[1]!=energy)return false;
+    auto next=v;
+    const double paid=next.commit(subject,1,energy,0,-5.,0.);
+    if(paid!=energy-5.)return false;
+    v=std::move(next);closing=paid;return true;
+}
 inline bool cooperative_counter_transaction(VitalState &v,const std::string &subject,double before,
     uint64_t units,double &closing){
     if(!capture_subject(subject)||!std::isfinite(before)||before<=0||before>100||units>22400000)return false;

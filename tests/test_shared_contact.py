@@ -253,6 +253,7 @@ class IndependentContactTests(unittest.TestCase):
             b["id"]=cap.hash_value({"domain":"contact-offer-v1",**b})
             d={"version":1,"offer":cap.signed("contact-offer-v1",b,self.bk),
                "at":1005,"strikePower":12.0,"position":source_pos,
+               "sourceVital":{"health":90.,"before":80.,"after":75.},
                "transition":{"head":1,"before":"a"*64,"after":"b"*64}}
             key=self.ak if m["owner"]==self.a else third_key
             attempts[m["subject"]]=cap.signed("contact-attempt-v1",d,key)
@@ -267,6 +268,12 @@ class IndependentContactTests(unittest.TestCase):
         tampered=deepcopy(attempts);tampered[UID]["body"]["strikePower"]=16.0
         with self.assertRaises(ValueError): decision.action_bundle(certificate,tampered,pins)
         self.assertEqual(decision.action_bundle(certificate,attempts,pins,now=1006),result["remote"])
+        old=deepcopy(attempts)
+        body=old[UID]["body"];body.pop("sourceVital")
+        old[UID]=cap.signed("contact-attempt-v1",body,self.ak)
+        self.assertEqual(len(decision.action_bundle(certificate,old,pins)),2)
+        with self.assertRaisesRegex(ValueError,"native payment"):
+            decision.action_bundle(certificate,old,pins,now=1006)
         with self.assertRaisesRegex(ValueError,"aggregate admission"):
             contact.target_candidate(self.load(self.dst)["data"],decoded[UID][0],decoded[UID][1],1006,self.activation)
         with self.assertRaisesRegex(ValueError,"aggregate terminal"):
