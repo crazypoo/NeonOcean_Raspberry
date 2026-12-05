@@ -63,7 +63,7 @@ def encounter_after_arrival(db,actor,event_sid,arrival):
     return movement is not None and movement[0]<event_sid and tuple(movement)==(binding[0],"arrival","shared_v2")
 
 
-def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,interactions=False,contacts=False,contact_species=False):
+def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,interactions=False,contacts=False,contact_species=False,native_capture=False):
     """A consistent local page; no network calls or writer lock."""
     store=WorldStore(root,readonly=True)
     try:
@@ -86,13 +86,17 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
         for event_id,kind,uid,raw,digest,_ in archive.logical_rows(store.db,v2.TABLE):
             if v2.sha(raw)!=digest: raise ValueError("shared activity digest")
             event=json.loads(raw)
-            from . import shared_contact as contact
+            from . import shared_contact as contact, shared_group_decision as decision
+            if kind==decision.COOPERATIVE_KIND:
+                # A retained certificate is not an executed encounter.
+                continue
             if kind in contact.KINDS:
                 attempt,offer,result,historic=contact.verify(event,auth)
                 if not contacts or any(pins.get(peer)!=pub for peer,pub in historic.items()): continue
                 # School negotiation is not a strike or a completed school.
                 # Legacy history contract only understands combat contacts.
-                if offer["purpose"] in ("school","territory","capture","group"): continue
+                if offer["purpose"] in ("school","territory","group"): continue
+                if offer["purpose"]=="capture" and not (native_capture and contact_species): continue
                 actor_species,target_species=contact.offer_pair(offer)
                 if not contact_species and actor_species!=contact.species_pair(offer["purpose"])[0]: continue
                 peer=offer["target"] if offer["source"]==owner else offer["source"]
@@ -103,6 +107,19 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
                      "encounterTarget":offer["victim"],"contactPurpose":offer["purpose"],
                      "contactRole":"target" if kind=="contact_result" else "source"}
                 if contact_species: row["contactTargetSpecies"]=target_species
+                if offer["purpose"]=="capture":
+                    from . import shared_capture_receipt as execution
+                    row["nativeOutcome"]="not_admitted" if outcome=="miss" else "unconfirmed"
+                    if result is not None and outcome=="hit":
+                        proof=None
+                        if kind=="contact_result":
+                            proof=execution.evidence(store,event["attempt"],event["result"],historic)
+                        elif kind=="contact_ack":
+                            signed=execution.load_receipt(store.root,event,historic)
+                            if signed is not None: proof=signed["body"]["evidence"]
+                        if proof is not None:
+                            row["nativeOutcome"]=proof["outcome"]
+                    # No uncommitted mass or certificate is reported as a kill.
                 add(row)
                 continue
             if kind in resource.KINDS:
@@ -195,7 +212,7 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
 
 def command(master,cmd,scope,owner,env=os.environ):
     base={"op","worldId","worldEpoch"}
-    if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd)-base-{"before","includeBreeding","includeInteractions","includeContacts","includeContactSpecies"} or not base<=set(cmd)
+    if (not isinstance(owner,str) or not owner or not isinstance(cmd,dict) or set(cmd)-base-{"before","includeBreeding","includeInteractions","includeContacts","includeContactSpecies","includeNativeCapture"} or not base<=set(cmd)
             or cmd["op"] not in (OP,"shared_encounter_history_v1") or any(type(cmd.get(k)) is not type(v) or cmd[k]!=v for k,v in scope.items())):
         raise ValueError("shared activity owner request")
     if "includeBreeding" in cmd and (cmd["op"]!="shared_encounter_history_v1" or cmd["includeBreeding"] is not True):
@@ -206,6 +223,8 @@ def command(master,cmd,scope,owner,env=os.environ):
         raise ValueError("shared contact history opt-in")
     if "includeContactSpecies" in cmd and (cmd.get("includeContacts") is not True or cmd["includeContactSpecies"] is not True):
         raise ValueError("shared contact species opt-in")
+    if "includeNativeCapture" in cmd and (cmd.get("includeContacts") is not True or cmd.get("includeContactSpecies") is not True or cmd["includeNativeCapture"] is not True):
+        raise ValueError("native capture history opt-in")
     before=cursor(cmd["before"]) if "before" in cmd else None
     result={"version":1,**scope,"ecologyWrites":False}
     from .shared_owner_lifecycle import configured
@@ -215,7 +234,7 @@ def command(master,cmd,scope,owner,env=os.environ):
         if worlds.transitioning() or worlds.context()!=scope: raise ValueError("shared activity activation")
         root=worlds.world_root(scope["worldId"])
         opening=control.read(master);trusted=leave._trusted_pins(root,env)
-        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1",breeding=cmd.get("includeBreeding") is True,interactions=cmd.get("includeInteractions") is True,contacts=cmd.get("includeContacts") is True,contact_species=cmd.get("includeContactSpecies") is True)
+        value=page(root,scope,trusted[0],before,encounters=cmd["op"]=="shared_encounter_history_v1",breeding=cmd.get("includeBreeding") is True,interactions=cmd.get("includeInteractions") is True,contacts=cmd.get("includeContacts") is True,contact_species=cmd.get("includeContactSpecies") is True,native_capture=cmd.get("includeNativeCapture") is True)
         if worlds.transitioning() or worlds.context()!=scope or control.read(master)!=opening or leave._trusted_pins(root,env)!=trusted:
             raise ValueError("shared activity authority changed")
         return {**result,"available":True,**value}

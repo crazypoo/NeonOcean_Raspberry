@@ -109,7 +109,9 @@ def validate_request(endpoint,raw):
             allowed.add("includeInteractions")
         if command["op"]=="shared_encounter_history_v1" and command.get("includeContacts") is True:
             allowed.add("includeContacts")
-            if command.get("includeContactSpecies") is True: allowed.add("includeContactSpecies")
+            if command.get("includeContactSpecies") is True:
+                allowed.add("includeContactSpecies")
+                if command.get("includeNativeCapture") is True: allowed.add("includeNativeCapture")
         if not required<=set(command)<=allowed:
             raise ValueError("shared history read envelope")
     if command["op"]=="shared_lifecycle_v1" and set(command)!={"op","worldId","worldEpoch","id"}:
