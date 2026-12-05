@@ -88,7 +88,23 @@ def page(root,scope,peer_pins,before=None,*,encounters=False,breeding=False,inte
             event=json.loads(raw)
             from . import shared_contact as contact, shared_group_decision as decision
             if kind in decision.COOPERATIVE_KINDS:
-                # A retained certificate is not an executed encounter.
+                # Only the committed terminal (not a certificate or action
+                # bundle) can present an owner-authoritative plan detail.
+                if kind==decision.COOPERATIVE_EXECUTION_KIND and native_capture and contact_species and contacts:
+                    from . import shared_capture_receipt as execution
+                    from .shared_capture_meal import donor_share_details
+                    action=v2.existing(store.db,event["aggregate"],decision.COOPERATIVE_ACTIONS_KIND)
+                    if action is None: raise ValueError("cooperative detail missing aggregate")
+                    if any(pins.get(o)!=bytes.fromhex(p) for o,p in action["pins"].items()): continue
+                    plan=execution.verify_retained_terminal(store.db,event,auth,pins)
+                    remote=action["remote"];lead=next((r for r in remote if r["role"]=="lead"),remote[0])
+                    outcome=event["outcome"]
+                    add({"id":event_id,"request":plan["request"],"kind":"contact_miss" if outcome=="not_executed" else "contact_hit",
+                        "peer":lead["owner"],"issuedAt":event["at"],"resident":{"subject":lead["subject"],"species":"orca","generation":0},
+                        "encounterTarget":plan["target"]["subject"],"contactPurpose":"capture","contactRole":"target",
+                        "contactTargetSpecies":plan["target"]["species"],"nativeOutcome":outcome,
+                        "cooperativeDetail":{"planRequest":plan["request"],"aggregate":event["aggregate"],
+                            "shares":donor_share_details(store,event,action,auth,pins)}})
                 continue
             if kind in contact.KINDS:
                 attempt,offer,result,historic=contact.verify(event,auth)

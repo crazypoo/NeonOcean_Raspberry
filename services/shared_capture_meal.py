@@ -473,3 +473,52 @@ def check_aggregate_journal(db,current,b,kind,pins,tag,auth):
             or (o["source"],o["sourceScope"],o["target"],o["targetScope"],o["actor"],o["victim"])!=
                (tag["recipient"],tag["recipientScope"],tag["donor"],tag["donorScope"],tag["actor"],tag["victim"])):
         raise ValueError("aggregate share signed action binding")
+
+
+def donor_share_status(units,roles,has_particle):
+    """Only target-owner journal evidence establishes a settlement."""
+    if type(units) is not int or units<0: raise ValueError("aggregate share units")
+    if not units: return "no_allocation"
+    if any("resource_settle" in r for r in roles): return "settled"
+    if any("resource_debit" in r and "resource_refund" not in r for r in roles): return "in_transit"
+    if any("resource_refund" in r for r in roles): return "refunded"
+    return "reserved" if has_particle else "unavailable"
+
+
+def donor_share_details(store,terminal,action,auth,pins):
+    """Complete target-local share inventory, derived from the fenced head."""
+    import json
+    from . import shared_resource_archive as archive,shared_resource_journal as resource
+    from . import shared_v2_store as v2,shared_capture_receipt as execution
+    plan=action["plan"];uid=plan["target"]["subject"]
+    remote=action["remote"];lead=next((r for r in remote if r["role"]=="lead"),remote[0])
+    snapshot=store.load();data=snapshot["data"]
+    if terminal["outcome"]!="killed":
+        return [{"shareId":r["shareId"],"actor":r["subject"],"owner":r["owner"],
+                 "units":0,"status":"no_allocation"} for r in remote]
+    retained=execution.settlement_evidence(store.db,data,uid,
+        {"request":plan["request"],"actor":lead["subject"],"target":uid},snapshot["snapshotId"])
+    if retained is None or retained.get("version")!=2 or retained["aggregate"]!=action["id"]:
+        raise ValueError("cooperative detail lacks native settlement")
+    shares={r["shareId"]:int(r["units"]) for r in retained["allocation"]["shares"]}
+    groups={};active=particles(data)
+    for ident,kind,subject,raw,digest,_ in archive.logical_rows(store.db,v2.TABLE):
+        if kind not in resource.KINDS: continue
+        event=json.loads(raw)
+        offered=event["debit"]["body"] if kind=="resource_cancel" else event["debit"]["body"]["offer"]["body"]
+        tag=bind_offer(offered)
+        if tag is None or tag["version"]!=2 or tag["shareId"] not in shares: continue
+        if v2.sha(raw)!=digest: raise ValueError("cooperative detail resource digest")
+        b,_,historical=resource.verify(event)
+        resource.bind_owner(event,b,historical,auth)
+        if any(pins.get(o)!=p for o,p in historical.items()):
+            raise ValueError("cooperative detail resource pins")
+        project_history(groups,b,kind,resource.capture_receipt(event,b))
+    verify_history(groups)
+    result=[]
+    for tag in retained["meals"]:
+        share=tag["shareId"];units=shares[share]
+        roles=list(groups.get(share,{}).get("transfers",{}).values())
+        result.append({"shareId":share,"actor":tag["actor"],"owner":tag["recipient"],
+            "units":units,"status":donor_share_status(units,roles,share in active)})
+    return result

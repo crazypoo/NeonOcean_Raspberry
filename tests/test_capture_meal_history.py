@@ -94,6 +94,15 @@ class CaptureMealHistoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"duplicate history role"): meal.project_history(groups,offer(20),"resource_credit")
 
 class AggregateShareTests(unittest.TestCase):
+    def test_owner_local_share_status_does_not_infer_credit(self):
+        self.assertEqual(meal.donor_share_status(0,[],False),"no_allocation")
+        self.assertEqual(meal.donor_share_status(1000,[],True),"reserved")
+        self.assertEqual(meal.donor_share_status(1000,[],False),"unavailable")
+        self.assertEqual(meal.donor_share_status(1000,[{"resource_debit"}],False),"in_transit")
+        self.assertEqual(meal.donor_share_status(1000,[{"resource_debit","resource_refund"}],True),"refunded")
+        self.assertEqual(meal.donor_share_status(1000,[{"resource_debit","resource_refund"},{"resource_debit"}],False),"in_transit")
+        self.assertEqual(meal.donor_share_status(1000,[{"resource_debit","resource_settle"}],False),"settled")
+
     def fixtures(self):
         from services.shared_v2_capsule import hash_value
         a=offer(20);b=offer(21)

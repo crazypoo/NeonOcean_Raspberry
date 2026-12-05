@@ -262,7 +262,7 @@ def verify_retained_terminal(db,value,auth=None,pins=None):
         raise ValueError("cooperative retained terminal shape")
     action=v2.existing(db,value["aggregate"],decision.COOPERATIVE_ACTIONS_KIND)
     if action is None: raise ValueError("cooperative retained terminal without admission")
-    plan=decision.verify_actions_event(action,auth,pins)
+    plan=decision.verify_actions_event(action,auth,pins) if auth is not None or pins is not None else action["plan"]
     if cap.hash_value(plan)!=value["planDigest"] or value["at"]<max(p["body"]["at"] for p in action["actions"].values()):
         raise ValueError("cooperative retained terminal plan binding")
     return plan
