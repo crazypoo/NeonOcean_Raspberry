@@ -81,6 +81,16 @@ def native_events(data):
 def origin(intent,uid):
     return {"request":intent["request"],"actor":intent["actor"],"target":uid}
 
+def exact_apportion(total,weights):
+    """Same integer largest-remainder ordering as capture_apportion."""
+    denominator=sum(weights.values())
+    if denominator<=0: raise ValueError("native zero participant weight")
+    result={k:total*w//denominator for k,w in weights.items()}
+    order=sorted((k for k,w in weights.items() if w),key=lambda k:(-(total*weights[k]%denominator),k))
+    for k in order[:total-sum(result.values())]: result[k]+=1
+    return result
+
+
 def validate_strike(value,intent,cooperation,defense,outcome):
     """Check target-authoritative measured damage and defense attribution."""
     fields={"version","before","after","unguarded","applied","contributions","defenses"}
@@ -120,8 +130,15 @@ def validate_strike(value,intent,cooperation,defense,outcome):
     local_total=(total*2+3)//7 if local else 0
     if sum(assigned[r] for r in remote)!=total-local_total:
         raise ValueError("native strike remote attribution")
+    if "aggregate" in intent:
+        weights={r["subject"]:math.floor(r["power"]*1000000+.5) for r in intent["remoteParticipants"]}
+        if {k:assigned[k] for k in remote}!=exact_apportion(total-local_total,weights):
+            raise ValueError("native exact remote contribution")
     prevented=math.floor(max(0.,min(before,unguarded)-(before-after))*1000000+.5)
-    units(value["defenses"],set(defense["members"]) if defense else set(),prevented)
+    guarded=units(value["defenses"],set(defense["members"]) if defense else set(),prevented)
+    if intent.get("defenseParticipants"):
+        weights={r["subject"]:math.floor(r["power"]*1000000+.5) for r in intent["defenseParticipants"]}
+        if guarded!=exact_apportion(prevented,weights): raise ValueError("native exact remote defense contribution")
     return value
 
 

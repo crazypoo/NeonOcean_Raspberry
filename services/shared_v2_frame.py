@@ -580,7 +580,40 @@ def terminal_too_early(event,now):
     return False
 
 
-def commit(root,runtime,config,base,repo):
+def require_native_closing(value,closing):
+    """Foreground result binding, not a new network protocol or ledger.
+
+    Native staging is mandatory for a fresh V7 payment or applied counter.
+    The helper verifies the signed candidate and the actual staged scalar;
+    an ACK replay does not ask Native to debit the already committed state.
+    """
+    event=value["event"];expected=None
+    if value["data"] is not None:
+        if event["kind"]=="contact_attempt":
+            body=event["attempt"]["body"];offer=body["offer"]["body"]
+            if offer["version"]==7:
+                expected={"subject":offer["actor"],"field":1,"value":body["sourceVital"]["after"]}
+        elif event["kind"]=="contact_ack" and "counterReceipt" in event:
+            body=event["counterReceipt"]["body"]
+            if body["status"]=="applied":
+                expected={"subject":body["subject"],"field":0,"value":body["after"]}
+    if expected is None:
+        if closing not in (None,{}): raise ValueError("unexpected native closing evidence")
+        return
+    if (not isinstance(closing,dict) or set(closing)!={"subject","field","value","base","requestDigest","event"}
+            or closing["base"]!=value["base"] or closing["requestDigest"]!=value["requestDigest"]
+            or closing["event"]!=event["id"] or closing["subject"]!=expected["subject"]
+            or type(closing["field"]) is not int or closing["field"]!=expected["field"]
+            or type(closing["value"]) not in (float,int) or not math.isfinite(closing["value"])
+            or not math.isclose(closing["value"],expected["value"],rel_tol=0,abs_tol=1e-9)):
+        raise ValueError("missing or mismatched foreground native closing")
+    resident=next((r for r in value["data"]["world"]["creatures"] if r["uuid"]==expected["subject"]),None)
+    field="health" if expected["field"]==0 else "energy"
+    if resident is None or not math.isclose(resident[field],closing["value"],rel_tol=0,abs_tol=1e-9):
+        raise ValueError("native closing does not bind adopted candidate")
+
+
+def commit(root,runtime,config,base,repo,*,native_closing=None):
     key,pins=context(root,runtime,config)
     request=read_private(runtime/"v2-frame-request.json",REQUEST_LIMIT)
     pins=request_pins(request,key,pins)
@@ -598,6 +631,9 @@ def commit(root,runtime,config,base,repo):
     try:
         data,event=prepare(store,request,key,pins,repo,base,value["stamp"])
         if data!=value["data"] or event!=value["event"]: raise ValueError("v2 frame candidate changed")
+        try: require_native_closing(value,native_closing)
+        except (ValueError,KeyError,TypeError) as exc:
+            return reject_before_commit(runtime,base,str(exc),"precommit_paused")
         if data is not None or event["kind"]=="cancel_expired":
             # Recheck deadline at actual debit, not only candidate preparation.
             if debit_expired(event,time.time()):
@@ -666,6 +702,7 @@ def main():
     p.add_argument("--runtime",type=Path,required=True)
     p.add_argument("--config",type=Path,required=True)
     p.add_argument("--head",type=int,required=True)
+    p.add_argument("--native-closing",type=json.loads,default=None)
     a=p.parse_args();repo=Path(__file__).resolve().parents[1]
     if a.operation=="plan":
         # Rejection here cannot have applied an ecological transaction.
@@ -673,6 +710,6 @@ def main():
         except (ValueError,KeyError,TypeError,OSError,AttributeError) as exc:
             atomic_private(a.runtime/"v2-frame-result.json",tx.canonical({"version":2,"ok":False,"error":"plan_rejected","detail":str(exc)[:240]}))
             return
-    else: commit(a.root,a.runtime,a.config,a.head,repo)
+    else: commit(a.root,a.runtime,a.config,a.head,repo,native_closing=a.native_closing)
 
 if __name__=="__main__": main()

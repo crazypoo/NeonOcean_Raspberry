@@ -148,7 +148,11 @@ jobs:
         run: |
           set -euo pipefail
           for test in native_motion_test cognition_runtime_test simulation_test feeding_ipc_test resource_catalog_test world_test life_test ecology_test ecology_activity_test combat_test scene_test sim_pipeline_test persistence_test performance_test; do
-            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout 120s "$GODOT_BIN" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
+            # Keep all 9,000 ticks and scientific assertions. The hosted ARM
+            # runner exceeded the previous wall-clock cap in ecology_activity.
+            budget=120
+            if [[ "${{ matrix.arch }}" == arm64 && "$test" == ecology_activity_test ]]; then budget=300; fi
+            NEONOCEAN_NATIVE=1 NEONOCEAN_REQUIRE_NATIVE=1 timeout "${budget}s" "$GODOT_BIN" --headless --path godot --script "res://tests/$test.gd" 2>&1 | tee "/tmp/$test.log"
             if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "/tmp/$test.log"; then exit 1; fi
             grep -q PASS "/tmp/$test.log"
           done

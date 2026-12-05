@@ -339,7 +339,11 @@ def select_cooperative_plan(data,food,biome,auth,rv,proposals,now):
             if guards: plan["defense"]={"protected":target["uuid"],"threat":lead,"members":sorted(guards,key=roster)}
             try: decision.validate_plan(plan)
             except ValueError: continue
-            positions={p["subject"]:p["position"] for p in candidates if p["subject"] in subjects}
+            selected=[*hunters,*guards]
+            positions={}
+            for member in selected:
+                proposal=next(p for p in candidates if all(p[k]==member[k] for k in ("owner","scope","subject","species")))
+                positions[member["subject"]]=proposal["position"]
             options.append(((-len(hunters),-len(guards),target["uuid"],side),plan,positions))
     if not options: return None
     _,plan,positions=min(options,key=lambda r:r[0])
@@ -400,6 +404,8 @@ def cooperative_tick(context,identity_root,trust,network,guard):
             context.cooperative_active=None;return True
         if certificate is not None:
             decision.verify_plan_event(certificate,auth,pins)
+            # Recheck local opening readiness before spending remote energy.
+            decision._local_ready(plan,snapshot["data"],auth)
             if certificate["plan"]!=plan: raise ValueError("cooperative retained plan conflict")
             activation=v2.target_activation(context.master,context.scope)
             for member in decision.participants(plan):
@@ -418,6 +424,7 @@ def cooperative_tick(context,identity_root,trust,network,guard):
     if certificate is None:
         for o in remote:
             if o not in active["votes"]:
+                if not guard() or time.time()>=plan["expiresAt"]: return False
                 address,port,_=routes[o]
                 active["votes"][o]=request_cooperative_approval(context,identity_root,trust,network,address,port,o,
                     plan,active["vote"],guard)
@@ -425,6 +432,7 @@ def cooperative_tick(context,identity_root,trust,network,guard):
     for member in decision.participants(plan):
         subject=member["subject"];o=member["owner"]
         if o==owner or subject in active["actions"]: continue
+        if not guard() or time.time()>=plan["expiresAt"]: return False
         address,port,_=routes[o]
         attempt=request_cooperative_action(context,identity_root,trust,network,address,port,o,active["offers"][subject],guard)
         if attempt is not None: active["actions"][subject]=attempt

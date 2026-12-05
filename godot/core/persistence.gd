@@ -460,8 +460,12 @@ func shared_v2_frame() -> bool:
 			DirAccess.remove_absolute(request)
 			DirAccess.remove_absolute(plan_path)
 			return false
+	if not native_closing.is_empty():
+		native_closing["base"]=base
+		native_closing["requestDigest"]=raw.requestDigest
+		native_closing["event"]=raw.event.id
 	shared_v2_error="commit_invoke"
-	if not invoke_v2_frame("commit",runtime,config,base):
+	if not invoke_v2_frame("commit",runtime,config,base,native_closing):
 		# Commit may have succeeded before the result was published.
 		# Never resume an older in-memory world on an uncertain result.
 		failed=true
@@ -509,9 +513,12 @@ func shared_v2_frame() -> bool:
 	shared_v2_error=""
 	return true
 
-func invoke_v2_frame(op:String,runtime:String,config:String,base:int) -> bool:
+func invoke_v2_frame(op:String,runtime:String,config:String,base:int,native_closing:Dictionary={}) -> bool:
 	var output:Array=[]
 	var args:PackedStringArray=["-c","import sys,runpy;sys.path.insert(0,sys.argv.pop(1));runpy.run_module('services.shared_v2_frame',run_name='__main__')",repo,op,"--root",root,"--runtime",runtime,"--config",config,"--head",str(base)]
+	if not native_closing.is_empty():
+		args.append("--native-closing")
+		args.append(JSON.stringify(native_closing))
 	return OS.execute(python,args,output,true)==0
 
 func poll(delta: float) -> void:

@@ -767,6 +767,28 @@ class IndependentContactTests(unittest.TestCase):
         after=deepcopy(opening);after["ecology"]["detritus"].append(particle)
         with self.assertRaises(ValueError): meal.validate_change(opening,after,None)
 
+    def test_foreground_native_closing_binding_and_replay(self):
+        from services import shared_v2_frame as frame
+        value={"base":8,"requestDigest":"a"*64,"event":{"id":"b"*64,"kind":"contact_attempt",
+            "attempt":{"body":{"offer":{"body":{"version":7,"actor":UID}},
+            "sourceVital":{"after":75.}}}},"data":{"world":{"creatures":[{"uuid":UID,"energy":75.}]}}}
+        proof={"subject":UID,"field":1,"value":75.,"base":8,"requestDigest":"a"*64,"event":"b"*64}
+        frame.require_native_closing(value,proof)
+        for field,replacement in (("base",9),("requestDigest","c"*64),("event","c"*64),("value",74.),("field",0),("subject",OTHER)):
+            with self.assertRaises(ValueError): frame.require_native_closing(value,{**proof,field:replacement})
+        with self.assertRaises(ValueError): frame.require_native_closing(value,None)
+        value["data"]["world"]["creatures"][0]["energy"]=74.
+        with self.assertRaises(ValueError): frame.require_native_closing(value,proof)
+        value["data"]=None
+        frame.require_native_closing(value,None)
+        with self.assertRaises(ValueError): frame.require_native_closing(value,proof)
+
+    def test_exact_remote_apportionment(self):
+        from services import shared_capture_intent as capture
+        self.assertEqual(capture.exact_apportion(5,{"a":1,"b":1}),{"a":3,"b":2})
+        self.assertEqual(capture.exact_apportion(13,{"a":12,"b":14}),{"a":6,"b":7})
+        self.assertEqual(capture.exact_apportion(0,{"a":12,"b":14}),{"a":0,"b":0})
+
     def test_cooperative_aggregate_precommit_checks_every_action_deadline(self):
         from services import shared_v2_frame as frame
         plan={"expiresAt":1020}
