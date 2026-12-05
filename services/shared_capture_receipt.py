@@ -131,12 +131,47 @@ def aggregate_id(offer):
         "request":offer["certificate"]["plan"]["request"]})
 
 
+def verify_defense_result(value,plan):
+    """Permanent target-authoritative protective result, not a command."""
+    from . import shared_group_decision as decision
+    roster=decision.defensive_members(plan)
+    if (not roster or not isinstance(value,dict) or set(value)!={"protected","threat","contributions","counterState","counter"}
+            or value["protected"]!=plan["defense"]["protected"] or value["threat"]!=plan["defense"]["threat"]):
+        raise ValueError("cooperative defense receipt identity")
+    rows=value["contributions"]
+    if not isinstance(rows,list) or len(rows)!=len(roster): raise ValueError("cooperative defense receipt roster")
+    expected={r["subject"]:r for r in roster};seen=set();units=0
+    for r in rows:
+        if (not isinstance(r,dict) or set(r)!={"subject","units"} or r["subject"] not in expected
+                or r["subject"] in seen or not contact.numeric(r["units"],0,22400000) or int(r["units"])!=r["units"]):
+            raise ValueError("cooperative defense receipt contribution")
+        seen.add(r["subject"]);units+=int(r["units"])
+    if units>22400000: raise ValueError("cooperative defense receipt total")
+    threat=next(m for m in plan["members"] if m["subject"]==value["threat"])
+    intercept=any(r["role"]=="intercept" for r in roster)
+    state=("applied" if threat["owner"]==plan["target"]["owner"] else "remote_unexecuted") if intercept else "not_requested"
+    if value["counterState"]!=state: raise ValueError("cooperative defense counter state")
+    counter=value["counter"]
+    if state=="applied":
+        if (not isinstance(counter,dict) or set(counter)!={"subject","before","after"}
+                or counter["subject"]!=threat["subject"] or not contact.numeric(counter["before"],0,100)
+                or not contact.numeric(counter["after"],0,counter["before"])):
+            raise ValueError("cooperative defense counter receipt")
+        expected_after=max(min(counter["before"],45.),counter["before"]-min(4.,units/2000000.))
+        if abs(expected_after-counter["after"])>1e-6: raise ValueError("cooperative defense counter damage")
+    elif counter is not None: raise ValueError("cooperative remote counter is not an applied receipt")
+    return value
+
+
 def verify_cooperative_terminal(proof,attempt,pins):
     d,b=contact.read_attempt(attempt,pins)
     if b["version"]!=7 or not isinstance(proof,dict):
         raise ValueError("cooperative aggregate terminal receipt")
     body=cap.verify(COOPERATIVE_TERMINAL_DOMAIN,proof,b["target"],pins)
     fields={"version","attemptDigest","aggregate","at","outcome","nativeOutcome","evidenceKey","snapshotId"}
+    plan=b["certificate"]["plan"]
+    if plan.get("version")==2 and isinstance(body,dict) and body.get("outcome")=="hit":
+        fields.add("defenseResult")
     if (not isinstance(body,dict) or set(body)!=fields or type(body["version"]) is not int
             or body["version"]!=1 or body["attemptDigest"]!=cap.hash_value(attempt)
             or body["aggregate"]!=aggregate_id(b) or not contact.numeric(body["at"],d["at"],253402300799)
@@ -151,6 +186,7 @@ def verify_cooperative_terminal(proof,attempt,pins):
                 or body["nativeOutcome"]=="not_admitted" and body["at"]<contact.cooperative_action_deadline(d,b)):
             raise ValueError("cooperative aggregate terminal premature nonadmission")
     else: raise ValueError("cooperative aggregate terminal outcome")
+    if "defenseResult" in body: verify_defense_result(body["defenseResult"],plan)
     return body
 
 
@@ -192,10 +228,11 @@ def issue_cooperative_terminal(store,key,attempt,pins,now):
             body={"version":1,"attemptDigest":cap.hash_value(attempt),"aggregate":ident,
                 "at":retained["at"],"outcome":"miss" if retained["outcome"]=="not_executed" else "hit",
                 "nativeOutcome":retained["outcome"],"evidenceKey":retained["eventDigest"],"snapshotId":retained["snapshotId"]}
+            if "defenseResult" in retained: body["defenseResult"]=retained["defenseResult"]
             proof=cap.signed(COOPERATIVE_TERMINAL_DOMAIN,body,key)
             verify_cooperative_terminal(proof,attempt,pins)
             return proof
-        if b["purpose"]=="guard": return None
+        if plan.get("version")==2: return None
         terminal=settlement_evidence(store.db,data,uid,expected,sid)
         if terminal is not None:
             if (terminal.get("version")!=2 or terminal["aggregate"]!=ident
@@ -253,6 +290,7 @@ def terminal_id(aggregate):
 def verify_retained_terminal(db,value,auth=None,pins=None):
     from . import shared_group_decision as decision
     fields={"id","kind","subject","aggregate","planDigest","snapshotId","at","outcome","eventDigest"}
+    if isinstance(value,dict) and "defenseResult" in value: fields.add("defenseResult")
     if (not isinstance(value,dict) or set(value)!=fields or value["kind"]!=TERMINAL_KIND
             or not wire.hex64(value["aggregate"]) or not wire.hex64(value["planDigest"])
             or not wire.hex64(value["eventDigest"]) or value["id"]!=terminal_id(value["aggregate"])
@@ -266,6 +304,9 @@ def verify_retained_terminal(db,value,auth=None,pins=None):
     plan=decision.verify_actions_event(action,auth,pins) if auth is not None or pins is not None else action["plan"]
     if cap.hash_value(plan)!=value["planDigest"] or value["at"]<max(p["body"]["at"] for p in action["actions"].values()):
         raise ValueError("cooperative retained terminal plan binding")
+    if (plan.get("version")==2 and value["outcome"]!="not_executed")!=("defenseResult" in value):
+        raise ValueError("cooperative retained defense result missing or unexpected")
+    if "defenseResult" in value: verify_defense_result(value["defenseResult"],plan)
     return plan
 
 
@@ -297,7 +338,14 @@ def terminal_candidates(db,current,after,event,now):
         if v2.existing(db,terminal_id(aggregate),TERMINAL_KIND) is not None:
             raise ValueError("cooperative execution already terminal")
         ident=terminal_id(aggregate)
-        result.append({"id":ident,"kind":TERMINAL_KIND,"subject":"cooperative:"+ident,
+        terminal={"id":ident,"kind":TERMINAL_KIND,"subject":"cooperative:"+ident,
             "aggregate":aggregate,"planDigest":cap.hash_value(plan),"at":now,
-            "outcome":outcome,"eventDigest":cap.hash_value(e)})
+            "outcome":outcome,"eventDigest":cap.hash_value(e)}
+        if plan.get("version")==2 and outcome!="not_executed":
+            threat=next(m for m in plan["members"] if m["subject"]==plan["defense"]["threat"])
+            intercept=any(m["role"]=="intercept" for m in plan["defense"]["members"])
+            state=("applied" if threat["owner"]==plan["target"]["owner"] else "remote_unexecuted") if intercept else "not_requested"
+            terminal["defenseResult"]=verify_defense_result({"protected":uid,"threat":threat["subject"],
+                "contributions":e["sharedStrike"]["defenses"],"counterState":state,"counter":e.get("sharedCounter")},plan)
+        result.append(terminal)
     return result

@@ -151,7 +151,7 @@ def validate_execution(current,after,event):
         remote_guards=intent.get("defenseParticipants",[])
         if outcome=="not_executed":
             if (not aggregate or e.get("sharedCancelReason")!="native_admission_rejected"
-                    or any(k in e for k in ("sharedStrike","sharedMeal","sharedMeals","sharedAggregateSettlement","sharedDefense","sharedCooperation"))):
+                    or any(k in e for k in ("sharedStrike","sharedMeal","sharedMeals","sharedAggregateSettlement","sharedDefense","sharedCooperation","sharedCounter","sharedDefenseParticipants","sharedDefenseThreat"))):
                 raise ValueError("cooperative cancellation evidence")
             seen.add(uid)
             continue

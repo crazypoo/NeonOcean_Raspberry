@@ -56,9 +56,11 @@ def inspect(master,peer_pins):
                 if kind==cooperative.COOPERATIVE_EXECUTION_KIND:
                     from .shared_capture_receipt import verify_retained_terminal
                     plan=verify_retained_terminal(store.db,event,authority,pins)
-                    cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
+                    row={"id":id,"request":plan["request"],"kind":plan["kind"],
                         "planDigest":event["planDigest"],"digest":digest,"stage":kind,"writes":False,
-                        "outcome":event["outcome"],"snapshotId":event["snapshotId"]})
+                        "outcome":event["outcome"],"snapshotId":event["snapshotId"]}
+                    if "defenseResult" in event: row["defenseResult"]=event["defenseResult"]
+                    cooperative_rows.append(row)
                     continue
                 plan=cooperative.verify_cooperative_event(event,authority,pins)
                 cooperative_rows.append({"id":id,"request":plan["request"],"kind":plan["kind"],
@@ -69,7 +71,7 @@ def inspect(master,peer_pins):
                 raw=archive.lookup(store.db,v2.TABLE,id)[0]
                 event=json.loads(raw)
                 row=contact.audit_record(event,authority,pins)
-                if row["purpose"]=="capture" and event["result"] is not None:
+                if row["purpose"] in ("capture","guard") and event["result"] is not None:
                     from . import shared_capture_receipt as execution
                     # A hit in this journal means admission, not injury.
                     row["admission"]=row.pop("outcome")
@@ -85,6 +87,7 @@ def inspect(master,peer_pins):
                             if offer["version"]==7:
                                 proof=execution.verify_cooperative_terminal(event["result"],event["attempt"],pins)
                                 row["nativeExecution"]={"outcome":proof["nativeOutcome"],"key":proof["evidenceKey"]}
+                                if "defenseResult" in proof: row["defenseResult"]=proof["defenseResult"]
                             else:
                                 proof=execution.load_receipt(store.root,event,pins)
                                 row["nativeExecution"]=None if proof is None else proof["body"]["evidence"]

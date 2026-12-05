@@ -136,6 +136,21 @@ class IndependentContactTests(unittest.TestCase):
         b["version"]=5
         with self.assertRaises(ValueError): contact.cooperative_action_deadline(d,b)
 
+    def test_retained_defense_result_distinguishes_remote_counter(self):
+        from services import shared_capture_receipt as execution
+        guard="00000000-0000-4000-8000-000000000008"
+        plan={"version":2,"target":{"owner":self.b},"members":[{"owner":self.a,"subject":UID}],
+            "defense":{"protected":OTHER,"threat":UID,"members":[{"subject":guard,"role":"intercept"}]}}
+        result={"protected":OTHER,"threat":UID,"contributions":[{"subject":guard,"units":8400000}],
+                "counterState":"remote_unexecuted","counter":None}
+        self.assertEqual(execution.verify_defense_result(result,plan),result)
+        with self.assertRaises(ValueError): execution.verify_defense_result({**result,"counterState":"applied"},plan)
+        local=deepcopy(plan);local["members"][0]["owner"]=self.b
+        actual={**result,"counterState":"applied","counter":{"subject":UID,"before":90.,"after":86.}}
+        self.assertEqual(execution.verify_defense_result(actual,local),actual)
+        invalid=deepcopy(actual);invalid["counter"]["after"]=85.
+        with self.assertRaises(ValueError): execution.verify_defense_result(invalid,local)
+
     def test_cooperative_defense_roster_binds_threat_and_victim(self):
         from services import shared_group_decision as decision
         plan={"version":2,"kind":"hunt","request":"a"*64,"round":{"digest":"b"*64,"term":1,
