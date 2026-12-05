@@ -4,6 +4,20 @@
 #include "stock_state.h"
 namespace neon {
 struct DeathWorldReceipt { double amount=0,retained=0,overflow=0; };
+// Split only material actually retained by the existing atomic death transaction.
+// The directed claim is rounded down; all residual material stays local.
+// With only one particle slot, do not over-credit the remote hunter.
+struct DirectedCarcassSplit { double directed=0,ordinary=0; };
+inline DirectedCarcassSplit split_directed_carcass(double retained,double body,double local_captured,int slots_before){
+    DirectedCarcassSplit result{0,retained};
+    if(!std::isfinite(retained)||!std::isfinite(body)||!std::isfinite(local_captured)||
+       retained<=0||body<0||local_captured<0||slots_before<0||slots_before>=96)return result;
+    const double entitlement=std::max(0.0,body*0.65-local_captured);
+    const double directed=std::floor(std::min(retained,entitlement)*1000000.0)/1000000.0;
+    if(directed<0.001||(slots_before==95&&retained>directed))return result;
+    return {directed,retained-directed};
+}
+
 // The caller has authorized the death. Stage all numerical destinations,
 // including carcass overflow, before removing the resident.
 inline bool death_world_transaction(VitalState &v,MaterialState &m,IdentityTransactions &identity,WaterState &water,

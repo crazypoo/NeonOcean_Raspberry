@@ -3,6 +3,17 @@
 #include <cmath>
 int main(){
     using namespace neon;
+    // The native death's retained physical mass is the only budget.
+    auto split=split_directed_carcass(13.5,20,6.5,0);
+    assert(split.directed==6.5&&split.ordinary==7);
+    split=split_directed_carcass(20,20,0,94);
+    assert(split.directed==13&&split.ordinary==7);
+    split=split_directed_carcass(20,20,0,95);
+    assert(split.directed==0&&split.ordinary==20);
+    split=split_directed_carcass(5,20,0,95);
+    assert(split.directed==5&&split.ordinary==0);
+    split=split_directed_carcass(0.0009,20,0,0);
+    assert(split.directed==0&&split.ordinary==0.0009);
     for(bool proxy:{false,true})for(bool environment:{false,true}){
         VitalState v;MaterialState m;IdentityTransactions identity;WaterState w;StockState stocks;
         std::string ids[]={"prey","p1","p2"};

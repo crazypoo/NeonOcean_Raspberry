@@ -59,6 +59,36 @@ def particles(data):
         rows[tag["request"]]=p
     return rows
 
+def validate_allocation(event):
+    """Recompute the native retained-carcass split; older evidence stays readable."""
+    a=event.get("sharedMealAllocation")
+    if a is None: return None
+    fields={"version","openingBody","localCaptured","retained","directed","ordinary","slotsBefore"}
+    if (not isinstance(a,dict) or set(a)!=fields or a["version"]!=1
+            or event.get("type")!="creature.life.death" or event.get("sharedOutcome")!="killed"
+            or "sharedMeal" not in event or type(a["slotsBefore"]) not in (int,float)
+            or not math.isfinite(a["slotsBefore"]) or int(a["slotsBefore"])!=a["slotsBefore"]
+            or not 0<=a["slotsBefore"]<=96):
+        raise ValueError("native capture meal allocation shape")
+    valid(event["sharedMeal"])
+    for k in fields-{"version","slotsBefore"}:
+        if type(a[k]) not in (int,float) or not math.isfinite(a[k]) or a[k]<0:
+            raise ValueError("native capture meal allocation number")
+    body,local,retained,directed,ordinary=(a[k] for k in ("openingBody","localCaptured","retained","directed","ordinary"))
+    cooperation=event.get("sharedCooperation")
+    count=len(cooperation["members"]) if cooperation is not None else 0
+    expected_local=body*.65*count/(count+1)
+    if (not math.isclose(local,expected_local,rel_tol=1e-8,abs_tol=1e-8)
+            or retained>25 or a["slotsBefore"]==96 and retained!=0):
+        raise ValueError("native capture meal allocation budget")
+    expected=math.floor(min(retained,max(0.,body*.65-local))*1000000.)/1000000.
+    if expected<.001 or a["slotsBefore"]==95 and retained>expected: expected=0.
+    if (not math.isclose(directed,expected,rel_tol=0,abs_tol=1e-9)
+            or not math.isclose(ordinary,retained-directed,rel_tol=0,abs_tol=1e-9)):
+        raise ValueError("native capture meal allocation conservation")
+    return a
+
+
 def validate_change(current,after,event):
     old=particles(current)
     from . import shared_capture_intent as capture
@@ -82,10 +112,13 @@ def validate_change(current,after,event):
                 or row.get("death_at") is None or row.get("death_cause")!="predation"
                 or row.get("sharedCaptureOrigin")!=capture.origin(intent,uid)):
             raise ValueError("capture meal lacks consumed native death intent")
-        if not any(e.get("type")=="creature.life.death" and e.get("uuid")==uid
-                   and e.get("sharedRequest")==request and e.get("sharedMeal")==tag
-                   for e in capture.native_events(after)):
+        matches=[e for e in capture.native_events(after) if e.get("type")=="creature.life.death" and e.get("uuid")==uid
+                 and e.get("sharedRequest")==request and e.get("sharedMeal")==tag]
+        if len(matches)!=1:
             raise ValueError("capture meal death event binding")
+        allocation=validate_allocation(matches[0])
+        if allocation is not None and (allocation["directed"]<=0 or float(p["amount"])>allocation["directed"]+1e-9):
+            raise ValueError("capture meal exceeds native directed allocation")
 
 def project_history(groups,b,kind):
     """Project the existing signed resource journal by native capture ID."""

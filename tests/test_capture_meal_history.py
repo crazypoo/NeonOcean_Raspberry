@@ -60,4 +60,34 @@ class CaptureMealHistoryTests(unittest.TestCase):
         groups={};meal.project_history(groups,offer(20),"resource_credit")
         with self.assertRaisesRegex(ValueError,"duplicate history role"): meal.project_history(groups,offer(20),"resource_credit")
 
+class NativeMealAllocationTests(unittest.TestCase):
+    def event(self,slots=0):
+        return {"type":"creature.life.death","sharedOutcome":"killed",
+                "sharedMeal":offer(20)["rows"][0]["before"]["sharedMeal"],
+                "sharedCooperation":{"members":["local"]},
+                "sharedMealAllocation":{"version":1,"openingBody":20.0,"localCaptured":6.5,
+                    "retained":13.5,"directed":6.5,"ordinary":7.0,"slotsBefore":slots}}
+
+    def test_actual_retained_split(self):
+        self.assertEqual(meal.validate_allocation(self.event())["directed"],6.5)
+
+    def test_one_slot_preserves_unclaimed_material(self):
+        e=self.event(95)
+        with self.assertRaises(ValueError): meal.validate_allocation(e)
+        e["sharedMealAllocation"].update(directed=0.,ordinary=13.5)
+        meal.validate_allocation(e)
+
+    def test_no_overcredit_or_synthetic_material(self):
+        e=self.event()
+        for directed,ordinary in ((13.5,0.),(6.5,8.),(6.,7.5)):
+            e["sharedMealAllocation"].update(directed=directed,ordinary=ordinary)
+            with self.assertRaises(ValueError): meal.validate_allocation(e)
+
+    def test_nonlethal_cannot_allocate(self):
+        e=self.event();e["sharedOutcome"]="injured"
+        with self.assertRaises(ValueError): meal.validate_allocation(e)
+
+    def test_zero_capacity_retained_rejected(self):
+        with self.assertRaises(ValueError): meal.validate_allocation(self.event(96))
+
 if __name__=="__main__": unittest.main()

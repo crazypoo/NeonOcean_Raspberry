@@ -695,14 +695,37 @@ public:
             const int slot=graph.get("stockSlot",-1);
             if(slot>=0)out["stockClosing"]=stocks.values[slot];
         }else if(!neon::death_world_transaction(vitals,material,identities,water,native_id(id),before,expected,body,pet,environment,detritus.size(),double(graph.get("nutrients",0.0)),int(graph.get("layer",-1)),receipt))return out;
-        if(receipt.retained>0){
+        // Allocation never creates extra material or an extra ledger debit.
+        // It partitions the retained physical carcass after the same atomic
+        // death commit; the unclaimed remainder stays in the donor ecology.
+        const int slots_before=detritus.size();
+        neon::DirectedCarcassSplit split{0,receipt.retained};
+        Dictionary meal;
+        if(event.has("sharedMeal")){
+            meal=event["sharedMeal"];
+            if(!meal.is_empty()&&!pet){
+                split=neon::split_directed_carcass(receipt.retained,before[5],capture.captured,slots_before);
+                Dictionary allocation;
+                allocation["version"]=1;
+                allocation["openingBody"]=before[5];
+                allocation["localCaptured"]=capture.captured;
+                allocation["retained"]=receipt.retained;
+                allocation["directed"]=split.directed;
+                allocation["ordinary"]=split.ordinary;
+                allocation["slotsBefore"]=slots_before;
+                event["sharedMealAllocation"]=allocation;
+            }
+        }
+        auto append_carcass=[&](double amount,bool directed){
+            if(amount<=0)return;
             Dictionary carcass;carcass["pos"]=Vector2(std::clamp(double(pos.x),12.0,1268.0),std::clamp(double(pos.y),35.0,690.0));
-            carcass["amount"]=receipt.retained;carcass["kind"]="carcass";
-            // Preserve provenance only on the actual retained native carcass.
-            if(event.has("sharedMeal")){Dictionary meal=event["sharedMeal"];if(!meal.is_empty())carcass["sharedMeal"]=meal.duplicate(true);}
+            carcass["amount"]=amount;carcass["kind"]="carcass";
+            if(directed)carcass["sharedMeal"]=meal.duplicate(true);
             detritus.append(carcass);
             if(graph_ready)detritus_view.append(carcass.duplicate(true));
-        }
+        };
+        append_carcass(split.directed,true);
+        append_carcass(split.ordinary,false);
         lineage[id]=closed;graph_append(events,event);
         if(graph_ready){lineage_view[id]=closed.duplicate(true);graph_append(events_view,event);}
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,3|(receipt.retained>0?512:0));

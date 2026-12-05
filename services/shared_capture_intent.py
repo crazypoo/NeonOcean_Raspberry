@@ -119,6 +119,9 @@ def validate_execution(current,after,event):
                 c=local[m];spec=c["spec"]
                 if spec["id"]!="humpback_whale" and not (spec["id"]==prey["spec"]["id"] and spec.get("school") is True and spec.get("combat",{}).get("defendGroup") is True):
                     raise ValueError("native capture defense species")
+        if "sharedMealAllocation" in e:
+            from .shared_capture_meal import validate_allocation
+            validate_allocation(e)
         if outcome=="killed":
             row=after["life"]["lineage"].get(uid,{})
             if row.get("death_at") is None or row.get("death_cause")!="predation" or row.get("sharedCaptureOrigin")!=origin(intent,uid):
