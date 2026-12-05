@@ -101,7 +101,7 @@ class Server:
             from .shared_membership_exchange import ALPN
             protocols.append(ALPN)
         if contact_scope is not None:
-            from .shared_contact_link import PROTOCOLS as CONTACT_PROTOCOLS
+            from .shared_contact_link import SERVER_PROTOCOLS as CONTACT_PROTOCOLS
             protocols.extend(CONTACT_PROTOCOLS)
         if protocols: self.context.set_alpn_protocols(protocols)
         self.roster=w.roster_digest({self.identity[1],*trust.pins}) if roster_enabled else None
@@ -249,7 +249,7 @@ class Server:
             identified,remote_pub=self.trust.identify(secured.getpeercert(binary_form=True))
             if self.contact_scope is not None:
                 from . import shared_contact_link as contact
-                if secured.selected_alpn_protocol() in contact.PROTOCOLS:
+                if secured.selected_alpn_protocol() in contact.SERVER_PROTOCOLS:
                     key,owner,pub=self.identity
                     if identified==owner: raise ValueError("shared contact self peer")
                     contact.reply(self.contact_scope,secured,self.identity,identified,{owner:pub,identified:remote_pub},

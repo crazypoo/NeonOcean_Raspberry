@@ -187,6 +187,20 @@ def approve_plan(store,key,pins,plan,current_round,now):
     return cap.signed(COOPERATIVE_DOMAIN,approval_body(plan,owner,sid,digest,now),key)
 
 
+def read_approval(plan,owner,proof,pins,now=None):
+    """Verify a single independently pinned owner's exact plan approval."""
+    body=cap.verify(COOPERATIVE_DOMAIN,proof,owner,pins)
+    if not isinstance(body,dict) or set(body)!={"version","owner","scope","planDigest","head","snapshotDigest","approvedAt"}:
+        raise ValueError("cooperative approval shape")
+    if body!=approval_body(plan,owner,body["head"],body["snapshotDigest"],body["approvedAt"]):
+        raise ValueError("cooperative approval binding")
+    if now is not None:
+        _fresh(plan,now)
+        if body["approvedAt"]>now:
+            raise ValueError("cooperative future approval")
+    return body
+
+
 def plan_event(plan,votes,pins):
     scopes=validate_plan(plan)
     if not isinstance(votes,dict) or set(votes)!=set(scopes) or not set(scopes)<=set(pins):
@@ -217,11 +231,7 @@ def verify_plan_event(value,auth=None,approved_pins=None):
             raise ValueError("cooperative pin identity")
         pins[owner]=pub
     for owner,proof in value["votes"].items():
-        body=cap.verify(COOPERATIVE_DOMAIN,proof,owner,pins)
-        if not isinstance(body,dict) or set(body)!={"version","owner","scope","planDigest","head","snapshotDigest","approvedAt"}:
-            raise ValueError("cooperative approval shape")
-        if body!=approval_body(plan,owner,body["head"],body["snapshotDigest"],body["approvedAt"]):
-            raise ValueError("cooperative approval binding")
+        read_approval(plan,owner,proof,pins)
     if auth is not None and (scopes.get(auth["owner"])!=auth["scope"]
             or value["pins"].get(auth["owner"])!=auth["public"]):
         raise ValueError("cooperative journal local authority")

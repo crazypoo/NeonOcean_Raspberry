@@ -93,6 +93,15 @@ class IndependentContactTests(unittest.TestCase):
                 votes[owner]=cap.signed(group.COOPERATIVE_DOMAIN,group.approval_body(plan,owner,1,"a"*64,1003),key)
             with self.assertRaises(ValueError):
                 group.prepare_plan(store,plan,{self.b:votes[self.b]},pins,round_value,1004)
+            # Verify per-owner network approvals independently before aggregation.
+            self.assertEqual(group.read_approval(plan,self.a,votes[self.a],pins,1004)["owner"],self.a)
+            with self.assertRaises(ValueError):
+                group.read_approval(plan,third,votes[self.a],pins,1004)
+            with self.assertRaises(ValueError):
+                group.read_approval(plan,self.a,votes[self.a],pins,1022)
+            changed_plan=deepcopy(plan);changed_plan["request"]="b"*64
+            with self.assertRaises(ValueError):
+                group.read_approval(changed_plan,self.a,votes[self.a],pins,1004)
             after,event=group.prepare_plan(store,plan,votes,pins,round_value,1004)
             self.assertEqual(after,opening["data"])
             changed=deepcopy(after);changed["world"]["creatures"][0]["health"]=89.0
@@ -112,6 +121,25 @@ class IndependentContactTests(unittest.TestCase):
             self.assertFalse(result["writes"])
             self.assertEqual(sorted(r["units"] for r in result["shares"]),[25,76])
         finally: store.close()
+
+    def test_cooperative_protocol_is_separate_and_cannot_dispatch_contact(self):
+        from unittest.mock import Mock, patch
+        from services import shared_contact_link as link
+        self.assertIn(link.ALPN_COOPERATIVE,link.SERVER_PROTOCOLS)
+        self.assertNotIn(link.ALPN_COOPERATIVE,link.PROTOCOLS)
+        sock=Mock();sock.selected_alpn_protocol.return_value=link.ALPN_COOPERATIVE
+        ctx=Mock();guard=lambda:True
+        local=(self.bk,self.b,self.pins[self.b])
+        with patch.object(link.tls,"receive",return_value={"kind":"contact_deliver","nonce":"a"*64,"attempt":{}}):
+            with self.assertRaisesRegex(ValueError,"cooperative approval request"):
+                link.reply(ctx,sock,local,self.a,self.pins,guard)
+        ctx.queue.assert_not_called()
+        request={"kind":"cooperative_approval","nonce":"a"*64,"plan":{},"coordinatorVote":{}}
+        with patch.object(link.tls,"receive",return_value=request),patch.object(link,"cooperative_approval",return_value={"proof":"fixture"}) as approve,patch.object(link.tls,"send") as send:
+            link.reply(ctx,sock,local,self.a,self.pins,guard)
+            approve.assert_called_once()
+            self.assertEqual(send.call_args.args[1],{"kind":"cooperative_approval_result","nonce":"a"*64,"vote":{"proof":"fixture"}})
+        ctx.queue.assert_not_called()
 
     def test_contact_hit_and_durable_replay_without_migration_or_mass(self):
         opening=[self.load(p)["data"] for p in (self.src,self.dst)]

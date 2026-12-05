@@ -22,7 +22,9 @@ ALPN_CAPTURE="neonocean-contact-native-capture-v1"
 ALPN_GROUP="neonocean-contact-group-v1"
 ALPN_GROUP_VIEW="neonocean-contact-group-view-v1"
 ALPN_GROUP_DECISION="neonocean-contact-group-decision-v1"
+ALPN_COOPERATIVE="neonocean-cooperative-approval-v1"
 PROTOCOLS=(ALPN_GROUP_DECISION,ALPN_GROUP_VIEW,ALPN_GROUP,ALPN_CAPTURE,ALPN_V4,ALPN_V3,ALPN_V2,ALPN)
+SERVER_PROTOCOLS=(*PROTOCOLS,ALPN_COOPERATIVE)
 LIMIT=16384
 
 class Context:
@@ -84,6 +86,70 @@ class Context:
             self.root(key,remote,guard)
             return frame.enqueue(self.runtime,request)
 
+def cooperative_approval(context,key,owner,remote,plan,coordinator_vote,guard):
+    """Read-only local approval of a target-coordinated encounter plan.
+
+    The existing live term and facing-neighbor fence still apply. A
+    certificate is evidence only; no network request can execute a strike.
+    """
+    from . import shared_group_decision as decision
+    scopes=decision.validate_plan(plan)
+    if plan["target"]["owner"]!=remote or owner not in scopes or owner==remote:
+        raise ValueError("cooperative coordinator or participant identity")
+    rv,pins=context.group_round(key,owner,remote,guard)
+    if rv is None or rv!=plan["round"] or not set(scopes)<=set(pins):
+        raise ValueError("cooperative current topology unavailable")
+    stamp=time.time()
+    decision.read_approval(plan,remote,coordinator_vote,pins,stamp)
+    store=WorldStore(context.root(key,remote,guard),readonly=True)
+    try:
+        store.db.execute("BEGIN")
+        v2.owner_scope(store,context.scope,key)
+        proof=decision.approve_plan(store,key,pins,plan,rv,stamp)
+    finally: store.close()
+    fresh,fresh_pins=context.group_round(key,owner,remote,guard)
+    if fresh!=rv or fresh_pins!=pins:
+        raise ValueError("cooperative topology or trust changed")
+    decision.read_approval(plan,owner,proof,pins,time.time())
+    return proof
+
+
+def request_cooperative_approval(context,identity_root,trust,network,address,port,expected_peer,
+                                 plan,coordinator_vote,guard):
+    """One bounded pinned-TLS exchange; callable by the future coordinator."""
+    from .shared_peer import private_endpoint
+    from . import shared_group_decision as decision
+    scopes=decision.validate_plan(plan)
+    if not guard() or type(port) is not int or not 1<=port<=65535 or expected_peer not in scopes:
+        raise ValueError("cooperative approval route")
+    ctx,local=tls.context(identity_root,trust,False)
+    key,owner,pub=local
+    if plan["target"]["owner"]!=owner or expected_peer==owner:
+        raise ValueError("cooperative approval coordinator")
+    rv,pins=context.group_round(key,owner,expected_peer,guard)
+    if rv!=plan["round"] or pins is None or not set(scopes)<=set(pins):
+        raise ValueError("cooperative current topology unavailable")
+    decision.read_approval(plan,owner,coordinator_vote,pins,time.time())
+    ctx.set_alpn_protocols([ALPN_COOPERATIVE])
+    nonce=secrets.token_hex(32)
+    with socket.create_connection((private_endpoint(address,network),port),timeout=3) as raw:
+        with ctx.wrap_socket(raw,server_hostname=None) as sock:
+            remote,remote_pub=trust.identify(sock.getpeercert(binary_form=True))
+            if remote!=expected_peer or pins.get(remote)!=remote_pub or sock.selected_alpn_protocol()!=ALPN_COOPERATIVE:
+                raise ValueError("cooperative peer negotiation")
+            context.root(key,remote,guard)
+            tls.send(sock,{"kind":"cooperative_approval","nonce":nonce,"plan":plan,
+                           "coordinatorVote":coordinator_vote},LIMIT)
+            response=tls.receive(sock,LIMIT)
+            if set(response)!={"kind","nonce","vote"} or response["kind"]!="cooperative_approval_result" or response["nonce"]!=nonce:
+                raise ValueError("cooperative approval response binding")
+            fresh,fresh_pins=context.group_round(key,owner,remote,guard)
+            if fresh!=rv or fresh_pins!=pins:
+                raise ValueError("cooperative topology or trust changed")
+            decision.read_approval(plan,remote,response["vote"],pins,time.time())
+            return response["vote"]
+
+
 def reply(context,sock,local,remote,pins,guard):
     key,owner,pub=local
     request=tls.receive(sock,LIMIT)
@@ -91,6 +157,13 @@ def reply(context,sock,local,remote,pins,guard):
         raise ValueError("contact request nonce")
     nonce=request["nonce"];kind=request.get("kind")
     root=context.root(key,remote,guard)
+    if sock.selected_alpn_protocol()==ALPN_COOPERATIVE:
+        if kind!="cooperative_approval" or set(request)!={"kind","nonce","plan","coordinatorVote"}:
+            raise ValueError("cooperative approval request")
+        proof=cooperative_approval(context,key,owner,remote,request["plan"],request["coordinatorVote"],guard)
+        context.root(key,remote,guard)
+        tls.send(sock,{"kind":"cooperative_approval_result","nonce":nonce,"vote":proof},LIMIT)
+        return
     if kind=="group_decision":
         if sock.selected_alpn_protocol()!=ALPN_GROUP_DECISION or set(request)!={"kind","nonce","view","vote"}:
             raise ValueError("shared group decision request")
