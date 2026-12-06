@@ -76,6 +76,13 @@ class Scenes:
                 return SciencePackRegistry(self.worlds.root).status()
             from .science import Science
             return Science(self.worlds.root).command(cmd, owner=owner)
+        if op in ("science_auto_status","science_auto_sources","science_auto_knowledge","science_auto_candidates","science_auto_rules","science_auto_sync",
+                  "science_auto_pause","science_auto_resume","science_auto_run","science_auto_source_pause",
+                  "science_auto_source_policy_refresh",
+                  "science_auto_source_resume","science_auto_record_withdraw","science_auto_candidate_activate",
+                  "science_auto_candidate_rollback"):
+            from .science_auto import ScienceAuto
+            return ScienceAuto(self.worlds.root if self.worlds is not None else self.root).command(cmd, owner=owner)
         if op in ("mesh_status","mesh_announce","mesh_content_list","mesh_peers","mesh_content_reconcile","mesh_configure","mesh_content_advertise","mesh_peer_observe","mesh_peer_revoke","mesh_peer_sweep"):
             if self.worlds is None:
                 raise ValueError("mesh worlds unavailable")

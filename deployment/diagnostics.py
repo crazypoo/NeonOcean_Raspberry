@@ -6,6 +6,7 @@ import time
 import os
 import platform
 import shutil
+import sqlite3
 from pathlib import Path
 
 # Only scalar telemetry is exported, never raw health, identifiers, paths,
@@ -109,6 +110,21 @@ def collect():
         status=read_status(Path(runtime)/"resource-v1.json")
         if status:
             result["resource"]=status
+    # Science automation is a bounded sidecar projection.  Keep its status
+    # visible so an empty source list can be distinguished from offline,
+    # policy-blocked or resource-deferred acquisition without exposing
+    # records, URLs, identities or transport credentials.
+    try:
+        from services.science_auto import ScienceAuto
+        science_root=Path(os.environ.get("NEONOCEAN_WORLD_ROOT",Path.home()/".local/share/neonocean/world"))
+        science=ScienceAuto(science_root).status(result.get("resource"))
+        result["scienceAuto"]={key:science[key] for key in (
+            "configuredSources","registeredSources","healthySources","dueSources","lastFetchSuccess",
+            "nextAttempt","eligibleRecords","quarantinedRecords","knowledgeRevisions","candidateCount",
+            "knowledgeRevision","packSequence","approvedCandidates","activeCandidates","syncState","deferReason","lastErrorCode","paused",
+        ) if key in science}
+    except (OSError,ValueError,TypeError,sqlite3.Error):
+        result["scienceAuto"]={"available":False,"deferReason":"unavailable"}
     if (root/"world.sqlite3").exists():
         from services.world_store import WorldStore
         try:

@@ -28,6 +28,8 @@ const Ecology = preload("res://core/ecosystem_engine.gd")
 var ecology = Ecology.new()
 const Grid = preload("res://core/spatial_grid.gd")
 const Behavior = preload("res://core/ocean_behavior.gd")
+const ScienceRules=preload("res://core/science_rules.gd")
+var science_rules=ScienceRules.new()
 var grid = Grid.new()
 const Regions=preload("res://core/region_index.gd")
 const ScaleLOD=preload("res://core/scale_lod.gd")
@@ -141,6 +143,7 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	shared_group_motion.clear()
 	micro_runtime.clear()
 	cognition.clear()
+	science_rules.clear()
 	region_index.clear()
 	region_scheduler.clear()
 	scale_lod.clear()
@@ -1280,6 +1283,9 @@ func tick(dt: float = STEP) -> void:
 		return # do not advance a world with rejected graph writes
 	if not world_ready:
 		return
+	# Rules are refreshed only at the fixed-step boundary.  Invalid, oversized
+	# or absent projections fail closed and never enter ecology ownership.
+	science_rules.refresh_if_changed()
 	if not shared_group_motion.is_empty() and not SharedGroupMotion.active(shared_group_motion,Time.get_unix_time_from_system(),Time.get_ticks_msec()):
 		shared_group_motion.clear()
 	scale_lod.enabled=scale_lod_enabled
@@ -1839,6 +1845,9 @@ func tick(dt: float = STEP) -> void:
 			cognition.interrupt(str(c.uuid))
 			cognitive_goal={}
 			cognitive_role={}
+		# Automatic science can only adjust the already selected steering vector;
+		# respiratory, refuge, escape and rest paths remain authoritative.
+		desired=science_rules.steer(c,desired,speed,elapsed,c.action,life.mode=="view" or air_due or refuge_due or fleeing or resting_on_ice)
 		var adaptation_factor:float=1.0
 		if adaptation_motion and not anchored and not offscreen and not suppress_cognition and cognitive_goal.is_empty() and cognitive_role.is_empty() and cached_goal.is_empty() and spec.id in ecology.AdaptationExperiment.PILOT_IDS and bundled_region_specs.get(spec.id,{})==spec:
 			adaptation_factor=ecology.adaptation_experiment.cruise_factor(c,ecology.clock,ecology.habitat.light_at(p.y,ecology.light))

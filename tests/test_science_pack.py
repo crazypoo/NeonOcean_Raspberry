@@ -71,3 +71,21 @@ class SciencePackTests(unittest.TestCase):
             with self.assertRaisesRegex(SciencePackError, "pack root"):
                 SciencePackRegistry(root).knowledge()
 
+    def test_registry_rejects_audited_sequence_replay(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            private = root / "private.pem"
+            public = root / "public.pem"
+            subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private)], check=True, capture_output=True)
+            subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True, capture_output=True)
+            first = root / "first-audited.sciencepack"
+            second = root / "second-audited.sciencepack"
+            create_pack(first, self.knowledge("audited sequence one"), "1.0.0", "2.0.0", private, audit={"sequence": 1, "keyId": "science-root-v1"})
+            create_pack(second, self.knowledge("audited sequence two"), "1.0.0", "2.0.0", private, audit={"sequence": 2, "keyId": "science-root-v1"})
+            registry = SciencePackRegistry(root)
+            registry.install(first, public, owner="pi-operator", expected_revision=0)
+            upgraded = registry.install(second, public, owner="pi-operator", expected_revision=1)
+            self.assertEqual(upgraded["active"]["sequence"], 2)
+            with self.assertRaisesRegex(SciencePackError, "sequence rollback"):
+                registry.install(first, public, owner="pi-operator", expected_revision=2)
+

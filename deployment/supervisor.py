@@ -36,6 +36,7 @@ DEFAULT_ON_FEATURE_FLAGS = (
     "NEONOCEAN_DYNAMIC_SCALE",
     "NEONOCEAN_UNIVERSE",
     "NEONOCEAN_MESH",
+    "NEONOCEAN_SCIENCE_AUTO",
 )
 
 def trial_snapshot_ready(world, release_root, sample, started_wall, active_id):
@@ -127,6 +128,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
     world=Path(env["NEONOCEAN_WORLD_ROOT"])
     world.mkdir(parents=True,exist_ok=True,mode=0o700)
+    science_root=Path(worlds.root if worlds is not None else world)
+    env.setdefault("NEONOCEAN_SCIENCE_RULES",str(science_root/"science-rules-v1.json"))
     import fcntl
     lock=(world/"engine.lock").open("a")
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -280,6 +283,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         shared=SharedLifecycle(env,repo,runtime,base)
         next_shared=0.0
         v2_delivery=None
+        science_worker=None
         next_v2_delivery=0.0
         try:
             try: background.acquire()
@@ -313,6 +317,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             next_universe=0.0
             next_notify=0.0
             next_mesh=0.0
+            next_science=0.0
             while not stopping:
                 # Only an explicitly provisioned disposable V2 frame session
                 # may start the separate read-only delivery worker.
@@ -382,6 +387,23 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                 Mesh(worlds.root).sweep_expired()
                             except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                                 pass
+                    # Science acquisition is a bounded, single-flight
+                    # auxiliary job.  Keep network IO off the render/snapshot
+                    # loop; the coordinator may defer it under pressure.
+                    if time.monotonic()>=next_science:
+                        next_science=time.monotonic()+5
+                        if resource.permits("science") and (science_worker is None or not science_worker.is_alive()):
+                            import threading
+                            from services.science_auto import ScienceAuto
+                            science_root=Path(worlds.root if worlds is not None else world)
+                            science_resource={"level":resource.state.level,"stale":False}
+                            def run_science(root=science_root, budget=science_resource):
+                                try:
+                                    ScienceAuto(root).run_once(resource=budget, max_sources=1)
+                                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error,ConnectionError):
+                                    pass
+                            science_worker=threading.Thread(target=run_science, name="neonocean-science", daemon=True)
+                            science_worker.start()
                     state=worlds.read()
                     if state.get("pending") and time.monotonic()-started>=5:
                         if live_switch_eligible(env,background,state["pending"]):
@@ -605,6 +627,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 if not Path(runtime,"save-ok").exists() or not background.verify_closed():
                     result=1
                     print("NeonOcean background save barrier incomplete",flush=True)
+            if science_worker is not None and science_worker.is_alive():
+                science_worker.join(timeout=3)
             background.close()
         if display_restart is not None:
             result=(78 if display_restart else 79) if not result and Path(runtime,"save-ok").exists() else 1

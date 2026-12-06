@@ -53,7 +53,9 @@ def validate_knowledge(value: Any) -> dict[str, Any]:
     require(isinstance(entries, list) and len(entries) <= MAX_ENTRIES, "knowledge entries")
     seen = set()
     for row in entries:
-        require(isinstance(row, dict) and set(row) == {"id", "speciesId", "kind", "summary", "sources", "license", "approximation"}, "knowledge row")
+        required = {"id", "speciesId", "kind", "summary", "sources", "license", "approximation"}
+        optional = {"citation", "evidenceIds", "rightsProofId", "licenseUri", "modified", "confidence", "conditions"}
+        require(isinstance(row, dict) and required <= set(row) <= required | optional, "knowledge row")
         ident = _text(row["id"], "knowledge id", 128)
         require(ident not in seen, "knowledge duplicate")
         seen.add(ident)
@@ -65,6 +67,20 @@ def validate_knowledge(value: Any) -> dict[str, Any]:
         require(isinstance(sources, list) and 1 <= len(sources) <= 16 and all(isinstance(x, str) and x.startswith("https://") and len(x) <= 512 for x in sources), "knowledge sources")
         require(row["license"] in LICENSES, "knowledge license")
         require(type(row["approximation"]) is bool, "knowledge approximation")
+        if "citation" in row:
+            _text(row["citation"], "knowledge citation", 4096)
+        if "evidenceIds" in row:
+            require(isinstance(row["evidenceIds"], list) and len(row["evidenceIds"]) <= 32 and all(isinstance(x, str) and len(x) <= 256 for x in row["evidenceIds"]), "knowledge evidence")
+        if "rightsProofId" in row:
+            require(isinstance(row["rightsProofId"], str) and len(row["rightsProofId"]) == 64 and all(ch in "0123456789abcdef" for ch in row["rightsProofId"]), "knowledge rights proof")
+        if "licenseUri" in row:
+            require(isinstance(row["licenseUri"], str) and row["licenseUri"].startswith("https://") and len(row["licenseUri"]) <= 512, "knowledge license uri")
+        if "modified" in row:
+            require(type(row["modified"]) is bool, "knowledge modified")
+        if "confidence" in row:
+            require(type(row["confidence"]) in (int, float) and 0.0 <= float(row["confidence"]) <= 1.0, "knowledge confidence")
+        if "conditions" in row:
+            require(isinstance(row["conditions"], dict) and len(canonical(row["conditions"])) <= 4096, "knowledge conditions")
     return value
 
 
@@ -99,7 +115,9 @@ def verify_pack(path: str | Path, public_key: str | Path, *, active_version: str
         knowledge = strict_json(knowledge_raw)
     except (ValueError, SciencePackError) as exc:
         raise SciencePackError(str(exc)) from exc
-    require(isinstance(manifest, dict) and set(manifest) == {"schemaVersion", "packageType", "packageVersion", "minEngineVersion", "dependencies", "files", "knowledgeVersion"}, "SciencePack manifest")
+    base_manifest = {"schemaVersion", "packageType", "packageVersion", "minEngineVersion", "dependencies", "files", "knowledgeVersion"}
+    optional_manifest = {"sequence", "baseDigest", "contentDigest", "rightsDigest", "keyId", "revocations", "compatibility"}
+    require(isinstance(manifest, dict) and base_manifest <= set(manifest) <= base_manifest | optional_manifest, "SciencePack manifest")
     require(manifest["schemaVersion"] == SCHEMA_VERSION and manifest["packageType"] == "science", "SciencePack type")
     package_version = version(manifest["packageVersion"])
     require(version(manifest["minEngineVersion"]) <= (2, 0, 0), "SciencePack engine")
@@ -109,11 +127,30 @@ def verify_pack(path: str | Path, public_key: str | Path, *, active_version: str
     deps = manifest["dependencies"]
     require(isinstance(deps, dict) and len(deps) <= 32 and all(isinstance(key, str) and isinstance(value, str) for key, value in deps.items()), "SciencePack dependencies")
     require(manifest["files"] == {"knowledge.json": hashlib.sha256(knowledge_raw).hexdigest()}, "SciencePack knowledge digest")
+    if "sequence" in manifest:
+        require(type(manifest["sequence"]) is int and 0 <= manifest["sequence"] <= 2_147_483_647, "SciencePack sequence")
+    for key in ("baseDigest", "contentDigest", "rightsDigest"):
+        if key in manifest:
+            require(isinstance(manifest[key], str) and len(manifest[key]) == 64 and all(ch in "0123456789abcdef" for ch in manifest[key]), "SciencePack manifest digest")
+    if "keyId" in manifest:
+        require(isinstance(manifest["keyId"], str) and 0 < len(manifest["keyId"]) <= 128, "SciencePack key id")
+    if "revocations" in manifest:
+        require(isinstance(manifest["revocations"], list) and len(manifest["revocations"]) <= MAX_ENTRIES and all(isinstance(item, str) and len(item) == 64 and all(ch in "0123456789abcdef" for ch in item) for item in manifest["revocations"]), "SciencePack revocations")
+    if "compatibility" in manifest:
+        require(isinstance(manifest["compatibility"], dict) and len(manifest["compatibility"]) <= 16, "SciencePack compatibility")
     knowledge = validate_knowledge(knowledge)
-    return {"version": SCHEMA_VERSION, "packageType": "science", "packageVersion": manifest["packageVersion"], "knowledgeVersion": manifest["knowledgeVersion"], "entryCount": len(knowledge["entries"]), "sha256": digest, "signerFingerprint": signer, "dependencies": deps, "ecologyWrites": False}
+    if "contentDigest" in manifest:
+        require(manifest["contentDigest"] == hashlib.sha256(canonical(knowledge["entries"])).hexdigest(), "SciencePack content digest")
+    if "rightsDigest" in manifest:
+        rights_rows = []
+        for row in knowledge["entries"]:
+            require("rightsProofId" in row and "citation" in row, "SciencePack rights audit")
+            rights_rows.append({"rightsId": row["rightsProofId"], "license": row["license"], "source": row["sources"][0], "citation": row["citation"]})
+        require(manifest["rightsDigest"] == hashlib.sha256(canonical(rights_rows)).hexdigest(), "SciencePack rights digest")
+    return {"version": SCHEMA_VERSION, "packageType": "science", "packageVersion": manifest["packageVersion"], "knowledgeVersion": manifest["knowledgeVersion"], "entryCount": len(knowledge["entries"]), "sha256": digest, "signerFingerprint": signer, "dependencies": deps, "audit": {key: manifest[key] for key in optional_manifest if key in manifest}, "ecologyWrites": False}
 
 
-def create_pack(path: str | Path, knowledge: Mapping[str, Any], package_version: str, min_engine_version: str, private_key: str | Path) -> dict[str, Any]:
+def create_pack(path: str | Path, knowledge: Mapping[str, Any], package_version: str, min_engine_version: str, private_key: str | Path, *, audit: Mapping[str, Any] | None = None) -> dict[str, Any]:
     path = Path(path)
     require(not path.exists() and not path.is_symlink(), "SciencePack destination")
     version(package_version)
@@ -121,6 +158,21 @@ def create_pack(path: str | Path, knowledge: Mapping[str, Any], package_version:
     knowledge = validate_knowledge(dict(knowledge))
     knowledge_raw = canonical(knowledge)
     manifest = {"schemaVersion": SCHEMA_VERSION, "packageType": "science", "packageVersion": package_version, "minEngineVersion": min_engine_version, "dependencies": {}, "files": {"knowledge.json": hashlib.sha256(knowledge_raw).hexdigest()}, "knowledgeVersion": package_version}
+    if audit is not None:
+        require(isinstance(audit, Mapping), "SciencePack audit")
+        allowed = {"sequence", "baseDigest", "contentDigest", "rightsDigest", "keyId", "revocations", "compatibility"}
+        require(set(audit) <= allowed, "SciencePack audit fields")
+        manifest.update(dict(audit))
+        # Reuse the verifier's exact bounds before signing.
+        if "sequence" in manifest:
+            require(type(manifest["sequence"]) is int and 0 <= manifest["sequence"] <= 2_147_483_647, "SciencePack sequence")
+        for key in ("baseDigest", "contentDigest", "rightsDigest"):
+            if key in manifest:
+                require(isinstance(manifest[key], str) and len(manifest[key]) == 64 and all(ch in "0123456789abcdef" for ch in manifest[key]), "SciencePack manifest digest")
+        if "keyId" in manifest:
+            require(isinstance(manifest["keyId"], str) and 0 < len(manifest["keyId"]) <= 128, "SciencePack key id")
+        if "revocations" in manifest:
+            require(isinstance(manifest["revocations"], list) and len(manifest["revocations"]) <= MAX_ENTRIES and all(isinstance(item, str) and len(item) == 64 and all(ch in "0123456789abcdef" for ch in item) for item in manifest["revocations"]), "SciencePack revocations")
     manifest_raw = canonical(manifest)
     with tempfile.TemporaryDirectory(prefix="neonocean-science-pack-") as tmp:
         message = Path(tmp) / "manifest.json"
@@ -148,7 +200,7 @@ def create_pack(path: str | Path, knowledge: Mapping[str, Any], package_version:
         finally:
             if temporary_path.exists():
                 temporary_path.unlink()
-    return {"version": SCHEMA_VERSION, "packageType": "science", "packageVersion": package_version, "entryCount": len(knowledge["entries"]), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "ecologyWrites": False}
+    return {"version": SCHEMA_VERSION, "packageType": "science", "packageVersion": package_version, "entryCount": len(knowledge["entries"]), "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "audit": {key: manifest[key] for key in (audit or {})}, "ecologyWrites": False}
 
 
 def _owner(owner: Any) -> None:
@@ -156,7 +208,9 @@ def _owner(owner: Any) -> None:
 
 
 def _record(value: Any) -> dict[str, Any]:
-    require(isinstance(value, dict) and set(value) == {"packageVersion", "knowledgeVersion", "entryCount", "sha256", "signerFingerprint", "path", "installedAt"}, "SciencePack registry record")
+    required = {"packageVersion", "knowledgeVersion", "entryCount", "sha256", "signerFingerprint", "path", "installedAt"}
+    optional = {"sequence", "audit"}
+    require(isinstance(value, dict) and required <= set(value) <= required | optional, "SciencePack registry record")
     version(value["packageVersion"])
     require(value["knowledgeVersion"] == value["packageVersion"], "SciencePack registry knowledge version")
     require(type(value["entryCount"]) is int and 0 <= value["entryCount"] <= MAX_ENTRIES, "SciencePack registry entries")
@@ -164,6 +218,24 @@ def _record(value: Any) -> dict[str, Any]:
         require(isinstance(value[key], str) and len(value[key]) == 64 and all(ch in "0123456789abcdef" for ch in value[key]), "SciencePack registry digest")
     require(isinstance(value["path"], str) and value["path"].startswith("science-packs/") and ".." not in Path(value["path"]).parts, "SciencePack registry path")
     require(type(value["installedAt"]) in (int, float) and value["installedAt"] > 0, "SciencePack registry time")
+    if "sequence" in value:
+        require(type(value["sequence"]) is int and 0 <= value["sequence"] <= 2_147_483_647, "SciencePack registry sequence")
+    if "audit" in value:
+        audit = value["audit"]
+        require(isinstance(audit, dict) and len(audit) <= 16, "SciencePack registry audit")
+        allowed_audit = {"sequence", "baseDigest", "contentDigest", "rightsDigest", "keyId", "revocations", "compatibility"}
+        require(set(audit) <= allowed_audit, "SciencePack registry audit fields")
+        if "sequence" in audit:
+            require(type(audit["sequence"]) is int and 0 <= audit["sequence"] <= 2_147_483_647, "SciencePack registry audit sequence")
+            if "sequence" in value:
+                require(value["sequence"] == audit["sequence"], "SciencePack registry sequence mismatch")
+        for key in ("baseDigest", "contentDigest", "rightsDigest"):
+            if key in audit:
+                require(isinstance(audit[key], str) and len(audit[key]) == 64 and all(ch in "0123456789abcdef" for ch in audit[key]), "SciencePack registry audit digest")
+        if "keyId" in audit:
+            require(isinstance(audit["keyId"], str) and 0 < len(audit["keyId"]) <= 128, "SciencePack registry audit key")
+        if "revocations" in audit:
+            require(isinstance(audit["revocations"], list) and len(audit["revocations"]) <= MAX_ENTRIES and all(isinstance(item, str) and len(item) == 64 and all(ch in "0123456789abcdef" for ch in item) for item in audit["revocations"]), "SciencePack registry audit revocations")
     return value
 
 
@@ -289,6 +361,10 @@ class SciencePackRegistry:
             existing = next((row for row in state["retained"] if row["sha256"] == verified["sha256"]), None)
             if existing is not None and state["active"] == existing["sha256"]:
                 return {**self.status(), "request": "install", "owner": owner, "idempotent": True}
+            incoming_sequence = int(verified.get("audit", {}).get("sequence", 0))
+            active_sequence = int(active.get("sequence", 0)) if active is not None else 0
+            if incoming_sequence and active_sequence and incoming_sequence <= active_sequence:
+                raise SciencePackError("SciencePack sequence rollback")
             if existing is None:
                 require(len(state["retained"]) < MAX_RETAINED, "SciencePack retention capacity")
                 self._ensure_pack_root(create=True)
@@ -319,6 +395,9 @@ class SciencePackRegistry:
                     "path": "science-packs/" + destination.name,
                     "installedAt": float(self.clock()),
                 }
+                if "sequence" in verified.get("audit", {}):
+                    existing["sequence"] = int(verified["audit"]["sequence"])
+                    existing["audit"] = dict(verified["audit"])
                 state["retained"] = [*state["retained"], existing]
             state["active"] = existing["sha256"]
             self._save(state)

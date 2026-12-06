@@ -222,7 +222,9 @@ class Science:
 
     def status(self) -> dict[str, Any]:
         from .science_pack import SciencePackRegistry
+        from .science_auto import ScienceAuto
         pack_status = SciencePackRegistry(self.root).status()
+        auto_status = ScienceAuto(self.root).status()
         db = self._db(create=False)
         if db is None:
             return {
@@ -230,7 +232,8 @@ class Science:
                 "sources": 0, "activeSources": 0, "evidence": 0,
                 "candidates": 0, "pendingCandidates": 0, "approvedCandidates": 0,
                 "sciencePack": pack_status,
-                "ecologyWrites": False, "networkFetch": False,
+                "scienceAuto": auto_status,
+                "ecologyWrites": False, "networkFetch": bool(auto_status.get("networkFetch")),
             }
         try:
             revision = self._revision(db)
@@ -251,8 +254,9 @@ class Science:
                 "pendingCandidates": pending,
                 "approvedCandidates": approved,
                 "sciencePack": pack_status,
+                "scienceAuto": auto_status,
                 "ecologyWrites": False,
-                "networkFetch": False,
+                "networkFetch": bool(auto_status.get("networkFetch")),
             }
         finally:
             db.close()

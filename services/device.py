@@ -31,6 +31,9 @@ class Device(Scenes):
                 capabilities=list(result.get("capabilities",[]))
                 if "resource_status_v1" not in capabilities:
                     capabilities.append("resource_status_v1")
+                for capability in ("science_auto_v1","science_auto_sources_v1","science_auto_knowledge_v1","science_auto_candidates_v1","science_auto_rules_v1","science_auto_sync_v1"):
+                    if capability not in capabilities:
+                        capabilities.append(capability)
                 result=dict(result,capabilities=capabilities)
             return result
         except sqlite3.Error as exc:
@@ -49,6 +52,9 @@ class Device(Scenes):
         if op in ("science_status","science_sources","science_evidence","science_candidates","science_knowledge"):
             from .science import Science
             return Science(self.worlds.root if self.worlds is not None else self.root).command(cmd)
+        if op in ("science_auto_status","science_auto_sources","science_auto_knowledge","science_auto_candidates","science_auto_rules","science_auto_sync"):
+            from .science_auto import ScienceAuto
+            return ScienceAuto(self.worlds.root if self.worlds is not None else self.root).command(cmd)
         if op == "science_pack_status":
             from .science_pack import SciencePackRegistry
             return SciencePackRegistry(self.worlds.root if self.worlds is not None else self.root).status()
