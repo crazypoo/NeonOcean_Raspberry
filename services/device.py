@@ -26,11 +26,24 @@ class Device(Scenes):
         self.worlds=None
     def command(self,cmd,owner=None):
         try:
-            return self.query(cmd)
+            result=self.query(cmd)
+            if cmd.get("op")=="info" and isinstance(result,dict):
+                capabilities=list(result.get("capabilities",[]))
+                if "resource_status_v1" not in capabilities:
+                    capabilities.append("resource_status_v1")
+                result=dict(result,capabilities=capabilities)
+            return result
         except sqlite3.Error as exc:
             raise OSError("world database unavailable") from exc
     def query(self,cmd):
         op=cmd.get("op")
+        if op=="resource_status_v1":
+            if set(cmd)!={"op"}:
+                raise ValueError("resource status query")
+            from deployment.resource_budget import read_status
+            runtime=os.getenv("NEONOCEAN_RUNTIME_DIR")
+            status=read_status(Path(runtime)/"resource-v1.json") if runtime else {}
+            return status or {"schemaVersion":1,"available":False,"stale":True}
         # Science and MESH are read-only projections on the device lane.  Their
         # write operations are accepted only by the authenticated scene lane.
         if op in ("science_status","science_sources","science_evidence","science_candidates","science_knowledge"):

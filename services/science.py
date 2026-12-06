@@ -141,6 +141,8 @@ class Science:
             db = sqlite3.connect(self.path)
         else:
             db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)
+        from .sqlite_budget import configure
+        configure(db, readonly=not create)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=2000")

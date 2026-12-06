@@ -86,6 +86,7 @@ var memory_level:=0
 var memory_available_kib: int=-1
 var memory_total_kib: int=0
 var memory_swap_kib: int=0
+var resource_level:=0
 var thermal_cache_counter:=0
 var thermal_level:=0
 var temperature_tenths: int=-32768
@@ -218,6 +219,13 @@ func _ready() -> void:
 	if pi_profile:
 		internal_scale=0.5
 		quality.tier=0
+	# The resource profile is produced by the supervisor for both the physical
+	# Pi and isolated low-memory runners.  It only changes presentation cadence;
+	# the fixed ecology timestep remains unchanged.
+	var resource_profile:=OS.get_environment("NEONOCEAN_RESOURCE_PROFILE")
+	if resource_profile in ["ultra_lite","lite"]:
+		quality.automatic=false
+		quality.tier=0
 	var scale_setting:=OS.get_environment("NEONOCEAN_INTERNAL_SCALE")
 	if scale_setting.is_valid_float():
 		internal_scale=clampf(float(scale_setting),0.375,1.0)
@@ -246,6 +254,9 @@ func _ready() -> void:
 	var budget:=OS.get_environment("NEONOCEAN_SIM_BUDGET_MS")
 	if budget.is_valid_int():
 		sim_budget_us=clampi(int(budget),4,30)*1000
+	var steps_setting:=OS.get_environment("NEONOCEAN_STEPS_PER_FRAME")
+	if steps_setting.is_valid_int():
+		steps_per_frame=clampi(int(steps_setting),1,4)
 	previous_frame_us=Time.get_ticks_usec()
 
 func _process(delta: float) -> void:
@@ -1214,6 +1225,7 @@ func poll_graphics() -> void:
 			changed=true
 	var old_level:=thermal_level
 	var old_memory_level:=memory_level
+	var old_resource_level:=resource_level
 	if not runtime_dir.is_empty():
 		var heat:=read_small_json(runtime_dir.path_join("thermal.json"))
 		if not heat.is_empty():
@@ -1226,8 +1238,15 @@ func poll_graphics() -> void:
 			memory_available_kib=int(memory.get("availableKiB",-1))
 			memory_total_kib=int(memory.get("totalKiB",0))
 			memory_swap_kib=int(memory.get("swapUsedKiB",0))
-	if changed or old_level!=thermal_level or old_memory_level!=memory_level:
-		var pressure:=maxi(thermal_level,memory_level)
+		var resource:=read_small_json(runtime_dir.path_join("resource-v1.json"))
+		if not resource.is_empty():
+			var stamp:=float(resource.get("timestamp",-1.0))
+			var age:=Time.get_unix_time_from_system()-stamp
+			resource_level=clampi(int(resource.get("stateLevel",2)),0,2) if is_finite(stamp) and is_finite(age) and age>=0.0 and age<=10.0 else 2
+		else:
+			resource_level=2
+	if changed or old_level!=thermal_level or old_memory_level!=memory_level or old_resource_level!=resource_level:
+		var pressure:=maxi(maxi(thermal_level,memory_level),resource_level)
 		quality.automatic=requested_quality==0 and pressure==0
 		quality.tier=0 if pressure>0 else (0 if requested_quality==0 else requested_quality-1)
 		var stride:=maxi(base_cache_stride,4 if memory_level==2 else 3 if memory_level==1 else 1)

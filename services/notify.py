@@ -53,6 +53,8 @@ class Notify:
             db = sqlite3.connect(self.path)
         else:
             db = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True)
+        from .sqlite_budget import configure
+        configure(db, readonly=not create)
         db.row_factory = sqlite3.Row
         if create:
             push_v1.create(db)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 # Only scalar telemetry is exported, never raw health, identifiers, paths,
 # credentials, user names or arbitrary strings.
-HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt","nativeBatchCalls","nativeScalarCalls","saveCaptureMs","saveJsonWriteMs","saveStoreInvokeMs","omittedVisualEvents","snapshotPublishMs","cacheBuildMs")
+HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","resourceLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt","nativeBatchCalls","nativeScalarCalls","saveCaptureMs","saveJsonWriteMs","saveStoreInvokeMs","omittedVisualEvents","snapshotPublishMs","cacheBuildMs")
 def safe_display(value):
     if not isinstance(value,dict) or value.get("version")!=1:
         return {}
@@ -103,6 +103,12 @@ def collect():
     runtime=os.environ.get("NEONOCEAN_RUNTIME_DIR")
     if runtime:
         result["performance"]=safe_health(Path(runtime)/"health.json")
+        # Resource status is a bounded scalar projection.  It deliberately
+        # excludes the runtime path, process command lines and world IDs.
+        from .resource_budget import read_status
+        status=read_status(Path(runtime)/"resource-v1.json")
+        if status:
+            result["resource"]=status
     if (root/"world.sqlite3").exists():
         from services.world_store import WorldStore
         try:

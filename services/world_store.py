@@ -207,14 +207,14 @@ class WorldStore:
         self.path=self.root/"world.sqlite3"
         if readonly:
             self.db=sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True,timeout=.08)
-            self.db.execute("PRAGMA query_only=ON")
+            from .sqlite_budget import configure
+            configure(self.db,readonly=True)
             return
         self.root.mkdir(parents=True,exist_ok=True,mode=0o700)
         self.db=sqlite3.connect(self.path,timeout=5)
         try:
-            self.db.execute("PRAGMA journal_mode=WAL")
-            self.db.execute("PRAGMA synchronous=FULL")
-            self.db.execute("PRAGMA busy_timeout=5000")
+            from .sqlite_budget import configure
+            configure(self.db)
             self.migrate()
         except Exception:
             self.db.close()

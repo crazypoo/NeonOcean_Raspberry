@@ -15,6 +15,11 @@ MAX_FRAME=HEADER.size+640*360*3
 def profile(name,encoder):
     if name not in PROFILES or encoder not in ("software","v4l2"):
         raise ValueError("invalid capture profile")
+    # The 512 MiB profile keeps the protocol available but caps the requested
+    # hardware stream to the low bounded frame size.  This is presentation
+    # only; the ecology and world snapshot are untouched.
+    if os.getenv("NEONOCEAN_RESOURCE_PROFILE")=="ultra_lite" and name=="standard":
+        name="low"
     # Never silently upscale software load on a Pi.
     return PROFILES["low" if encoder=="software" else name]
 

@@ -4,12 +4,14 @@ from pathlib import Path
 from collections import deque
 from statistics import median
 from deployment.diagnostics import safe_health
+from deployment.resource_budget import read_status
 
 class MediaBudget:
     def __init__(self,runtime,clock=time.monotonic,reader=None):
         self.runtime=runtime
         self.clock=clock
         self.reader=reader or (lambda: safe_health(Path(runtime)/"health.json"))
+        self.resource_reader=lambda: read_status(Path(runtime)/"resource-v1.json") if runtime else {}
         self.last=-10
         self.last_stamp=None
         self.baseline=deque(maxlen=15)
@@ -45,6 +47,14 @@ class MediaBudget:
             return self.tier
         h=self.reader()
         self.health=h
+        resource=self.resource_reader()
+        if resource.get("state")=="CRITICAL":
+            self.tier=2
+            self.reason="resource_budget_critical"
+            self.bad=self.cool=0
+        elif resource.get("state") in ("CONSTRAINED","RECOVERING") and self.tier==0:
+            self.tier=1
+            self.reason="resource_budget_constrained"
         if not h or h.get("stale") is not False:
             if active:
                 self.tier=2

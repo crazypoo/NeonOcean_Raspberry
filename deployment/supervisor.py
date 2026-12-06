@@ -18,6 +18,7 @@ from .background_admission import BackgroundAdmission
 from .live_world_switch import LiveSwitch, eligible as live_switch_eligible
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
+from .resource_budget import ResourceCoordinator, apply_profile
 
 # Implemented development capabilities are materialized for the supervised
 # runtime unless the operator explicitly supplies ``0``.  High-risk lifecycle
@@ -117,6 +118,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     repo=Path(__file__).resolve().parents[1]
     env=dict(session_env) if session_env is not None else os.environ.copy()
     configure_memory_profile(env)
+    # Materialise the versioned NEON-LITE profile before any child process or
+    # optional worker is admitted.  Legacy low-memory keys remain compatible;
+    # the coordinator is the single authority for newer capability decisions.
+    apply_profile(env)
     base=Path(env.get("XDG_DATA_HOME",Path.home()/".local/share"))/"neonocean"
     for key,child in (("WORLD","world"),("SCENE","scenes"),("OTA","ota"),("BINDING","binding"),("GRAPHICS","graphics"),("ECOLOGY","ecology")):
         env.setdefault("NEONOCEAN_"+key+"_ROOT",str(base/child))
@@ -255,11 +260,21 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     retirement_poll=0.0
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
+        resource=ResourceCoordinator(runtime,env)
+        # Publish a first bounded profile before radio/renderer admission so a
+        # low-memory board never gets a window of uncoordinated LiveView or
+        # background work during startup.
+        resource.sample(thermal={})
+        # Background worlds are an optional consumer.  They never start on
+        # the 512 MiB target, while normal ecology/persistence remain active.
+        background_allowed=resource.permits("background")
         command=[env.get("GODOT_BIN","godot"),"--path",str(repo/"godot")]
         if headless:
             command.append("--headless")
         command.extend(extra)
         background=BackgroundAdmission(worlds,active_id,env,runtime)
+        background_configured=background.enabled
+        background.enabled=background_configured and background_allowed
         from deployment.shared_lifecycle import SharedLifecycle
         from services.shared_control import allowed as shared_allowed
         shared=SharedLifecycle(env,repo,runtime,base)
@@ -308,6 +323,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             and env.get("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")
                             and managed_runtime_allowed(env)
                             and released is not None and released.get("kind")=="resident_escrow_v2"
+                            and resource.permits("mesh")
                             and shared_allowed(worlds.root if worlds is not None else world)
                             and (v2_delivery is None or v2_delivery.poll() is not None)):
                         allowed_keys={"PATH","HOME","USER","LOGNAME","LANG","LC_ALL","TZ","NEONOCEAN_RUNTIME_DIR","NEONOCEAN_WORLD_MASTER","NEONOCEAN_SHARED_V2_FRAME","NEONOCEAN_SHARED_V2_FRAME_CONFIG","NEONOCEAN_SHARED_RESOURCE_FRAME","NEONOCEAN_SHARED_POLICY","NEONOCEAN_SHARED_MEMBERSHIP_EPOCH","NEONOCEAN_MANAGED_RELEASE","NEONOCEAN_RELEASE_ROOT","NEONOCEAN_SHARED_STABLE_RUNTIME"}
@@ -326,7 +342,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         try:
                             if health.stat().st_size<=262144:
                                 sample=json.loads(health.read_text())
-                                allowed=(sample.get("worldInitialized") is True and sample.get("enginePid")==engine.pid and sample.get("worldScope")==worlds.context() and 0<=time.time()-float(sample["timestamp"])<=6 and sample.get("thermalLevel")==0 and sample.get("memoryLevel")==0 and sample.get("displayV1",{}).get("renderSuspended") is False)
+                                allowed=(resource.state.level<2 and sample.get("worldInitialized") is True and sample.get("enginePid")==engine.pid and sample.get("worldScope")==worlds.context() and 0<=time.time()-float(sample["timestamp"])<=6 and sample.get("thermalLevel")==0 and sample.get("memoryLevel")==0 and sample.get("displayV1",{}).get("renderSuspended") is False)
                         except (OSError,ValueError,KeyError,TypeError,AttributeError): pass
                     shared.tick(allowed)
                 if worlds is not None:
@@ -352,18 +368,20 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     # provider-neutral sidecar; it never sends APNs traffic.
                     if time.monotonic()>=next_notify:
                         next_notify=time.monotonic()+5
-                        try:
-                            from services.notify import Notify
-                            Notify(worlds.root).sync_active(worlds)
-                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                            pass
+                        if resource.permits("auxiliary"):
+                            try:
+                                from services.notify import Notify
+                                Notify(worlds.root).sync_active(worlds)
+                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+                                pass
                     if time.monotonic()>=next_mesh:
                         next_mesh=time.monotonic()+10
-                        try:
-                            from services.mesh import Mesh
-                            Mesh(worlds.root).sweep_expired()
-                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                            pass
+                        if resource.permits("mesh"):
+                            try:
+                                from services.mesh import Mesh
+                                Mesh(worlds.root).sweep_expired()
+                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+                                pass
                     state=worlds.read()
                     if state.get("pending") and time.monotonic()-started>=5:
                         if live_switch_eligible(env,background,state["pending"]):
@@ -428,7 +446,14 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             break
                 if time.monotonic()>=next_thermal:
                     next_thermal=time.monotonic()+2
-                    atomic_json(Path(runtime)/"memory.json",memory.sample())
+                    memory_sample=memory.sample()
+                    thermal_sample=thermal.read() if env.get("NEONOCEAN_PI_PROFILE")=="1" else {}
+                    resource.sample(thermal=thermal_sample)
+                    atomic_json(Path(runtime)/"memory.json",memory_sample)
+                    # A constrained/critical profile is persisted for the
+                    # renderer and companion diagnostics; it is bounded and
+                    # contains no world identities or transport secrets.
+                    background.enabled=background_configured and resource.permits("background")
                     try: background.publish()
                     except (OSError,ValueError,sqlite3.Error): pass
                     try:
@@ -468,7 +493,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     except (OSError,ValueError):
                         pass  # Display observation cannot terminate the ecology session.
                     if env.get("NEONOCEAN_PI_PROFILE")=="1":
-                        atomic_json(Path(runtime)/"thermal.json",thermal.read())
+                        atomic_json(Path(runtime)/"thermal.json",thermal_sample)
                 # Owner policy changes are rare; restart only with a healthy
                 # saved world, never during a pending switch or OTA trial.
                 if (topology_policy is not None or owner_enrollment) and time.monotonic()>=topology_poll:

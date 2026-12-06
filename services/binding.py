@@ -26,7 +26,8 @@ class Binding:
         root=Path(root)
         root.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.db=sqlite3.connect(root/"binding.sqlite3")
-        self.db.execute("PRAGMA synchronous=FULL")
+        from .sqlite_budget import configure
+        configure(self.db)
         with self.db:
             self.db.execute("CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)")
             self.db.execute("CREATE TABLE IF NOT EXISTS phones(slot INTEGER PRIMARY KEY,identity TEXT UNIQUE NOT NULL,role INTEGER NOT NULL CHECK(role IN (1,2)))")
