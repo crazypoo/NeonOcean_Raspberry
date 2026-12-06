@@ -48,6 +48,9 @@ class SciencePackTests(unittest.TestCase):
             installed = registry.install(first, public, owner="pi-operator", expected_revision=0)
             first_digest = installed["active"]["sha256"]
             self.assertEqual(installed["revision"], 1)
+            knowledge = registry.knowledge(species_id="orca", kind="behavior")
+            self.assertEqual(knowledge["total"], 1)
+            self.assertEqual(knowledge["entries"][0]["license"], "Public-Domain")
             replay = registry.install(first, public, owner="pi-operator", expected_revision=1)
             self.assertTrue(replay["idempotent"])
             self.assertEqual(replay["revision"], 1)
@@ -58,4 +61,13 @@ class SciencePackTests(unittest.TestCase):
             rolled_back = registry.rollback(first_digest, owner="pi-operator", expected_revision=2)
             self.assertEqual(rolled_back["active"]["sha256"], first_digest)
             self.assertEqual(rolled_back["revision"], 3)
+
+    def test_registry_rejects_redirected_pack_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            outside = root / "outside-packs"
+            outside.mkdir()
+            (root / "science-packs").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(SciencePackError, "pack root"):
+                SciencePackRegistry(root).knowledge()
 

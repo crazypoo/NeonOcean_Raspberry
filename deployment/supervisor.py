@@ -296,6 +296,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             next_thermal=0.0
             next_migration=started+300.0
             next_universe=0.0
+            next_notify=0.0
+            next_mesh=0.0
             while not stopping:
                 # Only an explicitly provisioned disposable V2 frame session
                 # may start the separate read-only delivery worker.
@@ -343,6 +345,23 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         try:
                             from services.universe import Universe
                             Universe(worlds).tick()
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+                            pass
+                    # PUSH synchronization is local and post-commit only.  It
+                    # imports the active world's durable outbox into the
+                    # provider-neutral sidecar; it never sends APNs traffic.
+                    if time.monotonic()>=next_notify:
+                        next_notify=time.monotonic()+5
+                        try:
+                            from services.notify import Notify
+                            Notify(worlds.root).sync_active(worlds)
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
+                            pass
+                    if time.monotonic()>=next_mesh:
+                        next_mesh=time.monotonic()+10
+                        try:
+                            from services.mesh import Mesh
+                            Mesh(worlds.root).sweep_expired()
                         except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
                             pass
                     state=worlds.read()

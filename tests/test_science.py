@@ -56,6 +56,7 @@ class ScienceTests(unittest.TestCase):
         self.assertEqual(len(result["candidates"]), 1)
         self.assertFalse(result["ecologyWrites"])
         self.assertEqual(self.science.status()["approvedCandidates"], 1)
+        self.assertEqual(self.science.status()["sciencePack"]["state"], "uninstalled")
 
     def test_license_and_ecology_write_guards(self):
         with self.assertRaisesRegex(ValueError, "licence"):
@@ -93,4 +94,11 @@ class ScienceTests(unittest.TestCase):
                 "kind": "taxonomy", "statement": "new statement", "confidence": 0.5,
                 "metadata": {}, "requestId": str(uuid.uuid4()), "revision": 3,
             })
+
+    def test_science_database_symlink_is_rejected(self):
+        target = self.root / "outside.sqlite3"
+        target.write_bytes(b"not a science database")
+        (self.root / "science.sqlite3").symlink_to(target)
+        with self.assertRaisesRegex(ValueError, "science database"):
+            self.science.status()
 

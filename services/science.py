@@ -133,6 +133,8 @@ class Science:
         self.clock = clock
 
     def _db(self, create: bool = True) -> sqlite3.Connection | None:
+        if self.path.is_symlink():
+            raise ValueError("science database")
         if not create and not self.path.exists():
             return None
         if create:
@@ -217,12 +219,15 @@ class Science:
         return owner
 
     def status(self) -> dict[str, Any]:
+        from .science_pack import SciencePackRegistry
+        pack_status = SciencePackRegistry(self.root).status()
         db = self._db(create=False)
         if db is None:
             return {
                 "version": SCHEMA_VERSION, "available": True, "revision": 0,
                 "sources": 0, "activeSources": 0, "evidence": 0,
                 "candidates": 0, "pendingCandidates": 0, "approvedCandidates": 0,
+                "sciencePack": pack_status,
                 "ecologyWrites": False, "networkFetch": False,
             }
         try:
@@ -243,6 +248,7 @@ class Science:
                 "candidates": candidates,
                 "pendingCandidates": pending,
                 "approvedCandidates": approved,
+                "sciencePack": pack_status,
                 "ecologyWrites": False,
                 "networkFetch": False,
             }
@@ -408,6 +414,17 @@ class Science:
             if set(command) != {"op"}:
                 raise ValueError("science status fields")
             return self.status()
+        if op == "science_knowledge":
+            allowed = {"op", "speciesId", "kind", "limit"}
+            if not isinstance(command, Mapping) or not set(command) <= allowed or "op" not in command:
+                raise ValueError("science knowledge query fields")
+            species_id = _species_id(command["speciesId"]) if "speciesId" in command else None
+            kind = command.get("kind")
+            if kind is not None and kind not in EVIDENCE_KINDS:
+                raise ValueError("science knowledge kind")
+            limit = command.get("limit", 128)
+            from .science_pack import SciencePackRegistry
+            return SciencePackRegistry(self.root).knowledge(species_id=species_id, kind=kind, limit=limit)
         if op == "science_sources":
             if set(command) != {"op"}:
                 raise ValueError("science source query fields")

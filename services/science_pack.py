@@ -10,6 +10,7 @@ import hashlib
 import fcntl
 import io
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -28,6 +29,7 @@ MAX_ENTRIES = 512
 MAX_RETAINED = 4
 LICENSES = frozenset(("CC0-1.0", "CC-BY-4.0", "Public-Domain"))
 KINDS = frozenset(("taxonomy", "distribution", "environment", "life_history", "physiology", "diet", "behavior", "education"))
+SPECIES_ID_RE = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
 
 
 class SciencePackError(ValueError):
@@ -55,7 +57,8 @@ def validate_knowledge(value: Any) -> dict[str, Any]:
         ident = _text(row["id"], "knowledge id", 128)
         require(ident not in seen, "knowledge duplicate")
         seen.add(ident)
-        _text(row["speciesId"], "knowledge species", 48)
+        species_id = _text(row["speciesId"], "knowledge species", 48)
+        require(SPECIES_ID_RE.fullmatch(species_id) is not None, "knowledge species")
         require(row["kind"] in KINDS, "knowledge kind")
         _text(row["summary"], "knowledge summary", 2048)
         sources = row["sources"]
@@ -180,6 +183,21 @@ class SciencePackRegistry:
         self.pack_root = self.root / "science-packs"
         self.clock = clock
 
+    def _ensure_pack_root(self, *, create: bool = False) -> None:
+        """Reject a redirected pack directory before reading or installing.
+
+        SciencePack archives are trusted knowledge input.  A symlinked
+        directory would let an apparently local activation read or write an
+        unrelated tree, so the registry fails closed instead of following it.
+        """
+        require(not self.pack_root.is_symlink(), "SciencePack pack root")
+        if self.pack_root.exists() and not self.pack_root.is_dir():
+            raise SciencePackError("SciencePack pack root")
+        if create:
+            self.pack_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.pack_root.exists() and self.pack_root.stat().st_mode & 0o077:
+            raise SciencePackError("SciencePack pack permissions")
+
     @staticmethod
     def _empty() -> dict[str, Any]:
         return {"schemaVersion": SCHEMA_VERSION, "revision": 0, "active": None, "retained": []}
@@ -212,6 +230,7 @@ class SciencePackRegistry:
         atomic_json(self.path, state)
 
     def status(self) -> dict[str, Any]:
+        self._ensure_pack_root(create=False)
         state = self.read()
         records = {item["sha256"]: item for item in state["retained"]}
         active = records.get(state["active"]) if state["active"] else None
@@ -224,10 +243,45 @@ class SciencePackRegistry:
             "ecologyWrites": False,
         }
 
+    def knowledge(self, *, species_id: str | None = None, kind: str | None = None, limit: int = 128) -> dict[str, Any]:
+        """Read the active, digest-pinned knowledge projection.
+
+        Activation already verified the Ed25519 signature.  Reads still
+        recheck the retained archive digest and the bounded JSON envelope so a
+        partial replacement or filesystem corruption cannot become knowledge.
+        """
+        require(species_id is None or isinstance(species_id, str) and SPECIES_ID_RE.fullmatch(species_id) is not None, "SciencePack species filter")
+        require(kind is None or kind in KINDS, "SciencePack kind filter")
+        require(type(limit) is int and 1 <= limit <= MAX_ENTRIES, "SciencePack knowledge limit")
+        self._ensure_pack_root(create=False)
+        state = self.read()
+        record = next((row for row in state["retained"] if row["sha256"] == state["active"]), None) if state["active"] else None
+        if record is None:
+            return {"version": SCHEMA_VERSION, "state": "uninstalled", "packageVersion": None, "entries": [], "ecologyWrites": False}
+        archive_path = self.root / record["path"]
+        require(archive_path.is_file() and not archive_path.is_symlink() and archive_path.stat().st_size <= MAX_PACK, "SciencePack active archive")
+        raw_archive = archive_path.read_bytes()
+        require(hashlib.sha256(raw_archive).hexdigest() == record["sha256"], "SciencePack active digest")
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(raw_archive))
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise SciencePackError("SciencePack active archive") from exc
+        with archive:
+            infos = archive.infolist()
+            require(len(infos) == 3 and {info.filename for info in infos} == {"manifest.json", "knowledge.json", "signature.bin"}, "SciencePack active entries")
+            for info in infos:
+                _safe_zip_entry(info)
+            manifest = strict_json(archive.read("manifest.json"))
+            knowledge = validate_knowledge(strict_json(archive.read("knowledge.json")))
+        require(isinstance(manifest, dict) and manifest.get("packageType") == "science" and manifest.get("packageVersion") == record["packageVersion"], "SciencePack active manifest")
+        rows = [row for row in knowledge["entries"] if (species_id is None or row["speciesId"] == species_id) and (kind is None or row["kind"] == kind)]
+        return {"version": SCHEMA_VERSION, "state": "active", "packageVersion": record["packageVersion"], "entries": rows[:limit], "total": len(rows), "ecologyWrites": False}
+
     def install(self, path: str | Path, public_key: str | Path, *, owner: Any, expected_revision: int) -> dict[str, Any]:
         _owner(owner)
         source = Path(path)
         with self.locked():
+            self._ensure_pack_root(create=False)
             state = self.read()
             require(type(expected_revision) is int and expected_revision == state["revision"], "SciencePack registry revision conflict")
             active = next((row for row in state["retained"] if row["sha256"] == state["active"]), None) if state["active"] else None
@@ -237,7 +291,7 @@ class SciencePackRegistry:
                 return {**self.status(), "request": "install", "owner": owner, "idempotent": True}
             if existing is None:
                 require(len(state["retained"]) < MAX_RETAINED, "SciencePack retention capacity")
-                self.pack_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+                self._ensure_pack_root(create=True)
                 destination = self.pack_root / (verified["sha256"] + ".sciencepack")
                 fd, temporary = tempfile.mkstemp(prefix=".science-pack-", suffix=".pending", dir=self.pack_root)
                 os.close(fd)

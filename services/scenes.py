@@ -66,7 +66,7 @@ class Scenes:
         release=os.getenv("NEONOCEAN_RELEASE_ROOT")
         if release and (Path(release)/"trial.json").exists() and not (op in ("list","get","export","population_catalog","population_list","population_receipt","world_preview","bootstrap_preview") or (op=="world_setting" and "frame" not in cmd)):
             raise Conflict("software trial pending")
-        if op in ("science_status","science_sources","science_evidence","science_candidates","science_pack_status",
+        if op in ("science_status","science_sources","science_evidence","science_candidates","science_knowledge","science_pack_status",
                   "science_source_register","science_source_revoke","science_evidence_stage",
                   "science_candidate_stage","science_candidate_review"):
             if self.worlds is None:
@@ -76,7 +76,7 @@ class Scenes:
                 return SciencePackRegistry(self.worlds.root).status()
             from .science import Science
             return Science(self.worlds.root).command(cmd, owner=owner)
-        if op in ("mesh_status","mesh_announce","mesh_content_list","mesh_configure","mesh_content_advertise"):
+        if op in ("mesh_status","mesh_announce","mesh_content_list","mesh_peers","mesh_content_reconcile","mesh_configure","mesh_content_advertise","mesh_peer_observe","mesh_peer_revoke","mesh_peer_sweep"):
             if self.worlds is None:
                 raise ValueError("mesh worlds unavailable")
             from .mesh import Mesh

@@ -45,6 +45,8 @@ class Notify:
         self.clock = clock
 
     def _db(self, create: bool = True) -> sqlite3.Connection | None:
+        if self.path.is_symlink():
+            raise ValueError("notify database")
         if not create and not self.path.exists():
             return None
         if create:
@@ -89,6 +91,45 @@ class Notify:
                 "providerCredentialsOnNode": False,
                 "ecologyWrites": False,
             }
+        finally:
+            db.close()
+
+    def sync_active(self, worlds, *, now: int | float | None = None) -> dict[str, Any]:
+        """Synchronize only the currently committed world outbox.
+
+        This is the supervisor-owned local worker seam.  It never sends a
+        provider request and never opens the world database for writing.  A
+        transition or a changed world fence causes the sidecar transaction to
+        roll back, so events cannot be attributed to the wrong world epoch.
+        """
+        if worlds is None:
+            return {"version": VERSION, "state": "unavailable", "ecologyWrites": False}
+        state = worlds.read()
+        if state["pending"] or (state.get("last") or {}).get("state") == "activating":
+            return {"version": VERSION, "state": "blocked_transition", "ecologyWrites": False}
+        world_id = state["active"]
+        world_epoch = state.get("activationEpoch", state["revision"])
+        source = worlds.world_root(world_id) / "world.sqlite3"
+        if not source.is_file() or source.is_symlink():
+            return {"version": VERSION, "state": "waiting_source", "worldId": world_id, "worldEpoch": world_epoch, "ecologyWrites": False}
+        stamp = self.clock() if now is None else now
+        db = self._db(create=True)
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            # A normal read-only URI observes committed WAL rows while the
+            # engine is alive; immutable mode could incorrectly ignore a
+            # committed WAL frame and make the notification projection stale.
+            with sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True, timeout=2.0) as source_db:
+                sync = push_v1.sync_outbox(source_db, db, world_id=world_id, world_epoch=world_epoch, now=stamp)
+            sweep = push_v1.sweep(db, now=stamp)
+            latest = worlds.read()
+            if latest["active"] != world_id or latest.get("activationEpoch", latest["revision"]) != world_epoch or latest["pending"] or (latest.get("last") or {}).get("state") == "activating":
+                raise ValueError("notify world context changed")
+            db.commit()
+            return {"version": VERSION, "state": "synced", "worldId": world_id, "worldEpoch": world_epoch, "sync": sync, "sweep": sweep, "ecologyWrites": False}
+        except Exception:
+            db.rollback()
+            raise
         finally:
             db.close()
 
@@ -163,7 +204,7 @@ class Notify:
                     raise ValueError("notify sync fields")
                 self._world_allowed(worlds, command["worldId"], command["worldEpoch"])
                 source = worlds.world_root(command["worldId"]) / "world.sqlite3"
-                if not source.exists():
+                if not source.is_file() or source.is_symlink():
                     raise ValueError("notify source unavailable")
                 with sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True) as source_db:
                     result = {"version": VERSION, "sync": push_v1.sync_outbox(source_db, db, world_id=command["worldId"], world_epoch=command["worldEpoch"], now=self.clock()), "ecologyWrites": False}
