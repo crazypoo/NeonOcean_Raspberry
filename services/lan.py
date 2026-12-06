@@ -10,6 +10,7 @@ import hmac
 import http.server
 import ipaddress
 import json
+import os
 import secrets
 import socket
 import ssl
@@ -26,7 +27,7 @@ from .liveview_wire import validate as validate_live, LiveWireError, candidate, 
 
 DEVICE_OPS=frozenset(("info","status","diagnostics","resource_status_v1","creatures","individual","lineage","companions","events","territories","relations","ocean_catalog","ocean_biomes","ocean_biome","food_web","food_web_extended","food_web_current","bootstrap_status","world_list","background_summary_v1","background_events_v1","observe_history_v1","world_delta","scale_roster_v1","observe_roster_v1","shared_status_v1","science_status","science_sources","science_evidence","science_candidates","science_knowledge","science_pack_status","science_auto_status","science_auto_sources","science_auto_knowledge","science_auto_candidates","science_auto_rules","science_auto_sync","mesh_status","mesh_announce","mesh_content_list","mesh_peers","mesh_content_reconcile","intelligence_status","intelligence_profile","intelligence_compare","intelligence_explain","product_status","product_backup_manifest","product_life_passport","product_diagnostics","product_experiment_preview","notify_status","notify_payload_preview"))
 SCENE_OPS=frozenset(("shared_event_replay_v1","shared_layout_v1","shared_activity_v1","shared_encounter_history_v1","shared_history_v1","shared_lifecycle_v1","shared_control_v1","observe_camera_status_v1","list","get","export","population_catalog","population_list","population_receipt","bootstrap_preview","world_preview","world_setting","science_status","science_sources","science_evidence","science_candidates","science_knowledge","science_pack_status","science_auto_status","science_auto_sources","science_auto_knowledge","science_auto_candidates","science_auto_rules","science_auto_sync","mesh_status","mesh_announce","mesh_content_list","mesh_peers","mesh_content_reconcile","intelligence_status","intelligence_profile","intelligence_compare","intelligence_explain","product_status","product_backup_manifest","product_life_passport","product_diagnostics","product_experiment_preview","notify_status","notify_payload_preview"))
-SCENE_WRITE_OPS=frozenset(("shared_layout_v1","shared_control_v1","observe_camera_v1","save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","population_companion","population_expand","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore","world_background","world_setting","universe_initialize","universe_retry","science_source_register","science_source_revoke","science_evidence_stage","science_candidate_stage","science_candidate_review","science_auto_pause","science_auto_resume","science_auto_run","science_auto_source_pause","science_auto_source_resume","science_auto_source_policy_refresh","science_auto_record_withdraw","science_auto_candidate_activate","science_auto_candidate_rollback","mesh_configure","mesh_content_advertise","mesh_peer_observe","mesh_peer_revoke","mesh_peer_sweep","notify_subscription_register","notify_subscription_toggle","notify_claim","notify_ack","notify_sync_outbox"))
+SCENE_WRITE_OPS=frozenset(("shared_layout_v1","shared_control_v1","observe_camera_v1","save","import","clone","patch","preview","activate","cancel_preview","delete","schedule","population_add","population_remove","population_policy","population_companion","population_expand","bootstrap_confirm","world_create","world_switch","world_rename","world_archive","world_restore","world_background","world_setting","universe_initialize","universe_retry","science_source_register","science_source_revoke","science_evidence_stage","science_candidate_stage","science_candidate_review","science_auto_pause","science_auto_resume","science_auto_run","science_auto_sync_peer","science_auto_sync_discover","science_auto_source_pause","science_auto_source_resume","science_auto_source_policy_refresh","science_auto_record_withdraw","science_auto_candidate_activate","science_auto_candidate_rollback","mesh_configure","mesh_content_advertise","mesh_peer_observe","mesh_peer_revoke","mesh_peer_sweep","notify_subscription_register","notify_subscription_toggle","notify_claim","notify_ack","notify_sync_outbox"))
 MAX_BODY=16384
 MAX_WIRE=MAX_BODY+256
 MAX_CHUNK=65536
@@ -208,6 +209,7 @@ class LAN:
         self.writes=WriteReceipts()
         self.closed=False
         self.publisher=None
+        self.science_transport=None
         self.stream_slots=threading.BoundedSemaphore(2)
         folder=Path(runtime)/"lan"
         folder.mkdir(mode=0o700,exist_ok=True)
@@ -357,6 +359,16 @@ class LAN:
         self.server.socket=context.wrap_socket(self.server.socket,server_side=True,do_handshake_on_connect=False)
         self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
         self.thread.start()
+        # SciencePack transport is a separate, read-only TLS surface.  It is
+        # started only in the production world-root session; unit/test LAN
+        # instances without that environment keep the existing surface only.
+        science_root=os.environ.get("NEONOCEAN_WORLD_ROOT")
+        if science_root and os.environ.get("NEONOCEAN_SCIENCE_AUTO","1")!="0" and os.environ.get("NEONOCEAN_MESH","1")!="0" and os.environ.get("NEONOCEAN_SCIENCE_TRANSPORT","1")!="0":
+            try:
+                from .science_transport import ScienceTransportServer
+                self.science_transport=ScienceTransportServer(science_root)
+            except (OSError,ValueError,subprocess.SubprocessError) as exc:
+                logging.warning("SCIENCE transport unavailable type=%s",type(exc).__name__)
         # Avahi is optional; BLE-advertised IPv4 remains the fallback.
         if device_id and shutil.which("avahi-publish-service"):
             try:
@@ -367,6 +379,10 @@ class LAN:
         return struct.pack("!B4sH",1,ip.packed,self.server.server_port)+self.pin+self.tickets.issue(path,key,independent)
     def close(self):
         self.closed=True
+        if self.science_transport is not None:
+            try: self.science_transport.close()
+            except (OSError,ValueError): pass
+            self.science_transport=None
         if self.publisher:
             self.publisher.terminate()
             try: self.publisher.wait(timeout=2)

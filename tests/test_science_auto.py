@@ -14,6 +14,7 @@ from services.science_auto import (
     _safe_url,
     _validate_rule,
 )
+from services.mesh import Mesh
 from services.science_pack import verify_pack
 
 
@@ -171,7 +172,7 @@ class ScienceAutoTests(unittest.TestCase):
         subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True, capture_output=True)
         pack = self.root / "peer.sciencepack"
         self.auto.build_pack(pack, private, "1.0.0")
-        staged = self.auto.stage_peer_pack(pack, public, owner="peer-owner", mesh_revision=0, registry_revision=0, request_id=str(uuid.uuid4()))
+        staged = self.auto.stage_peer_pack(pack, public, owner="peer-owner", mesh_revision=Mesh(self.root).read()["revision"], registry_revision=0, request_id=str(uuid.uuid4()))
         self.assertTrue(staged["cached"]["cached"])
         self.assertEqual(staged["installed"]["state"], "active")
         self.assertEqual(self.auto.sync_status()["content"][0]["state"], "installed")

@@ -31,7 +31,7 @@ class Device(Scenes):
                 capabilities=list(result.get("capabilities",[]))
                 if "resource_status_v1" not in capabilities:
                     capabilities.append("resource_status_v1")
-                for capability in ("science_auto_v1","science_auto_sources_v1","science_auto_knowledge_v1","science_auto_candidates_v1","science_auto_rules_v1","science_auto_sync_v1"):
+                for capability in ("science_auto_v1","science_auto_sources_v1","science_auto_knowledge_v1","science_auto_candidates_v1","science_auto_rules_v1","science_auto_sync_v1","science_auto_transport_v1"):
                     if capability not in capabilities:
                         capabilities.append(capability)
                 result=dict(result,capabilities=capabilities)

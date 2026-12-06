@@ -23,6 +23,8 @@ import re
 import socket
 import sqlite3
 import ssl
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -1344,7 +1346,8 @@ class ScienceAuto:
             finally:
                 db.close()
         projection = self._project_to_science()
-        return {"version": VERSION, "state": "complete", "processed": processed, "projection": projection, "status": self.status(resource), "ecologyWrites": False}
+        sync = self.sync_discovered(limit=1)
+        return {"version": VERSION, "state": "complete", "processed": processed, "projection": projection, "sync": sync, "status": self.status(resource), "ecologyWrites": False}
 
     def knowledge(self, *, species_id: str | None = None, kind: str | None = None, limit: int = 128) -> dict[str, Any]:
         if species_id is not None:
@@ -1563,9 +1566,41 @@ class ScienceAuto:
             now = float(self.clock())
             db.execute("INSERT OR REPLACE INTO science_auto_sync(content_digest,sequence,pack_version,rights_digest,state,source,last_seen,error_code) VALUES(?,?,?,?,?,?,?,NULL)", (digest, sequence, package_version, rights_digest, "published", "trusted-node", now))
             db.commit()
-            return {**result, "sequence": sequence, "contentDigest": content_digest, "rightsDigest": rights_digest, "ecologyWrites": False}
+            mesh_stage = self._stage_local_pack(destination, digest, package_version, key)
+            return {**result, "sequence": sequence, "contentDigest": content_digest, "rightsDigest": rights_digest, "meshStage": mesh_stage, "ecologyWrites": False}
         finally:
             db.close()
+
+    def _stage_local_pack(self, source: Path, content_hash: str, package_version: str, private_key: Path) -> dict[str, Any]:
+        """Advertise a freshly signed pack only after local signature verification."""
+        if os.getenv("NEONOCEAN_MESH", "1") == "0":
+            return {"state": "disabled", "cached": False, "ecologyWrites": False}
+        from .mesh import Mesh
+        public = self.root / "science-public.pem"
+        temporary: Path | None = None
+        try:
+            if not public.is_file() or public.is_symlink():
+                handle = tempfile.NamedTemporaryFile(prefix="science-public-", suffix=".pem", delete=False)
+                handle.close()
+                temporary = Path(handle.name)
+                generated = subprocess.run(["openssl", "pkey", "-in", str(private_key), "-pubout", "-out", str(temporary)], capture_output=True, timeout=10, check=False)
+                if generated.returncode != 0 or not temporary.is_file():
+                    return {"state": "not_staged", "reason": "publicKeyUnavailable", "cached": False, "ecologyWrites": False}
+                public = temporary
+            mesh = Mesh(self.root)
+            state = mesh.read()
+            staged = mesh.stage_content(source, content_hash, "science", package_version, owner="science-root", expected_revision=state["revision"], request_id=str(uuid.uuid4()), public_key=public)
+            return {"state": "cached", "cached": bool(staged.get("cached")), "cachePath": staged.get("cachePath"), "revision": staged.get("revision"), "ecologyWrites": False}
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return {"state": "not_staged", "reason": "meshUnavailable", "cached": False, "ecologyWrites": False}
+        finally:
+            if temporary is not None:
+                try:
+                    temporary.unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    pass
 
     def stage_peer_pack(self, source: str | Path, public_key: str | Path, *, owner: Any, mesh_revision: int, registry_revision: int, request_id: str) -> dict[str, Any]:
         """Verify/cache/install one signed pack received through a trusted path."""
@@ -1589,6 +1624,93 @@ class ScienceAuto:
         finally:
             db.close()
         return {"version": VERSION, "verified": verified, "cached": cached, "installed": installed, "ecologyWrites": False}
+
+    def _trusted_public_key(self, public_key: str | Path | None = None) -> Path:
+        configured = public_key or os.getenv("NEONOCEAN_SCIENCE_PUBLIC_KEY")
+        if configured is not None and not isinstance(configured, (str, Path)):
+            raise ValueError("science auto public key path")
+        path = Path(configured) if configured else self.root / "science-public.pem"
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("science auto public key unavailable")
+        root = self.root.resolve()
+        try:
+            path.resolve().relative_to(root)
+        except ValueError as exc:
+            raise ValueError("science auto public key boundary") from exc
+        return path
+
+    def sync_peer(self, peer: Mapping[str, Any], *, owner: Any, public_key: str | Path | None = None, content_hash: str | None = None) -> dict[str, Any]:
+        """Fetch one discovered signed pack and pass it through local gates."""
+        if not isinstance(owner, str) or not owner or len(owner) > 128:
+            raise ValueError("science auto owner required")
+        trusted_key = self._trusted_public_key(public_key)
+        from .mesh import Mesh
+        from .science_pack import SciencePackRegistry
+        from .science_transport import ScienceTransportClient
+        client = ScienceTransportClient(peer)
+        manifest = client.manifest([content_hash] if content_hash else None)
+        entries = [row for row in manifest.get("entries", []) if isinstance(row, Mapping)]
+        if content_hash:
+            entries = [row for row in entries if row.get("hash") == content_hash]
+        if not entries:
+            return {"version": VERSION, "state": "noContent", "peer": {"address": peer.get("address"), "port": peer.get("port"), "nodeId": peer.get("nodeId")}, "ecologyWrites": False}
+        entry = max(entries, key=lambda row: (int(row.get("sequence", 0)), str(row.get("hash", ""))))
+        digest = str(entry["hash"])
+        destination = self.root / (".science-peer-" + uuid.uuid4().hex + ".sciencepack")
+        try:
+            downloaded = client.download(digest, destination)
+            mesh = Mesh(self.root)
+            registry = SciencePackRegistry(self.root)
+            staged = self.stage_peer_pack(destination, trusted_key, owner=owner, mesh_revision=mesh.read()["revision"], registry_revision=registry.status()["revision"], request_id=str(uuid.uuid4()))
+            return {"version": VERSION, "state": "installed", "peer": {"address": peer.get("address"), "port": peer.get("port"), "nodeId": peer.get("nodeId")}, "download": downloaded, "staged": staged, "ecologyWrites": False}
+        finally:
+            try:
+                destination.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                pass
+
+    def sync_discovered(self, *, limit: int = 1) -> dict[str, Any]:
+        """Best-effort LAN sync, rate-limited and disabled without a trusted key."""
+        if os.getenv("NEONOCEAN_SCIENCE_SYNC", "1") == "0":
+            return {"version": VERSION, "state": "disabled", "attempted": 0, "ecologyWrites": False}
+        if type(limit) is not int or not 1 <= limit <= 4:
+            raise ValueError("science auto sync limit")
+        try:
+            self._trusted_public_key()
+        except ValueError:
+            return {"version": VERSION, "state": "deferred", "reason": "publicKeyUnavailable", "attempted": 0, "ecologyWrites": False}
+        now = float(self.clock())
+        with self.locked():
+            db = self._db()
+            try:
+                marker = db.execute("SELECT value FROM science_auto_meta WHERE key='lastPeerSync'").fetchone()
+                if marker and now - float(marker[0]) < 300.0:
+                    return {"version": VERSION, "state": "deferred", "reason": "syncInterval", "attempted": 0, "ecologyWrites": False}
+                db.execute("INSERT INTO science_auto_meta(key,value) VALUES('lastPeerSync',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (str(now),))
+                db.commit()
+            finally:
+                db.close()
+        try:
+            from .science_transport import ScienceTransportError, discover
+            from .mesh import Mesh
+        except ImportError:
+            return {"version": VERSION, "state": "deferred", "reason": "transportUnavailable", "attempted": 0, "ecologyWrites": False}
+        try:
+            local_node = Mesh(self.root).read()["nodeId"]
+            peers = [peer for peer in discover() if peer.get("nodeId") != local_node][:limit]
+        except (OSError, ValueError, ScienceTransportError):
+            peers = []
+        attempted = 0
+        errors = []
+        for peer in peers:
+            attempted += 1
+            try:
+                return self.sync_peer(peer, owner="science-auto")
+            except (OSError, ValueError, sqlite3.Error) as exc:
+                errors.append(type(exc).__name__)
+        return {"version": VERSION, "state": "noPeer" if not peers else "deferred", "attempted": attempted, "errors": errors[:4], "ecologyWrites": False}
 
     def command(self, command: Mapping[str, Any], owner: Any = None) -> dict[str, Any]:
         if not isinstance(command, Mapping):
@@ -1620,6 +1742,17 @@ class ScienceAuto:
             if set(command) != {"op"}:
                 raise ValueError("science auto sync fields")
             return self.sync_status()
+        if op == "science_auto_sync_peer":
+            if not isinstance(owner, str) or not owner or len(owner) > 128:
+                raise ValueError("science auto owner required")
+            allowed = {"op", "peer", "contentHash", "publicKey"}
+            if not set(command) <= allowed or not isinstance(command.get("peer"), Mapping):
+                raise ValueError("science auto peer sync fields")
+            return self.sync_peer(command["peer"], owner=owner, public_key=command.get("publicKey"), content_hash=command.get("contentHash"))
+        if op == "science_auto_sync_discover":
+            if not isinstance(owner, str) or not owner or len(owner) > 128 or set(command) != {"op"}:
+                raise ValueError("science auto discovery fields")
+            return self.sync_discovered(limit=4)
         if op in ("science_auto_pause", "science_auto_resume"):
             if not isinstance(owner, str) or not owner or len(owner) > 128:
                 raise ValueError("science auto owner required")

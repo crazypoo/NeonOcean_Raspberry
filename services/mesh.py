@@ -35,7 +35,7 @@ MAX_PEER_LEASE = 24 * 60 * 60.0
 MODES = frozenset(("offline", "lan", "mesh"))
 PACK_TYPES = frozenset(("science", "neonpack", "software"))
 PEER_TRANSPORTS = frozenset(("lan", "mesh"))
-PEER_CAPABILITIES = frozenset(("mesh-v1", "science-content-v1", "science-auto-v1", "neonpack-content-v1", "software-content-v1"))
+PEER_CAPABILITIES = frozenset(("mesh-v1", "science-content-v1", "science-auto-v1", "science-tls-v1", "neonpack-content-v1", "software-content-v1"))
 
 
 def _request_id(value: Any) -> str:
@@ -367,7 +367,7 @@ class Mesh:
             result = self.projection()
             if op == "mesh_announce":
                 result = {k: result[k] for k in ("version", "state", "nodeId", "mode", "publicShare", "transport", "hardwareDataUpload", "arbitraryProxy")}
-                result["protocols"] = ["mesh-v1", "science-content-v1", "science-auto-v1"]
+                result["protocols"] = ["mesh-v1", "science-content-v1", "science-auto-v1", "science-tls-v1"]
             return result
         if op == "mesh_content_list":
             if set(command) != {"op"}:

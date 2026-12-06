@@ -77,7 +77,7 @@ class Scenes:
             from .science import Science
             return Science(self.worlds.root).command(cmd, owner=owner)
         if op in ("science_auto_status","science_auto_sources","science_auto_knowledge","science_auto_candidates","science_auto_rules","science_auto_sync",
-                  "science_auto_pause","science_auto_resume","science_auto_run","science_auto_source_pause",
+                  "science_auto_pause","science_auto_resume","science_auto_run","science_auto_sync_peer","science_auto_sync_discover","science_auto_source_pause",
                   "science_auto_source_policy_refresh",
                   "science_auto_source_resume","science_auto_record_withdraw","science_auto_candidate_activate",
                   "science_auto_candidate_rollback"):
