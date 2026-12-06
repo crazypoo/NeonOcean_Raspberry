@@ -58,6 +58,19 @@ class ResourceBudgetTests(unittest.TestCase):
         self.assertEqual(manager.used("liveview",now[0]),0)
         self.assertFalse(manager.release(token))
 
+    def test_shared_lease_store_coordinates_two_workers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "leases.json"
+            first = ResourceLeaseManager({"liveview": 24}, clock=lambda: 10.0, store_path=path)
+            second = ResourceLeaseManager({"liveview": 24}, clock=lambda: 10.0, store_path=path)
+            token = first.acquire("liveview", 20, "worker-a", ttl=5, now=10.0)
+            self.assertIsNotNone(token)
+            self.assertIsNone(second.acquire("liveview", 5, "worker-b", ttl=5, now=10.0))
+            self.assertTrue(second.renew(token, ttl=5, now=11.0))
+            self.assertEqual(first.snapshot(now=11.0)["leases"], 1)
+            self.assertTrue(first.release(token))
+            self.assertEqual(second.snapshot(now=11.0)["leases"], 0)
+
     def test_coordinator_status_is_bounded_and_fails_closed_when_stale(self):
         with tempfile.TemporaryDirectory() as temp:
             env={"NEONOCEAN_RESOURCE_PROFILE":"ultra_lite"}

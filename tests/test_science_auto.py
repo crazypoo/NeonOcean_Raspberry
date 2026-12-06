@@ -13,6 +13,8 @@ from services.science_auto import (
     _normalise_record,
     _safe_url,
     _validate_rule,
+    _behaviour_rule,
+    _behaviour_semantics,
 )
 from services.mesh import Mesh
 from services.science_pack import verify_pack
@@ -242,6 +244,28 @@ class ScienceAutoTests(unittest.TestCase):
         self.auto.refresh_source_policy("europe_pmc", "2026-12-06", owner="owner")
         source = next(row for row in self.auto.sources()["sources"] if row["sourceId"] == "europe_pmc")
         self.assertEqual(source["policyState"], "enabled")
+
+    def test_behaviour_semantics_reject_negation_and_keep_context(self):
+        contradictory = {"statement": "No cooperative hunting was observed in this group.", "speciesId": "orca", "metadata": {"evidencePolarity": "support"}}
+        self.assertIsNone(_behaviour_rule(contradictory))
+        positive = {"statement": "Juvenile orcas learn cooperative hunting in a pod.", "speciesId": "orca", "metadata": {"scientificName": "Orcinus orca", "lifeStage": "juvenile", "depthMeters": 24.0, "evidencePolarity": "support"}}
+        semantics = _behaviour_semantics(positive)
+        self.assertEqual(semantics["ruleType"], "cooperative_hunt")
+        self.assertEqual(semantics["subject"], "Orcinus orca")
+        self.assertEqual(semantics["context"]["depthMeters"], 24.0)
+        self.assertIsNotNone(_behaviour_rule(positive))
+
+    def test_knowledge_cursor_pages_without_duplicates(self):
+        self.auto.run_once(transport=self.transport, max_sources=1)
+        first = self.auto.knowledge(limit=1)
+        self.assertEqual(first["total"], 1)
+        self.assertTrue(first["nextCursor"])
+        second = self.auto.knowledge(limit=1, cursor=first["nextCursor"])
+        self.assertEqual(second["total"], 1)
+        self.assertNotEqual(first["entries"][0]["record_id"], second["entries"][0]["record_id"])
+        self.assertIsNone(second["nextCursor"])
+        with self.assertRaises(ValueError):
+            self.auto.knowledge(cursor="not-a-valid-cursor")
 
 
 if __name__ == "__main__":

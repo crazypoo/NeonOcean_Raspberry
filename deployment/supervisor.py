@@ -19,6 +19,7 @@ from .live_world_switch import LiveSwitch, eligible as live_switch_eligible
 from services.display_settings import DisplaySettings
 from .memory_pressure import MemoryPressure, read_meminfo
 from .resource_budget import ResourceCoordinator, apply_profile
+from services.runtime_coordinator import RuntimeCoordinator
 
 # Implemented development capabilities are materialized for the supervised
 # runtime unless the operator explicitly supplies ``0``.  High-risk lifecycle
@@ -264,6 +265,14 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
     with tempfile.TemporaryDirectory(prefix="neonocean-",dir=env.get("XDG_RUNTIME_DIR") or None) as runtime:
         env["NEONOCEAN_RUNTIME_DIR"]=runtime
         resource=ResourceCoordinator(runtime,env)
+        runtime_coordinator=RuntimeCoordinator()
+        runtime_scheduler=runtime_coordinator.scheduler
+        for task_name, interval, priority in (
+            ("v2_delivery", 10.0, 1), ("shared", 2.0, 0), ("universe", 2.0, 1),
+            ("notify", 5.0, 2), ("mesh", 10.0, 2), ("science", 5.0, 3),
+            ("thermal", 2.0, 0), ("display", 5.0, 2), ("migration", 300.0, 3),
+        ):
+            runtime_scheduler.register(task_name, interval, priority=priority, start_at=0.0)
         # Publish a first bounded profile before radio/renderer admission so a
         # low-memory board never gets a window of uncoordinated LiveView or
         # background work during startup.
@@ -281,10 +290,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
         from deployment.shared_lifecycle import SharedLifecycle
         from services.shared_control import allowed as shared_allowed
         shared=SharedLifecycle(env,repo,runtime,base)
-        next_shared=0.0
         v2_delivery=None
         science_worker=None
-        next_v2_delivery=0.0
+
         try:
             try: background.acquire()
             except (OSError,ValueError,sqlite3.Error):
@@ -303,7 +311,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             memory=MemoryPressure()
             display=DisplayMonitor()
             handover=Handover()
-            next_display=0.0
+
             session_display={}
             # Explicit opt-in only. A manually requested headless session is never reversed.
             suspend_display=env.get("NEONOCEAN_AUTO_RENDER_SUSPEND")=="1" and not headless and env.get("NEONOCEAN_LIVE_CAPTURE")!="1"
@@ -312,17 +320,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
             presentation=DisplaySettings(env["NEONOCEAN_GRAPHICS_ROOT"],runtime)
             physical=ModeTransaction(env["NEONOCEAN_GRAPHICS_ROOT"],env) if env.get("NEONOCEAN_PHYSICAL_DISPLAY_CONTROL")=="1" else None
             restore_physical=env.get("NEONOCEAN_RESTORE_PHYSICAL_DISPLAY")=="1"
-            next_thermal=0.0
-            next_migration=started+300.0
-            next_universe=0.0
-            next_notify=0.0
-            next_mesh=0.0
-            next_science=0.0
             while not stopping:
                 # Only an explicitly provisioned disposable V2 frame session
                 # may start the separate read-only delivery worker.
-                if time.monotonic()>=next_v2_delivery:
-                    next_v2_delivery=time.monotonic()+10
+                if runtime_scheduler.reserve("v2_delivery"):
                     if (env.get("NEONOCEAN_SHARED_V2_FRAME")=="1"
                             and env.get("NEONOCEAN_SHARED_V2_FRAME_CONFIG")
                             and env.get("NEONOCEAN_SHARED_V2_DELIVERY_CONFIG")
@@ -338,9 +339,9 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                 "--master",str(worlds.root if worlds is not None else world),"--world",str(world),"--runtime",runtime,
                                 "--frame-config",env["NEONOCEAN_SHARED_V2_FRAME_CONFIG"],"--delivery-config",env["NEONOCEAN_SHARED_V2_DELIVERY_CONFIG"]],
                                 cwd=repo,env=child_env)
-                        except OSError: pass
-                if time.monotonic()>=next_shared:
-                    next_shared=time.monotonic()+2
+                        except OSError as exc:
+                            runtime_coordinator.errors.record("v2_delivery", "spawn", type(exc).__name__)
+                if runtime_scheduler.reserve("shared"):
                     # Readiness, pressure and transitions fence the optional worker.
                     allowed=False
                     if shared.enabled and worlds is not None and not headless and not worlds.transitioning():
@@ -361,38 +362,35 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     # Five-ocean initialization is a default-on, bounded
                     # coordinator over the existing durable world transition.
                     # It never writes ecology directly and pauses on any error.
-                    if time.monotonic()>=next_universe:
-                        next_universe=time.monotonic()+2
+                    if runtime_scheduler.reserve("universe"):
                         try:
                             from services.universe import Universe
                             Universe(worlds).tick()
-                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                            pass
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+                            runtime_coordinator.errors.record("universe", "tick", type(exc).__name__)
                     # PUSH synchronization is local and post-commit only.  It
                     # imports the active world's durable outbox into the
                     # provider-neutral sidecar; it never sends APNs traffic.
-                    if time.monotonic()>=next_notify:
-                        next_notify=time.monotonic()+5
+                    if runtime_scheduler.reserve("notify"):
                         if resource.permits("auxiliary"):
                             try:
                                 from services.notify import Notify
                                 Notify(worlds.root).sync_active(worlds)
-                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                                pass
-                    if time.monotonic()>=next_mesh:
-                        next_mesh=time.monotonic()+10
+                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+                                runtime_coordinator.errors.record("notify", "sync", type(exc).__name__)
+                    if runtime_scheduler.reserve("mesh"):
                         if resource.permits("mesh"):
                             try:
                                 from services.mesh import Mesh
                                 Mesh(worlds.root).sweep_expired()
-                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                                pass
+                            except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+                                runtime_coordinator.errors.record("mesh", "sweep", type(exc).__name__)
                     # Science acquisition is a bounded, single-flight
                     # auxiliary job.  Keep network IO off the render/snapshot
                     # loop; the coordinator may defer it under pressure.
-                    if time.monotonic()>=next_science:
-                        next_science=time.monotonic()+5
-                        if resource.permits("science") and (science_worker is None or not science_worker.is_alive()):
+                    if runtime_scheduler.reserve("science"):
+                        if (resource.permits("science") and (science_worker is None or not science_worker.is_alive())
+                                and runtime_coordinator.single_flight.try_acquire("science")):
                             import threading
                             from services.science_auto import ScienceAuto
                             science_root=Path(worlds.root if worlds is not None else world)
@@ -400,8 +398,10 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                             def run_science(root=science_root, budget=science_resource):
                                 try:
                                     ScienceAuto(root).run_once(resource=budget, max_sources=1)
-                                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error,ConnectionError):
-                                    pass
+                                except (OSError,ValueError,KeyError,TypeError,sqlite3.Error,ConnectionError) as exc:
+                                    runtime_coordinator.errors.record("science", "run_once", type(exc).__name__)
+                                finally:
+                                    runtime_coordinator.single_flight.release("science")
                             science_worker=threading.Thread(target=run_science, name="neonocean-science", daemon=True)
                             science_worker.start()
                     state=worlds.read()
@@ -466,8 +466,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         if time.time()-worlds.path.stat().st_mtime>=5:
                             switch_requested=True
                             break
-                if time.monotonic()>=next_thermal:
-                    next_thermal=time.monotonic()+2
+                if runtime_scheduler.reserve("thermal"):
                     memory_sample=memory.sample()
                     thermal_sample=thermal.read() if env.get("NEONOCEAN_PI_PROFILE")=="1" else {}
                     resource.sample(thermal=thermal_sample)
@@ -480,8 +479,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                     except (OSError,ValueError,sqlite3.Error): pass
                     try:
                         state_display=display.sample()
-                        if time.monotonic()>=next_display:
-                            next_display=time.monotonic()+5
+                        if runtime_scheduler.reserve("display"):
                             if physical is not None:
                                 try:
                                     atomic_json(physical.root/"physical-guardian.json",{"version":1,"pid":os.getpid()})
@@ -512,10 +510,12 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                         presentation.settle()
                         if display_restart is not None:
                             break
-                    except (OSError,ValueError):
-                        pass  # Display observation cannot terminate the ecology session.
+                    except (OSError,ValueError) as exc:
+                        runtime_coordinator.errors.record("display", "observation", type(exc).__name__)
+                        # Display observation cannot terminate the ecology session.
                     if env.get("NEONOCEAN_PI_PROFILE")=="1":
                         atomic_json(Path(runtime)/"thermal.json",thermal_sample)
+                    atomic_json(Path(runtime)/"coordinator-v1.json",runtime_coordinator.snapshot())
                 # Owner policy changes are rare; restart only with a healthy
                 # saved world, never during a pending switch or OTA trial.
                 if (topology_policy is not None or owner_enrollment) and time.monotonic()>=topology_poll:
@@ -557,8 +557,7 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                 if (worlds is not None and migration_attempted is not None
                         and env.get("NEONOCEAN_AUTO_MIGRATION")=="1"
                         and env.get("NEONOCEAN_LIVE_MIGRATION")=="1"
-                        and time.monotonic()>=next_migration):
-                    next_migration=time.monotonic()+300.0
+                        and runtime_scheduler.reserve("migration")):
                     if (not ready or Path(ready).exists()) and health.exists() and time.time()-health.stat().st_mtime<5:
                         try:
                             sample=json.loads(health.read_text())
@@ -569,8 +568,8 @@ def _run_session(ble=False,headless=False,extra=(),session_env=None,worlds=None,
                                     migration_attempted.add(candidate)
                                     migration_requested=True
                                     break
-                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error):
-                            pass
+                        except (OSError,ValueError,KeyError,TypeError,sqlite3.Error) as exc:
+                            runtime_coordinator.errors.record("migration", "preview", type(exc).__name__)
                 if ready and not Path(ready).exists() and time.monotonic()-started>=20 and health.exists() and time.time()-health.stat().st_mtime<5 and (not ble or Path(runtime,"radio-ready").exists()):
                     try:
                         sample=json.loads(health.read_text())

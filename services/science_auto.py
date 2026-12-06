@@ -67,6 +67,16 @@ RULE_TYPES = frozenset((
     "cooperative_hunt", "predator_defense", "group_travel", "seasonal_migration",
     "parental_care", "dive_profile", "courtship_display", "habitat_preference",
 ))
+_BEHAVIOR_CHOICES = (
+    (("cooperat", "coordinat", "group hunt", "pack"), "cooperative_hunt", {"strength": 0.25, "range": 0.65}),
+    (("predat", "defen", "anti-pred", "escape"), "predator_defense", {"strength": 0.20, "range": 0.55}),
+    (("migrat", "seasonal movement", "route"), "seasonal_migration", {"strength": 0.20, "range": 0.80}),
+    (("parent", "calf", "juvenile", "育幼"), "parental_care", {"strength": 0.20, "range": 0.50}),
+    (("dive", "diving", "depth", "潜水"), "dive_profile", {"strength": 0.15, "range": 0.75}),
+    (("social", "school", "pod", "群居"), "group_travel", {"strength": 0.18, "range": 0.60}),
+    (("courtship", "mating", "breed", "求偶"), "courtship_display", {"strength": 0.15, "range": 0.45}),
+)
+_NEGATION_RE = re.compile(r"(?:\bno\b|\bnot\b|\bnever\b|\bwithout\b|\black(?:s|ed)?\b|\babsence\b|\bdoesn't\b|\bdidn't\b|\b未见\b|\b没有\b|\b无\b|\b并非\b)", re.IGNORECASE)
 EVIDENCE_KINDS = frozenset(("taxonomy", "distribution", "environment", "life_history", "physiology", "diet", "behavior", "education"))
 SPECIES_RE = re.compile(r"[a-z][a-z0-9_]{0,47}\Z")
 ID_RE = re.compile(r"[a-z][a-z0-9_]{0,63}\Z")
@@ -173,6 +183,27 @@ def _json(value: Any, label: str, limit: int = MAX_RECORD_BYTES) -> str:
 
 def _digest(value: Any) -> str:
     return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def _decode_page_cursor(value: Any, label: str) -> tuple[float, str] | None:
+    value = _optional_text(value, label, MAX_CURSOR)
+    if not value:
+        return None
+    stamp, separator, identity = value.partition(":")
+    try:
+        parsed = float(stamp)
+    except (TypeError, ValueError):
+        raise ValueError("science auto " + label) from None
+    if not math.isfinite(parsed) or not separator or not identity or len(identity) > 256:
+        raise ValueError("science auto " + label)
+    return parsed, identity
+
+
+def _encode_page_cursor(stamp: Any, identity: Any) -> str:
+    value = f"{float(stamp):.17g}:{str(identity)[:256]}"
+    if len(value) > MAX_CURSOR:
+        raise ValueError("science auto page cursor")
+    return value
 
 
 def normalise_license(value: Any) -> str | None:
@@ -583,6 +614,10 @@ def _normalise_record(policy: Mapping[str, Any], row: Mapping[str, Any], request
         "externalId": external_id, "datasetId": dataset_id, "scientificName": str(species_name)[:256] if species_name else None,
         **_standardise_metadata(row, kind=kind, independent_group=independent_group),
     }
+    if kind == "behavior":
+        semantics = _behaviour_semantics({"statement": statement, "speciesId": species_id, "metadata": metadata})
+        if semantics is not None:
+            metadata["behaviourSemantics"] = semantics
     confidence = 0.70 if kind in ("taxonomy", "distribution") else (0.62 if kind == "education" else 0.55)
     if sid == "europe_pmc" and row.get("isOpenAccess") in ("Y", "true", True):
         # OA status allows bounded structured extraction; the independent
@@ -600,22 +635,69 @@ def _normalise_record(policy: Mapping[str, Any], row: Mapping[str, Any], request
     }
 
 
-def _behaviour_rule(record: Mapping[str, Any]) -> tuple[str, dict[str, float]] | None:
-    statement = record["statement"] if isinstance(record, sqlite3.Row) else record.get("statement", "")
-    text = str(statement).lower()
-    choices = (
-        (("cooperat", "coordinat", "group hunt", "pack"), "cooperative_hunt", {"strength": 0.25, "range": 0.65}),
-        (("predat", "defen", "anti-pred", "escape"), "predator_defense", {"strength": 0.20, "range": 0.55}),
-        (("migrat", "seasonal movement", "route"), "seasonal_migration", {"strength": 0.20, "range": 0.80}),
-        (("parent", "calf", "juvenile", "育幼"), "parental_care", {"strength": 0.20, "range": 0.50}),
-        (("dive", "diving", "depth", "潜水"), "dive_profile", {"strength": 0.15, "range": 0.75}),
-        (("social", "school", "pod", "群居"), "group_travel", {"strength": 0.18, "range": 0.60}),
-        (("courtship", "mating", "breed", "求偶"), "courtship_display", {"strength": 0.15, "range": 0.45}),
-    )
-    for words, rule, parameters in choices:
-        if any(word in text for word in words):
-            return rule, parameters
+def _record_value(record: Mapping[str, Any], key: str, default: Any = None) -> Any:
+    """Read a mapping or sqlite Row without widening the record contract."""
+    try:
+        value = record[key]
+    except (KeyError, IndexError, TypeError):
+        return default
+    return default if value is None else value
+
+
+def _behaviour_semantics(record: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Extract a bounded, auditable behaviour context from one evidence row.
+
+    This is intentionally not a generative NLP layer.  It only recognises the
+    allow-listed rule terms, checks a short negation window and carries the
+    structured source context.  Ambiguous or explicitly contradictory text is
+    returned as non-supporting evidence and can never activate a rule.
+    """
+    statement = str(_record_value(record, "statement", ""))[:MAX_TEXT]
+    text = statement.lower()
+    metadata = _record_value(record, "metadata", {})
+    if isinstance(metadata, str):
+        try:
+            metadata = json.loads(metadata)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            metadata = {}
+    metadata = metadata if isinstance(metadata, Mapping) else {}
+    subject = str(metadata.get("scientificName") or _record_value(record, "species_id", _record_value(record, "speciesId", "")))[:256]
+    life_stage = metadata.get("lifeStage")
+    life_stage = str(life_stage)[:64] if isinstance(life_stage, (str, int, float)) else None
+    context = {key: metadata[key] for key in ("depthMeters", "temperatureC", "salinityPSU", "oxygenMgL") if key in metadata and type(metadata[key]) in (int, float)}
+    polarity = "contradict" if metadata.get("evidencePolarity") == "contradict" else "support"
+    for words, rule, _parameters in _BEHAVIOR_CHOICES:
+        match = next((word for word in words if word in text), None)
+        if match is None:
+            continue
+        position = text.find(match)
+        window = text[max(0, position - 64):position]
+        negated = bool(_NEGATION_RE.search(window))
+        if negated:
+            polarity = "contradict"
+        return {
+            "ruleType": rule,
+            "subject": subject,
+            "lifeStage": life_stage,
+            "context": context,
+            "polarity": polarity,
+            "negated": negated,
+            "evidenceSpanDigest": _digest({"ruleType": rule, "span": text[max(0, position - 24):position + len(match) + 48]}),
+        }
     return None
+
+
+def _behaviour_rule(record: Mapping[str, Any]) -> tuple[str, dict[str, float]] | None:
+    semantics = _behaviour_semantics(record)
+    if not semantics or semantics["negated"] or semantics["polarity"] != "support":
+        return None
+    rule = semantics["ruleType"]
+    parameters = next(parameters for _words, candidate, parameters in _BEHAVIOR_CHOICES if candidate == rule)
+    # Structured life stage can refine the explanatory strength, but remains
+    # within the same deterministic [0, 1] parameter envelope.
+    if rule == "parental_care" and str(semantics.get("lifeStage") or "").lower() in {"juvenile", "calf", "young"}:
+        parameters = {**parameters, "strength": min(1.0, parameters["strength"] + 0.02)}
+    return rule, parameters
 
 
 def _validate_rule(rule_type: str, parameters: Mapping[str, Any], evidence: list[Mapping[str, Any]]) -> dict[str, Any]:
@@ -1121,7 +1203,21 @@ class ScienceAuto:
         return state == "accepted", reason
 
     def _knowledge_revision(self, db: sqlite3.Connection, now: float) -> str | None:
-        rows = db.execute("SELECT record_id,source_id,species_id,kind,statement,confidence,metadata,citation,license,raw_digest FROM science_auto_records WHERE record_state='accepted' ORDER BY record_id LIMIT 2048").fetchall()
+        cursor_row = db.execute("SELECT value FROM science_auto_meta WHERE key='knowledgeCursor'").fetchone()
+        cursor = str(cursor_row[0]) if cursor_row and cursor_row[0] else None
+        query = "SELECT record_id,source_id,species_id,kind,statement,confidence,metadata,citation,license,raw_digest FROM science_auto_records WHERE record_state='accepted'"
+        args: list[Any] = []
+        if cursor:
+            query += " AND record_id>?"
+            args.append(cursor)
+        query += " ORDER BY record_id LIMIT 2048"
+        rows = db.execute(query, args).fetchall()
+        if not rows and cursor:
+            # A complete pass starts a new bounded window.  This gives old
+            # evidence a chance to be re-evaluated without pinning the first
+            # 2048 records forever.
+            self._set_meta(db, "knowledgeCursor", "")
+            rows = db.execute(query.split(" AND record_id>?", 1)[0] + " ORDER BY record_id LIMIT 2048").fetchall()
         if not rows:
             return None
         facts = [dict(row) for row in rows]
@@ -1129,10 +1225,25 @@ class ScienceAuto:
         sources = sorted({row["source_id"] for row in rows})
         evidence_ids = sorted({row["record_id"] for row in rows})
         db.execute("INSERT OR IGNORE INTO science_auto_knowledge(content_digest,source_ids,evidence_ids,facts,state,created_at) VALUES(?,?,?,?,?,?)", (digest, _json(sources, "source ids"), _json(evidence_ids, "evidence ids"), _json(facts, "facts"), "valid", now))
+        self._set_meta(db, "knowledgeCursor", str(rows[-1]["record_id"])[:MAX_CURSOR])
         return digest
 
     def _candidate_rows(self, db: sqlite3.Connection) -> list[sqlite3.Row]:
-        return db.execute("SELECT * FROM science_auto_records WHERE record_state='accepted' AND kind='behavior' ORDER BY species_id,record_id LIMIT 512").fetchall()
+        cursor_row = db.execute("SELECT value FROM science_auto_meta WHERE key='candidateCursor'").fetchone()
+        cursor = str(cursor_row[0]) if cursor_row and cursor_row[0] else None
+        query = "SELECT * FROM science_auto_records WHERE record_state='accepted' AND kind='behavior'"
+        args: list[Any] = []
+        if cursor:
+            query += " AND record_id>?"
+            args.append(cursor)
+        query += " ORDER BY record_id LIMIT 512"
+        rows = db.execute(query, args).fetchall()
+        if not rows and cursor:
+            self._set_meta(db, "candidateCursor", "")
+            rows = db.execute("SELECT * FROM science_auto_records WHERE record_state='accepted' AND kind='behavior' ORDER BY record_id LIMIT 512").fetchall()
+        if rows:
+            self._set_meta(db, "candidateCursor", str(rows[-1]["record_id"])[:MAX_CURSOR])
+        return rows
 
     def _generate_candidates(self, db: sqlite3.Connection, now: float) -> list[str]:
         grouped: dict[tuple[str, str], list[sqlite3.Row]] = {}
@@ -1349,13 +1460,14 @@ class ScienceAuto:
         sync = self.sync_discovered(limit=1)
         return {"version": VERSION, "state": "complete", "processed": processed, "projection": projection, "sync": sync, "status": self.status(resource), "ecologyWrites": False}
 
-    def knowledge(self, *, species_id: str | None = None, kind: str | None = None, limit: int = 128) -> dict[str, Any]:
+    def knowledge(self, *, species_id: str | None = None, kind: str | None = None, limit: int = 128, cursor: str | None = None) -> dict[str, Any]:
         if species_id is not None:
             _species(species_id)
         if kind is not None and kind not in EVIDENCE_KINDS:
             raise ValueError("science auto knowledge kind")
         if type(limit) is not int or not 1 <= limit <= 256:
             raise ValueError("science auto knowledge limit")
+        page_cursor = _decode_page_cursor(cursor, "knowledge cursor")
         db = self._db()
         try:
             clauses = ["record_state='accepted'"]
@@ -1364,13 +1476,19 @@ class ScienceAuto:
                 clauses.append("species_id=?"); args.append(species_id)
             if kind:
                 clauses.append("kind=?"); args.append(kind)
+            if page_cursor:
+                stamp, identity = page_cursor
+                clauses.append("(r.created_at<? OR (r.created_at=? AND r.record_id<?))")
+                args.extend((stamp, stamp, identity))
             rows = db.execute(
                 "SELECT r.record_id,r.source_id,r.dataset_id,r.species_id,r.kind,r.statement,r.confidence,r.metadata,r.citation,r.license,r.rights_id,r.created_at,p.source_url,p.license_uri,p.checked_at "
                 "FROM science_auto_records r LEFT JOIN science_auto_rights p ON p.rights_id=r.rights_id WHERE "
-                + " AND ".join("r." + clause for clause in clauses)
-                + " ORDER BY r.created_at DESC LIMIT ?",
-                [*args, limit],
+                + " AND ".join(clause if clause.startswith("(") else "r." + clause for clause in clauses)
+                + " ORDER BY r.created_at DESC,r.record_id DESC LIMIT ?",
+                [*args, limit + 1],
             ).fetchall()
+            has_more = len(rows) > limit
+            rows = rows[:limit]
             result = []
             for row in rows:
                 value = dict(row)
@@ -1380,17 +1498,19 @@ class ScienceAuto:
                 value["rightsCheckedAt"] = value.get("checked_at")
                 value["updatedAt"] = value.get("created_at")
                 result.append(value)
-            return {"version": VERSION, "entries": result, "total": len(result), "ecologyWrites": False}
+            next_cursor = _encode_page_cursor(rows[-1]["created_at"], rows[-1]["record_id"]) if has_more and rows else None
+            return {"version": VERSION, "entries": result, "total": len(result), "nextCursor": next_cursor, "ecologyWrites": False}
         finally:
             db.close()
 
-    def candidates(self, *, species_id: str | None = None, state: str | None = None, limit: int = 128) -> dict[str, Any]:
+    def candidates(self, *, species_id: str | None = None, state: str | None = None, limit: int = 128, cursor: str | None = None) -> dict[str, Any]:
         if species_id is not None:
             _species(species_id)
         if state is not None and state not in ("pending", "approved", "active", "rejected", "withdrawn"):
             raise ValueError("science auto candidate state")
         if type(limit) is not int or not 1 <= limit <= 256:
             raise ValueError("science auto candidate limit")
+        page_cursor = _decode_page_cursor(cursor, "candidate cursor")
         db = self._db()
         try:
             clauses, args = [], []
@@ -1398,8 +1518,14 @@ class ScienceAuto:
                 clauses.append("species_id=?"); args.append(species_id)
             if state:
                 clauses.append("state=?"); args.append(state)
+            if page_cursor:
+                stamp, identity = page_cursor
+                clauses.append("(updated_at<? OR (updated_at=? AND candidate_id<?))")
+                args.extend((stamp, stamp, identity))
             where = " WHERE " + " AND ".join(clauses) if clauses else ""
-            rows = db.execute("SELECT * FROM science_auto_candidates" + where + " ORDER BY updated_at DESC LIMIT ?", [*args, limit]).fetchall()
+            rows = db.execute("SELECT * FROM science_auto_candidates" + where + " ORDER BY updated_at DESC,candidate_id DESC LIMIT ?", [*args, limit + 1]).fetchall()
+            has_more = len(rows) > limit
+            rows = rows[:limit]
             result = []
             for row in rows:
                 value = dict(row)
@@ -1416,7 +1542,8 @@ class ScienceAuto:
                 value["lastGoodVersion"] = value["last_good_version"]
                 value["updatedAt"] = value["updated_at"]
                 result.append(value)
-            return {"version": VERSION, "candidates": result, "total": len(result), "ecologyWrites": False}
+            next_cursor = _encode_page_cursor(rows[-1]["updated_at"], rows[-1]["candidate_id"]) if has_more and rows else None
+            return {"version": VERSION, "candidates": result, "total": len(result), "nextCursor": next_cursor, "ecologyWrites": False}
         finally:
             db.close()
 
@@ -1725,15 +1852,15 @@ class ScienceAuto:
                 raise ValueError("science auto source fields")
             return self.sources()
         if op == "science_auto_knowledge":
-            allowed = {"op", "speciesId", "kind", "limit"}
+            allowed = {"op", "speciesId", "kind", "limit", "cursor"}
             if not set(command) <= allowed:
                 raise ValueError("science auto knowledge fields")
-            return self.knowledge(species_id=command.get("speciesId"), kind=command.get("kind"), limit=command.get("limit", 128))
+            return self.knowledge(species_id=command.get("speciesId"), kind=command.get("kind"), limit=command.get("limit", 128), cursor=command.get("cursor"))
         if op == "science_auto_candidates":
-            allowed = {"op", "speciesId", "state", "limit"}
+            allowed = {"op", "speciesId", "state", "limit", "cursor"}
             if not set(command) <= allowed:
                 raise ValueError("science auto candidate fields")
-            return self.candidates(species_id=command.get("speciesId"), state=command.get("state"), limit=command.get("limit", 128))
+            return self.candidates(species_id=command.get("speciesId"), state=command.get("state"), limit=command.get("limit", 128), cursor=command.get("cursor"))
         if op == "science_auto_rules":
             if set(command) != {"op"}:
                 raise ValueError("science auto rules fields")

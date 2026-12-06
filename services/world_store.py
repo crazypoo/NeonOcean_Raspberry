@@ -526,10 +526,18 @@ class WorldStore:
         # SQLite attempting lock/journal side files on restricted media.
         with sqlite3.connect(source.as_uri()+"?mode=ro&immutable=1",uri=True) as db:
             shared_world_fence.require_unreserved(db)
-            rows=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC").fetchall()
-            for sid,raw,digest in rows:
-                if len(raw)<=MAX_BYTES and hashlib.sha256(raw).hexdigest()==digest:
-                    data=strict_json(raw)
+            # Restore can run against a large historical database.  Keep only
+            # one candidate payload in memory at a time; the previous
+            # fetchall() multiplied peak memory by the number of snapshots and
+            # made the 512 MiB target needlessly fragile.
+            cursor=db.execute("SELECT id,payload,digest FROM snapshots ORDER BY id DESC")
+            while True:
+                row=cursor.fetchone()
+                if row is None:
+                    break
+                sid,raw,digest=row
+                if isinstance(raw,(bytes,bytearray,memoryview)) and len(raw)<=MAX_BYTES and hashlib.sha256(bytes(raw)).hexdigest()==digest:
+                    data=strict_json(bytes(raw))
                     validate(data)
                     return self.save(data,archive_source=(db,data.get("archiveEpoch"),sid))
         raise ValueError("no valid backup snapshot")

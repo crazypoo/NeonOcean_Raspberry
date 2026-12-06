@@ -17,6 +17,7 @@ import os
 import platform
 import subprocess
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -400,15 +401,79 @@ class ResourceState:
 
 
 class ResourceLeaseManager:
-    """Bounded in-process leases for optional CPU/memory users."""
+    """Bounded leases for optional CPU/memory users.
+
+    When ``store_path`` is supplied, the same bounded lease table is protected
+    by an OS file lock.  This lets the supervisor, BLE process and future
+    LiveView worker share admission without making the ecology process depend
+    on a daemon or a network service.
+    """
 
     PRIORITY = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 
-    def __init__(self, budgets: Mapping[str, int], clock: Callable[[], float] = time.monotonic):
+    def __init__(self, budgets: Mapping[str, int], clock: Callable[[], float] = time.monotonic, store_path: str | Path | None = None):
         self.budgets = {str(k): max(0, int(v)) for k, v in budgets.items()}
         self.clock = clock
         self.leases: dict[str, dict] = {}
         self.counter = 0
+        self.store_path = Path(store_path) if store_path else None
+
+    @contextmanager
+    def _state(self):
+        if self.store_path is None:
+            yield
+            return
+        import fcntl
+        self.store_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        lock_path = self.store_path.with_name(self.store_path.name + ".lock")
+        with lock_path.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self._load_shared()
+            try:
+                yield
+            finally:
+                self._save_shared()
+                fcntl.flock(lock, fcntl.LOCK_UN)
+
+    def _load_shared(self):
+        if self.store_path is None or not self.store_path.exists():
+            return
+        try:
+            raw = self.store_path.read_bytes()
+            if len(raw) > 65536:
+                return
+            value = json.loads(raw)
+            if value.get("schemaVersion") != 1 or not isinstance(value.get("leases"), dict):
+                return
+            leases = {}
+            for token, row in value["leases"].items():
+                if not isinstance(token, str) or not isinstance(row, dict):
+                    continue
+                resource = row.get("resource")
+                amount = row.get("amountKiB")
+                expires = row.get("expiresAt")
+                if resource in self.budgets and type(amount) is int and 0 < amount <= self.budgets[resource] and _finite_number(expires):
+                    leases[token[:64]] = {
+                        "resource": resource, "amountKiB": amount,
+                        "owner": str(row.get("owner", ""))[:64], "priority": str(row.get("priority", "P2")),
+                        "expiresAt": float(expires),
+                    }
+            self.leases = leases
+            self.counter = max(0, min(2**31 - 1, int(value.get("counter", 0))))
+        except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
+            # A corrupt optional lease file must fail closed for optional work;
+            # the in-memory table is reset rather than trusting partial data.
+            self.leases = {}
+
+    def _save_shared(self):
+        if self.store_path is None:
+            return
+        bounded = {
+            "schemaVersion": 1,
+            "counter": self.counter,
+            "leases": {token: dict(row) for token, row in list(self.leases.items())[:256]},
+        }
+        atomic_json(self.store_path, bounded)
 
     def _reap(self, now=None):
         now = self.clock() if now is None else now
@@ -417,41 +482,46 @@ class ResourceLeaseManager:
                 self.leases.pop(token, None)
 
     def used(self, resource: str, now=None) -> int:
-        self._reap(now)
-        return sum(row["amountKiB"] for row in self.leases.values() if row["resource"] == resource)
+        with self._state():
+            self._reap(now)
+            return sum(row["amountKiB"] for row in self.leases.values() if row["resource"] == resource)
 
     def acquire(self, resource: str, amount_kib: int, owner: str, priority: str = "P2", ttl: float = 5.0, now=None) -> str | None:
-        self._reap(now)
-        if resource not in self.budgets or not isinstance(owner, str) or not owner or priority not in self.PRIORITY:
-            return None
-        if type(amount_kib) is not int or amount_kib <= 0 or amount_kib > self.budgets[resource]:
-            return None
-        if type(ttl) not in (int, float) or not math.isfinite(ttl) or not 0 < ttl <= 300:
-            return None
-        current = self.used(resource, now)
-        if current + amount_kib > self.budgets[resource]:
-            return None
-        self.counter += 1
-        token = hashlib.sha256(f"{owner}:{self.counter}:{self.clock()}".encode()).hexdigest()[:24]
-        stamp = self.clock() if now is None else now
-        self.leases[token] = {"resource": resource, "amountKiB": amount_kib, "owner": owner[:64], "priority": priority, "expiresAt": stamp + ttl}
-        return token
+        with self._state():
+            self._reap(now)
+            if resource not in self.budgets or not isinstance(owner, str) or not owner or priority not in self.PRIORITY:
+                return None
+            if type(amount_kib) is not int or amount_kib <= 0 or amount_kib > self.budgets[resource]:
+                return None
+            if type(ttl) not in (int, float) or not math.isfinite(ttl) or not 0 < ttl <= 300:
+                return None
+            current = sum(row["amountKiB"] for row in self.leases.values() if row["resource"] == resource)
+            if current + amount_kib > self.budgets[resource]:
+                return None
+            self.counter += 1
+            token = hashlib.sha256(f"{owner}:{self.counter}:{self.clock()}".encode()).hexdigest()[:24]
+            stamp = self.clock() if now is None else now
+            self.leases[token] = {"resource": resource, "amountKiB": amount_kib, "owner": owner[:64], "priority": priority, "expiresAt": stamp + ttl}
+            return token
 
     def renew(self, token: str, ttl: float = 5.0, now=None) -> bool:
-        self._reap(now)
-        row = self.leases.get(token)
-        if row is None or type(ttl) not in (int, float) or not 0 < ttl <= 300:
-            return False
-        stamp = self.clock() if now is None else now
-        row["expiresAt"] = stamp + ttl
-        return True
+        with self._state():
+            self._reap(now)
+            row = self.leases.get(token)
+            if row is None or type(ttl) not in (int, float) or not 0 < ttl <= 300:
+                return False
+            stamp = self.clock() if now is None else now
+            row["expiresAt"] = stamp + ttl
+            return True
 
     def release(self, token: str) -> bool:
-        return self.leases.pop(token, None) is not None
+        with self._state():
+            return self.leases.pop(token, None) is not None
 
     def snapshot(self, now=None) -> dict:
-        self._reap(now)
-        return {"budgetsKiB": dict(self.budgets), "usedKiB": {key: self.used(key, now) for key in self.budgets}, "leases": len(self.leases)}
+        with self._state():
+            self._reap(now)
+            return {"budgetsKiB": dict(self.budgets), "usedKiB": {key: sum(row["amountKiB"] for row in self.leases.values() if row["resource"] == key) for key in self.budgets}, "leases": len(self.leases)}
 
 
 class ResourceCoordinator:
@@ -464,7 +534,7 @@ class ResourceCoordinator:
         self.selection = apply_profile(self.env)
         self.profile = PROFILES[self.selection["profile"]]
         self.state = ResourceState(clock=clock)
-        self.leases = ResourceLeaseManager(self.profile.budgets_kib, clock=time.monotonic)
+        self.leases = ResourceLeaseManager(self.profile.budgets_kib, clock=time.monotonic, store_path=(self.runtime / "resource-leases-v1.json") if self.runtime else None)
         self.probe = probe or probe_hardware
         self.last = {}
         self.samples = 0
