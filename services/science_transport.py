@@ -162,6 +162,9 @@ class ScienceTransportServer:
         self._rate_lock = threading.Lock()
         self._rate: dict[str, list[float]] = {}
         self._publisher: subprocess.Popen[bytes] | None = None
+        self._publisher_lock = threading.Lock()
+        self._advertised_mode: str | None = None
+        self._advertise_requested = bool(advertise)
         self._closed = False
         self.cert_dir = self.root / "science-transport"
         self.cert_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -209,6 +212,9 @@ class ScienceTransportServer:
                 try:
                     if self.path not in ("/v1/science/manifest", "/v1/science/chunk"):
                         self._error(404, "science_transport_endpoint")
+                        return
+                    if not owner.serving_enabled():
+                        self._error(503, "science_transport_offline")
                         return
                     self._authorized()
                     body = _read_body(self)
@@ -271,18 +277,79 @@ class ScienceTransportServer:
             raise ScienceTransportError("science transport certificate generation")
         self.key_path.chmod(0o600)
 
-    def _publish(self) -> None:
-        if shutil.which("avahi-publish-service") is None:
-            return
+    def _mesh_mode(self) -> str | None:
         try:
-            node = self.mesh.read()["nodeId"]
-            self._publisher = subprocess.Popen(
-                ["avahi-publish-service", "NeonScience-" + node[:12], SERVICE, str(self.port), "v=1", "node=" + node, "fp=" + self.certificateDigest, "token=" + self.token],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except (OSError, ValueError, subprocess.SubprocessError):
+            if not self.mesh.enabled:
+                return None
+            mode = self.mesh.read().get("mode")
+            return mode if mode != "offline" else None
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def _retire_publisher(self) -> None:
+        with self._publisher_lock:
+            publisher = self._publisher
             self._publisher = None
+            self._advertised_mode = None
+            if publisher is None:
+                return
+            try:
+                publisher.terminate()
+                publisher.wait(timeout=1)
+            except (OSError, subprocess.SubprocessError):
+                try:
+                    publisher.kill()
+                except OSError:
+                    pass
+
+    def _publish(self) -> None:
+        mode = self._mesh_mode()
+        if mode is None or shutil.which("avahi-publish-service") is None:
+            self._retire_publisher()
+            return
+        with self._publisher_lock:
+            if self._publisher is not None and self._publisher.poll() is None and self._advertised_mode == mode:
+                return
+            old = self._publisher
+            self._publisher = None
+            self._advertised_mode = None
+            if old is not None:
+                try:
+                    old.terminate()
+                    old.wait(timeout=1)
+                except (OSError, subprocess.SubprocessError):
+                    try:
+                        old.kill()
+                    except OSError:
+                        pass
+            try:
+                node = self.mesh.read()["nodeId"]
+                self._publisher = subprocess.Popen(
+                    ["avahi-publish-service", "NeonScience-" + node[:12], SERVICE, str(self.port), "v=1", "node=" + node, "fp=" + self.certificateDigest, "token=" + self.token],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                self._advertised_mode = mode
+            except (OSError, ValueError, subprocess.SubprocessError):
+                self._publisher = None
+                self._advertised_mode = None
+
+    def serving_enabled(self) -> bool:
+        """Reflect the live MESH mode on every request, not just startup.
+
+        Switching the aquarium to offline mode therefore retires content
+        service immediately even when the transport thread is still draining
+        an existing socket.  The ecology store remains entirely local.
+        """
+        mode = self._mesh_mode()
+        if mode is None:
+            # Retire mDNS as well as the HTTP content gate. Otherwise an
+            # offline node remains discoverable until the process exits.
+            self._retire_publisher()
+            return False
+        if not self._closed and self._advertise_requested:
+            self._publish()
+        return True
 
     def _rate_ok(self, address: str) -> bool:
         now = time.monotonic()
@@ -306,6 +373,10 @@ class ScienceTransportServer:
                 return None
             if not self.mesh._cache_matches(content_hash):  # bounded local digest verification
                 return None
+            # Serving a manifest/chunk is a real cache access.  Failure to
+            # update the best-effort timestamp must not turn valid signed
+            # content into an unavailable response.
+            self.mesh.touch_cached(content_hash)
             path = self.mesh.cache_root / content_hash
             size = path.stat().st_size
             if not 0 < size <= MAX_PACK:
@@ -329,6 +400,8 @@ class ScienceTransportServer:
             return 0
 
     def manifest(self, hashes: list[Any]) -> dict[str, Any]:
+        if not self.serving_enabled():
+            raise ScienceTransportError("science transport offline")
         if not isinstance(hashes, list) or len(hashes) > MAX_MANIFEST:
             raise ScienceTransportError("science transport manifest hashes")
         requested = [_hex(value, "science transport content hash") for value in hashes]
@@ -344,6 +417,8 @@ class ScienceTransportServer:
         return {"version": SCHEMA_VERSION, "nodeId": state["nodeId"], "entries": entries, "maxChunk": MAX_CHUNK, "ecologyWrites": False}
 
     def chunk(self, content_hash: str, offset: int, length: int) -> tuple[bytes, int]:
+        if not self.serving_enabled():
+            raise ScienceTransportError("science transport offline")
         if type(offset) is not int or type(length) is not int or offset < 0 or not 0 < length <= MAX_CHUNK:
             raise ScienceTransportError("science transport chunk range")
         entry = self._entry(content_hash)
@@ -361,22 +436,18 @@ class ScienceTransportServer:
         return payload, total
 
     def peer(self) -> dict[str, Any]:
-        return {"version": SCHEMA_VERSION, "service": SERVICE, "address": self.server.server_address[0], "port": self.port, "certificateDigest": self.certificateDigest, "token": self.token, "ecologyWrites": False}
+        node_id = None
+        try:
+            node_id = self.mesh.read().get("nodeId")
+        except (OSError, ValueError, TypeError):
+            pass
+        return {"version": SCHEMA_VERSION, "service": SERVICE, "address": self.server.server_address[0], "port": self.port, "nodeId": node_id, "certificateDigest": self.certificateDigest, "token": self.token, "ecologyWrites": False}
 
     def close(self) -> None:
         if self._closed:
             return
         self._closed = True
-        if self._publisher is not None:
-            try:
-                self._publisher.terminate()
-                self._publisher.wait(timeout=2)
-            except (OSError, subprocess.SubprocessError):
-                try:
-                    self._publisher.kill()
-                except OSError:
-                    pass
-            self._publisher = None
+        self._retire_publisher()
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=2)
@@ -521,7 +592,7 @@ class ScienceTransportClient:
                     connection.request("POST", "/v1/science/chunk", body=payload, headers={"Authorization": "Bearer " + self.token, "Content-Type": "application/json", "Content-Length": str(len(payload))})
                     response = connection.getresponse()
                     chunk = response.read(MAX_CHUNK + 1)
-                    if response.status != 200 or len(chunk) != length or len(chunk) > MAX_CHUNK:
+                    if response.status != 200 or len(chunk) != length or len(chunk) > MAX_CHUNK or response.getheader("X-NeonOcean-Content-Hash") != content_hash or response.getheader("X-NeonOcean-Content-Bytes") != str(total):
                         raise ScienceTransportError("science transport chunk response")
                 finally:
                     connection.close()
@@ -534,6 +605,12 @@ class ScienceTransportClient:
             while block := source.read(1024 * 1024):
                 digest.update(block)
         if digest.hexdigest() != content_hash:
+            # A damaged prefix cannot be repaired by appending another range;
+            # discard it so the next bounded retry starts from offset zero.
+            try:
+                pending.unlink()
+            except OSError:
+                pass
             raise ScienceTransportError("science transport content digest")
         os.replace(pending, destination)
         return {"version": SCHEMA_VERSION, "path": str(destination), "hash": content_hash, "bytes": total, "sequence": int(entry.get("sequence", 0)), "ecologyWrites": False}

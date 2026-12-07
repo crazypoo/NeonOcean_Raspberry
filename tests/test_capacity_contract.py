@@ -1,7 +1,9 @@
 import json
+import os
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 from services import capacity_contract as capacity
 
 class CapacityContractTests(unittest.TestCase):
@@ -31,3 +33,30 @@ class CapacityContractTests(unittest.TestCase):
         for n in (100,200,300,500,1000):
             self.assertEqual(json.loads(json.dumps({"nativeExplorationMax":n}))["nativeExplorationMax"],n)
         self.assertEqual(capacity.RELEASE_RESIDENTS,100)
+
+    def test_explicit_scale_profiles_are_bounded_and_opt_in(self):
+        self.assertEqual(capacity.runtime_limit(100),100)
+        self.assertEqual(capacity.runtime_limit(200),220)
+        self.assertEqual(capacity.runtime_limit(300),320)
+        self.assertEqual(capacity.runtime_limit(500),520)
+        self.assertEqual(capacity.runtime_limit(1000),1000)
+        self.assertEqual(capacity.runtime_limit(240),100)
+        self.assertEqual(capacity.available(200,0,200,capacity.runtime_limit(200)),20)
+        self.assertTrue(capacity.admits(219,0,219,limit=capacity.runtime_limit(200)))
+        self.assertFalse(capacity.admits(220,0,220,limit=capacity.runtime_limit(200)))
+
+    def test_environment_profile_flows_into_default_admission(self):
+        with patch.dict(os.environ, {"NEONOCEAN_SCALE_POPULATION": "200"}):
+            self.assertEqual(capacity.available(219, 0, 219), 1)
+            self.assertTrue(capacity.admits(219, 0, 219))
+            self.assertFalse(capacity.admits(220, 0, 220))
+
+    def test_world_snapshot_profile_overrides_process_default(self):
+        snapshot = {"bootstrap": {"config": {"worldCapacity": 200}}}
+        with patch.dict(os.environ, {"NEONOCEAN_SCALE_POPULATION": "100"}):
+            self.assertEqual(capacity.world_limit(snapshot), 220)
+            self.assertEqual(capacity.world_limit({"bootstrap": {"runtimeCapacity": 300}}), 320)
+        with self.assertRaisesRegex(ValueError, "world capacity profile"):
+            capacity.world_limit({"bootstrap": {"config": {"worldCapacity": 240}}})
+        with self.assertRaisesRegex(ValueError, "world capacity mismatch"):
+            capacity.world_limit({"bootstrap": {"config": {"worldCapacity": 200}, "runtimeCapacity": 300}})

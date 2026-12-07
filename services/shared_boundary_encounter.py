@@ -192,10 +192,11 @@ def breeding_target(source,target,actor_uid,repo,*,side,now=None,required=None):
     if species not in THERMAL or actor.get("sex")!="male": return None
     ap=point(actor["pos"])
     if (side=="left" and ap[0]<1165) or (side=="right" and ap[0]>115): return None
-    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in dst["life"]["pairs"]+dst["life"]["broods"])
+    world_limit=capacity.world_limit(dst)
+    reserved=sum(runtime.whole(p["count"],1,world_limit) for p in dst["life"]["pairs"]+dst["life"]["broods"])
     # Leave room for one arriving resident and at least one child. Native
     # birth reservations still have the last word on actual brood size.
-    if not capacity.admits(len(dst["world"]["creatures"]),reserved,len(dst["life"]["lineage"]),amount=2): return None
+    if not capacity.admits(len(dst["world"]["creatures"]),reserved,len(dst["life"]["lineage"]),amount=2,limit=world_limit): return None
     if not eligibility.preview(source,target,actor_uid,repo,now)["candidate"]: return None
     options=[]
     claimed=pending_mate_claims(dst)
@@ -250,8 +251,9 @@ def breeding_receiver_ready(snapshot,offer,repo,now=None):
         return False
     if any(c["uuid"]==offer["subject"] for c in d["world"]["creatures"]) or offer["subject"] in life["lineage"]:
         return False
-    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
-    return capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),amount=2)
+    world_limit=capacity.world_limit(d)
+    reserved=sum(runtime.whole(p["count"],1,world_limit) for p in life["pairs"]+life["broods"])
+    return capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),amount=2,limit=world_limit)
 
 
 # Signed encounter intent is a preference after a real ownership handoff.
@@ -519,8 +521,9 @@ def arrival_rendezvous(data,offer,actor,repo=None):
                 return None
         if any(uid in p.get("parents",[]) or uid in (p.get("a"),p.get("b"),p.get("carrier")) for p in life["pairs"]+life["broods"]):
             return None
-        reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
-        if not capacity.admits(len(world["creatures"]),reserved,len(life["lineage"]),amount=2):
+        world_limit=capacity.world_limit(data)
+        reserved=sum(runtime.whole(p["count"],1,world_limit) for p in life["pairs"]+life["broods"])
+        if not capacity.admits(len(world["creatures"]),reserved,len(life["lineage"]),amount=2,limit=world_limit):
             return None
         clock=life["clock"]
     return {"version":1,"kind":kind,"target":uid,"request":offer["id"],"until":float(clock)+30.0}

@@ -12,6 +12,7 @@ from pathlib import Path
 # Only scalar telemetry is exported, never raw health, identifiers, paths,
 # credentials, user names or arbitrary strings.
 HEALTH_NUMERIC=("fps","population","memoryBytes","memoryAvailableKiB","memoryTotalKiB","memorySwapUsedKiB","temperatureTenths","thermalLevel","memoryLevel","resourceLevel","throttled","lifeClock","tickMs","ecologyMs","lifeMs","drawCpuMs","simFrameMs","saveDurationMs","saveErrors","droppedSimSeconds","droppedFrameSeconds","droppedWorkerSeconds","uninitializedSeconds","completedSimSteps","simDebtSeconds","internalScale","atlasPages","spriteCache","drawCalls","savedAt","nativeBatchCalls","nativeScalarCalls","saveCaptureMs","saveJsonWriteMs","saveStoreInvokeMs","omittedVisualEvents","snapshotPublishMs","cacheBuildMs")
+RUNTIME_TASKS=frozenset(("v2_delivery","shared","universe","notify","mesh","science","thermal","display","migration"))
 def safe_display(value):
     if not isinstance(value,dict) or value.get("version")!=1:
         return {}
@@ -74,6 +75,82 @@ def safe_health(path,now=None):
     except (OSError,ValueError,TypeError,OverflowError):
         return {}
 
+def safe_coordinator(path):
+    """Return a bounded scheduler projection without leaking task details.
+
+    The coordinator file is a local control-plane artifact.  Diagnostics may
+    expose aggregate state for support tooling, but must not publish arbitrary
+    task names, exception strings, paths, identifiers or scheduler internals.
+    """
+    try:
+        with Path(path).open("rb") as f:
+            raw=f.read(65537)
+        if len(raw)>65536:
+            return {}
+        value=json.loads(raw)
+        if not isinstance(value,dict) or value.get("schemaVersion")!=1:
+            return {}
+        scheduler=value.get("scheduler")
+        if not isinstance(scheduler,dict) or scheduler.get("schemaVersion")!=1:
+            return {}
+        tasks=scheduler.get("tasks")
+        if not isinstance(tasks,(dict,list)):
+            return {}
+        result_tasks={}
+        error_total=0
+        next_delay=None
+        if isinstance(tasks,dict):
+            entries=list(tasks.items())[:64]
+        else:
+            entries=[]
+            for entry in tasks[:64]:
+                if isinstance(entry,dict):
+                    entries.append((entry.get("name"),entry))
+        for name,entry in entries:
+            if not isinstance(name,str) or name not in RUNTIME_TASKS or not isinstance(entry,dict):
+                continue
+            state=entry.get("state")
+            if state is None:
+                # RuntimeCoordinator's native snapshot uses a compact task
+                # row (running/dueIn/failures) rather than a state string.
+                running=entry.get("running")
+                failures=entry.get("failures")
+                last_error=entry.get("lastError")
+                if type(running) is not bool:
+                    continue
+                if running:
+                    state="running"
+                elif type(failures) is int and failures>0 and last_error is not None:
+                    state="failed"
+                elif type(entry.get("dueIn")) in (int,float) and float(entry["dueIn"])>0:
+                    state="waiting"
+                else:
+                    state="idle"
+            if state not in ("idle","running","waiting","deferred","failed"):
+                continue
+            item={"state":state}
+            failures=entry.get("failures")
+            if type(failures) is int and 0<failures<=16:
+                item["failures"]=failures
+                error_total+=failures
+            due=entry.get("dueIn")
+            if type(due) in (int,float) and math.isfinite(due):
+                due=max(-86400.0,min(86400.0,float(due)))
+                item["dueIn"]=due
+                next_delay=due if next_delay is None else min(next_delay,due)
+            result_tasks[name]=item
+        errors=value.get("errors")
+        if isinstance(errors,dict):
+            total=errors.get("total")
+            if type(total) is int and 0<=total<=2147483647:
+                error_total=max(error_total,total)
+        result={"schemaVersion":1,"tasks":result_tasks,"taskCount":len(result_tasks),"errorTotal":error_total}
+        if next_delay is not None:
+            result["nextDelay"]=next_delay
+        return result
+    except (OSError,ValueError,TypeError,OverflowError):
+        return {}
+
 def fingerprints():
     data=Path(__file__).resolve().parents[1]/"godot"/"data"
     result={}
@@ -110,6 +187,9 @@ def collect():
         status=read_status(Path(runtime)/"resource-v1.json")
         if status:
             result["resource"]=status
+        coordinator=safe_coordinator(Path(runtime)/"coordinator-v1.json")
+        if coordinator:
+            result["runtimeCoordinator"]=coordinator
     # Science automation is a bounded sidecar projection.  Keep its status
     # visible so an empty source list can be distinguished from offline,
     # policy-blocked or resource-deferred acquisition without exposing

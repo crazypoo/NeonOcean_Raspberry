@@ -47,7 +47,7 @@ inline bool capture_death_transaction(VitalState &v,MaterialState &m,IdentityTra
     const std::array<double,17> &expected,const std::vector<CaptureDonor> &donors,
     int stock_slot,double stock_opening,double requested,bool environment,int detritus_count,
     double nutrients,int carcass_layer,int mineral_layer,CaptureReceipt &receipt,int remote_members=0){
-    if(donors.empty()||donors.size()>size_t(release_residents)||!m.ready||m.values!=expected||
+    if(donors.empty()||donors.size()>size_t(runtime_limit())||!m.ready||m.values!=expected||
        !identity.members_ready||!identity.members.count(id)||!std::isfinite(requested)||requested<0||
        stock_slot< -1||stock_slot>=StockState::size||!VitalState::valid_phys(before)||
        (environment&&(!water.ready||water.total!=nutrients)))return false;

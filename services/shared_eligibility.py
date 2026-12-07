@@ -109,8 +109,9 @@ def preview(source,target,uid,repo,now=None,*,returning=False,extended=False):
     tombstone=dst["life"]["lineage"].get(uid)
     if any(c["uuid"]==uid for c in dst["world"]["creatures"]) or (tombstone is not None and not (returning and tombstone.get("removed_at") is not None and tombstone.get("death_at") is None and not tombstone.get("children"))):
         reasons.append("destination_identity_conflict")
-    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in dst["life"]["pairs"]+dst["life"]["broods"])
-    if not capacity.admits(len(dst["world"]["creatures"]),reserved,len(dst["life"]["lineage"])):
+    world_limit=capacity.world_limit(dst)
+    reserved=sum(runtime.whole(p["count"],1,world_limit) for p in dst["life"]["pairs"]+dst["life"]["broods"])
+    if not capacity.admits(len(dst["world"]["creatures"]),reserved,len(dst["life"]["lineage"]),limit=world_limit):
         reasons.append("destination_capacity")
     if int(dst["world"]["next_id"])>=2147483646:
         reasons.append("destination_id_exhausted")
@@ -250,8 +251,9 @@ def offspring_preview(source,target,source_uid,target_uid,repo,*,source_owner,ta
     reasons=[]
     if any(child in d["life"]["lineage"] or any(c["uuid"]==child for c in d["world"]["creatures"]) for d in (a,b)):
         reasons.append("offspring_identity_conflict")
-    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in home["life"]["pairs"]+home["life"]["broods"])
-    if not capacity.admits(len(home["world"]["creatures"]),reserved,len(home["life"]["lineage"])):
+    world_limit=capacity.world_limit(home)
+    reserved=sum(runtime.whole(p["count"],1,world_limit) for p in home["life"]["pairs"]+home["life"]["broods"])
+    if not capacity.admits(len(home["world"]["creatures"]),reserved,len(home["life"]["lineage"]),limit=world_limit):
         reasons.append("maternal_capacity")
     if int(home["world"]["next_id"])>=2147483646 or int(home["world"].get("population_revision",0))>=2147483646:
         reasons.append("maternal_revision_exhausted")

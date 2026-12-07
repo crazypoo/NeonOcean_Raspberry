@@ -5,6 +5,7 @@ const Catalog=preload("res://core/ocean_catalog.gd")
 const Founders=preload("res://core/scale_founders.gd")
 const Capacity=preload("res://core/capacity_contract.gd")
 const STARTERS=["pacific_reef","atlantic_reef","indian_reef","indian_seagrass","pacific_kelp","atlantic_shelf","pacific_deep","atlantic_deep","indian_deep","arctic_ice","arctic_shelf","southern_ice","southern_shelf","southern_open","arctic_deep"]
+const INITIAL_BIRTH_RESERVE:=20
 
 static func whole(v: Variant,low: int,high: int) -> bool:
 	return (v is int or v is float) and is_finite(float(v)) and v==floor(float(v)) and v>=low and v<=high
@@ -46,18 +47,21 @@ static func generate_uncommitted(sim,scenes,record:Dictionary) -> bool:
 	if c.has("ventField") and (c.ventField!=true or c.mode!="natural" or b.get("runtime",{}).get("ventFieldAvailable",false)!=true):
 		return false
 	var defs: Dictionary=sim.population_definitions()
+	var runtime_limit:int=sim.runtime_capacity_limit
 	var seed: Dictionary=b.seedPopulation.duplicate(true)
 	var expected:int=int(b.seedCapacity)
 	if c.get("ventField",false)==true:
 		seed["tube_worm"]=3
 		expected+=3
-	if c.has("worldCapacity") and (not c.has("initialCount") or not whole(c.worldCapacity,Capacity.RELEASE_RESIDENTS,Capacity.RELEASE_RESIDENTS)):
-		return false
+	if c.has("worldCapacity"):
+		if not c.has("initialCount") or not whole(c.worldCapacity,Capacity.RELEASE_RESIDENTS,Capacity.NATIVE_EXPLORATION_MAX) or not Capacity.is_supported_profile(int(c.worldCapacity)):
+			return false
+		runtime_limit=Capacity.runtime_limit(int(c.worldCapacity))
 	if c.has("initialCount"):
 		if not whole(c.initialCount,1,Capacity.NATIVE_EXPLORATION_MAX):
 			return false
 		expected=int(c.initialCount)
-		seed=Founders.plan(seed,expected)
+		seed=Founders.plan(seed,expected,int(c.worldCapacity) if c.has("worldCapacity") else -1)
 		if seed.is_empty():
 			return false
 	var total:=0
@@ -70,9 +74,19 @@ static func generate_uncommitted(sim,scenes,record:Dictionary) -> bool:
 		if temp<float(thermal[3]) or temp>float(thermal[4]) or (not b.runtime.surfaceAccess and sim.ecology.habitat.Behavior.BREATHERS.has(spec.shape)):
 			return false
 		total+=int(seed[sid])
-	if total<1 or total>80 or total!=expected:
+	if total<1 or total>runtime_limit-INITIAL_BIRTH_RESERVE or total!=expected:
+		return false
+	# Bind the requested world profile only after the request has passed all
+	# shape, catalog, and founder checks. The process environment is the
+	# default; a persisted worldCapacity is the authoritative per-world ceiling.
+	if not sim.native_motion.bind_runtime_limit(runtime_limit):
 		return false
 	sim.bootstrap_config=record.duplicate(true)
+	sim.runtime_capacity_limit=runtime_limit
+	# Persist the effective profile even when the request used the launch
+	# default. A world restored on another Pi must not silently fall back to
+	# that machine's environment profile.
+	sim.bootstrap_config["runtimeCapacity"]=int(c.worldCapacity) if c.has("worldCapacity") else Capacity.profile_population()
 	sim.bootstrap_config.seedSpecies=seed.keys()
 	sim.bootstrap_config.initialCount=total
 	if not sim.ecology.habitat.configure(str(c.biomeId)):

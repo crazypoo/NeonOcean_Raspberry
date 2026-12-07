@@ -56,7 +56,7 @@ func accrue(seconds:float,eligible:bool) -> void:
 	if status!="ready" or not eligible:
 		paused_seconds+=seconds
 	else:
-		var next:=debt+seconds
+		var next:float=debt+seconds
 		debt=minf(next,2.0)
 		paused_seconds+=maxf(0.0,next-debt)
 

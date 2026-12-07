@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import math
 import re
+import threading
 import time
 from typing import Any, Callable, Mapping
 
@@ -58,6 +59,7 @@ class DueScheduler:
     def __init__(self, clock: Callable[[], float] = time.monotonic, *, max_tasks: int = MAX_TASKS):
         self.clock = clock
         self.max_tasks = max(1, min(int(max_tasks), MAX_TASKS))
+        self._lock = threading.RLock()
         self._tasks: dict[str, _Task] = {}
         self._order: list[str] = []
         self._cursor = 0
@@ -68,129 +70,139 @@ class DueScheduler:
             raise ValueError("runtime task interval")
         if type(priority) is not int or not -32 <= priority <= 32:
             raise ValueError("runtime task priority")
-        if name not in self._tasks and len(self._tasks) >= self.max_tasks:
-            raise ValueError("runtime task capacity")
         now = self.clock() if start_at is None else start_at
         if not _finite(now):
             raise ValueError("runtime task start")
-        old = self._tasks.get(name)
-        self._tasks[name] = _Task(name, float(interval), priority, float(now),
-                                   old.failures if old else 0,
-                                   old.running if old else False,
-                                   old.last_error if old else None,
-                                   old.last_run if old else None)
-        if old is None:
-            self._order.append(name)
+        with self._lock:
+            if name not in self._tasks and len(self._tasks) >= self.max_tasks:
+                raise ValueError("runtime task capacity")
+            old = self._tasks.get(name)
+            self._tasks[name] = _Task(name, float(interval), priority, float(now),
+                                       old.failures if old else 0,
+                                       old.running if old else False,
+                                       old.last_error if old else None,
+                                       old.last_run if old else None)
+            if old is None:
+                self._order.append(name)
 
     def unregister(self, name: str) -> bool:
-        if name not in self._tasks:
-            return False
-        del self._tasks[name]
-        self._order = [item for item in self._order if item != name]
-        self._cursor = min(self._cursor, len(self._order)) if self._order else 0
-        return True
+        with self._lock:
+            if name not in self._tasks:
+                return False
+            del self._tasks[name]
+            self._order = [item for item in self._order if item != name]
+            self._cursor = min(self._cursor, len(self._order)) if self._order else 0
+            return True
 
     def due(self, now: float | None = None, *, limit: int = 8) -> list[str]:
         now = self.clock() if now is None else now
         if not _finite(now) or type(limit) is not int or not 1 <= limit <= self.max_tasks:
             raise ValueError("runtime due request")
-        ready = [task for task in self._tasks.values() if not task.running and task.next_due <= now]
-        if not ready:
-            return []
-        # Stable priority and due order, with a rotating tie-breaker.
-        positions = {name: (index - self._cursor) % max(1, len(self._order)) for index, name in enumerate(self._order)}
-        ready.sort(key=lambda task: (task.priority, task.next_due, positions.get(task.name, 0)))
-        selected = [task.name for task in ready[:limit]]
-        for name in selected:
-            self._tasks[name].running = True
-        if self._order:
-            self._cursor = (self._cursor + len(selected)) % len(self._order)
-        return selected
+        with self._lock:
+            ready = [task for task in self._tasks.values() if not task.running and task.next_due <= now]
+            if not ready:
+                return []
+            # Stable priority and due order, with a rotating tie-breaker.
+            positions = {name: (index - self._cursor) % max(1, len(self._order)) for index, name in enumerate(self._order)}
+            ready.sort(key=lambda task: (task.priority, task.next_due, positions.get(task.name, 0)))
+            selected = [task.name for task in ready[:limit]]
+            for name in selected:
+                self._tasks[name].running = True
+            if self._order:
+                self._cursor = (self._cursor + len(selected)) % len(self._order)
+            return selected
 
     def claim(self, name: str, now: float | None = None) -> bool:
         """Claim one due task for callers that interleave independent work."""
-        task = self._tasks.get(name)
-        if task is None:
-            raise KeyError(name)
-        now = self.clock() if now is None else now
-        if not _finite(now):
-            raise ValueError("runtime due timestamp")
-        if task.running or task.next_due > now:
-            return False
-        task.running = True
-        return True
+        with self._lock:
+            task = self._tasks.get(name)
+            if task is None:
+                raise KeyError(name)
+            now = self.clock() if now is None else now
+            if not _finite(now):
+                raise ValueError("runtime due timestamp")
+            if task.running or task.next_due > now:
+                return False
+            task.running = True
+            return True
 
     def reserve(self, name: str, now: float | None = None) -> bool:
         """Reserve a periodic task when the caller does not need a completion callback."""
-        task = self._tasks.get(name)
-        if task is None:
-            raise KeyError(name)
-        now = self.clock() if now is None else now
-        if not _finite(now):
-            raise ValueError("runtime due timestamp")
-        if task.running or task.next_due > now:
-            return False
-        task.running = False
-        task.last_run = float(now)
-        task.next_due = float(now) + task.interval
-        return True
-
-    def success(self, name: str, now: float | None = None) -> None:
-        task = self._tasks.get(name)
-        if task is None:
-            raise KeyError(name)
-        now = self.clock() if now is None else now
-        if not _finite(now):
-            raise ValueError("runtime task timestamp")
-        task.running = False
-        task.failures = 0
-        task.last_error = None
-        task.last_run = float(now)
-        task.next_due = float(now) + task.interval
-
-    def failure(self, name: str, code: str, now: float | None = None) -> float:
-        task = self._tasks.get(name)
-        if task is None:
-            raise KeyError(name)
-        code = _bounded_text(code, "error code", 96)
-        now = self.clock() if now is None else now
-        if not _finite(now):
-            raise ValueError("runtime task timestamp")
-        task.running = False
-        task.failures = min(16, task.failures + 1)
-        task.last_error = code
-        task.last_run = float(now)
-        delay = min(max(task.interval, 0.25) * (2 ** min(task.failures, 6)), 3600.0)
-        task.next_due = float(now) + delay
-        return delay
-
-    def cancel(self, name: str) -> bool:
-        task = self._tasks.get(name)
-        if task is None:
-            return False
-        task.running = False
-        return True
-
-    def next_delay(self, now: float | None = None) -> float | None:
-        now = self.clock() if now is None else now
-        pending = [task.next_due for task in self._tasks.values() if not task.running]
-        if not pending:
-            return None
-        return max(0.0, min(pending) - now)
-
-    def snapshot(self, now: float | None = None) -> dict[str, Any]:
-        now = self.clock() if now is None else now
-        rows = []
-        for name in self._order[: self.max_tasks]:
+        with self._lock:
             task = self._tasks.get(name)
             if task is None:
-                continue
-            rows.append({
-                "name": task.name, "interval": task.interval, "priority": task.priority,
-                "dueIn": round(task.next_due - now, 3), "running": task.running,
-                "failures": task.failures, "lastError": task.last_error, "lastRun": task.last_run,
-            })
-        return {"schemaVersion": SCHEMA_VERSION, "tasks": rows, "nextDelay": self.next_delay(now)}
+                raise KeyError(name)
+            now = self.clock() if now is None else now
+            if not _finite(now):
+                raise ValueError("runtime due timestamp")
+            if task.running or task.next_due > now:
+                return False
+            task.running = False
+            task.last_run = float(now)
+            task.next_due = float(now) + task.interval
+            return True
+
+    def success(self, name: str, now: float | None = None) -> None:
+        with self._lock:
+            task = self._tasks.get(name)
+            if task is None:
+                raise KeyError(name)
+            now = self.clock() if now is None else now
+            if not _finite(now):
+                raise ValueError("runtime task timestamp")
+            task.running = False
+            task.failures = 0
+            task.last_error = None
+            task.last_run = float(now)
+            task.next_due = float(now) + task.interval
+
+    def failure(self, name: str, code: str, now: float | None = None) -> float:
+        code = _bounded_text(code, "error code", 96)
+        with self._lock:
+            task = self._tasks.get(name)
+            if task is None:
+                raise KeyError(name)
+            now = self.clock() if now is None else now
+            if not _finite(now):
+                raise ValueError("runtime task timestamp")
+            task.running = False
+            task.failures = min(16, task.failures + 1)
+            task.last_error = code
+            task.last_run = float(now)
+            delay = min(max(task.interval, 0.25) * (2 ** min(task.failures, 6)), 3600.0)
+            task.next_due = float(now) + delay
+            return delay
+
+    def cancel(self, name: str) -> bool:
+        with self._lock:
+            task = self._tasks.get(name)
+            if task is None:
+                return False
+            task.running = False
+            return True
+
+    def next_delay(self, now: float | None = None) -> float | None:
+        with self._lock:
+            now = self.clock() if now is None else now
+            pending = [task.next_due for task in self._tasks.values() if not task.running]
+            if not pending:
+                return None
+            return max(0.0, min(pending) - now)
+
+    def snapshot(self, now: float | None = None) -> dict[str, Any]:
+        with self._lock:
+            now = self.clock() if now is None else now
+            rows = []
+            for name in self._order[: self.max_tasks]:
+                task = self._tasks.get(name)
+                if task is None:
+                    continue
+                rows.append({
+                    "name": task.name, "interval": task.interval, "priority": task.priority,
+                    "dueIn": round(task.next_due - now, 3), "running": task.running,
+                    "failures": task.failures, "lastError": task.last_error, "lastRun": task.last_run,
+                })
+            return {"schemaVersion": SCHEMA_VERSION, "tasks": rows, "nextDelay": self.next_delay(now)}
 
 
 class ErrorReporter:
@@ -199,6 +211,7 @@ class ErrorReporter:
     def __init__(self, clock: Callable[[], float] = time.time, *, max_errors: int = MAX_ERRORS):
         self.clock = clock
         self.max_errors = max(1, min(int(max_errors), MAX_ERRORS))
+        self._lock = threading.RLock()
         self._rows: dict[tuple[str, str], dict[str, Any]] = {}
         self._total = 0
 
@@ -208,24 +221,26 @@ class ErrorReporter:
         now = self.clock() if now is None else now
         if not _finite(now):
             raise ValueError("runtime error timestamp")
-        self._total = min(2**31 - 1, self._total + 1)
-        key = (scope, code)
-        row = self._rows.get(key)
-        bounded = None if detail is None else str(detail).replace("\n", " ")[:MAX_TEXT]
-        if row is None:
-            if len(self._rows) >= self.max_errors:
-                oldest = min(self._rows, key=lambda candidate: self._rows[candidate]["lastAt"])
-                self._rows.pop(oldest, None)
-            self._rows[key] = {"scope": scope, "code": code, "count": 1, "firstAt": float(now), "lastAt": float(now), "detail": bounded}
-        else:
-            row["count"] = min(2**31 - 1, int(row["count"]) + 1)
-            row["lastAt"] = float(now)
-            if bounded:
-                row["detail"] = bounded
+        with self._lock:
+            self._total = min(2**31 - 1, self._total + 1)
+            key = (scope, code)
+            row = self._rows.get(key)
+            bounded = None if detail is None else str(detail).replace("\n", " ")[:MAX_TEXT]
+            if row is None:
+                if len(self._rows) >= self.max_errors:
+                    oldest = min(self._rows, key=lambda candidate: self._rows[candidate]["lastAt"])
+                    self._rows.pop(oldest, None)
+                self._rows[key] = {"scope": scope, "code": code, "count": 1, "firstAt": float(now), "lastAt": float(now), "detail": bounded}
+            else:
+                row["count"] = min(2**31 - 1, int(row["count"]) + 1)
+                row["lastAt"] = float(now)
+                if bounded:
+                    row["detail"] = bounded
 
     def snapshot(self) -> dict[str, Any]:
-        rows = sorted(self._rows.values(), key=lambda row: (row["lastAt"], row["scope"], row["code"]))
-        return {"schemaVersion": SCHEMA_VERSION, "errors": [dict(row) for row in rows[: self.max_errors]], "total": self._total}
+        with self._lock:
+            rows = sorted(self._rows.values(), key=lambda row: (row["lastAt"], row["scope"], row["code"]))
+            return {"schemaVersion": SCHEMA_VERSION, "errors": [dict(row) for row in rows[: self.max_errors]], "total": self._total}
 
 
 class SingleFlight:
@@ -233,26 +248,30 @@ class SingleFlight:
 
     def __init__(self, max_keys: int = 32):
         self.max_keys = max(1, min(int(max_keys), 64))
+        self._lock = threading.RLock()
         self._active: set[str] = set()
 
     def try_acquire(self, key: str) -> bool:
         key = _bounded_text(key, "flight key", 96)
-        if key in self._active:
-            return False
-        if len(self._active) >= self.max_keys:
-            return False
-        self._active.add(key)
-        return True
+        with self._lock:
+            if key in self._active:
+                return False
+            if len(self._active) >= self.max_keys:
+                return False
+            self._active.add(key)
+            return True
 
     def release(self, key: str) -> bool:
         key = _bounded_text(key, "flight key", 96)
-        if key not in self._active:
-            return False
-        self._active.remove(key)
-        return True
+        with self._lock:
+            if key not in self._active:
+                return False
+            self._active.remove(key)
+            return True
 
     def active(self) -> tuple[str, ...]:
-        return tuple(sorted(self._active))
+        with self._lock:
+            return tuple(sorted(self._active))
 
 
 class CommandEnvelope:

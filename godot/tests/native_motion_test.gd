@@ -385,6 +385,10 @@ func verify_resident_state(sim) -> bool:
 		var graph:Dictionary=sim.native_graph_checkpoint()
 		if graph.is_empty() or graph.worldRng!=str(sim.rng.state) or graph.lifeRng!=str(sim.life.rng.state) or graph.lineage!=sim.life.lineage or graph.events!=sim.life.events or graph.social!=sim.ecology.social.relations or graph.detritus!=sim.ecology.detritus:
 			return false
+	if kernel.has_method("graph_handle_profile"):
+		var handles:Dictionary=kernel.graph_handle_profile()
+		if not handles.get("bound",false) or int(handles.get("count",0))<1 or int(handles.get("count",0))>int(handles.get("limit",0)) or int(handles.get("maxDepth",0))!=3 or int(handles.get("fallbackVisitedLimit",0))!=4096:
+			return false
 	if kernel.has_method("environment_checkpoint"):
 		if sim.ecology.environment_kernel!=kernel:
 			return false
@@ -571,6 +575,13 @@ func lifecycle_resource_case() -> bool:
 	var private_before:Dictionary=sim.graph_kernel.graph_checkpoint()
 	var root_candidate:Dictionary=sim._graph_binding_roots().duplicate(true)
 	root_candidate.broods[0].genome_a=forged.genome_a.duplicate(true)
+	# A candidate with an extra root must be rejected before it can reach the
+	# native-private graph. This is a shape mismatch, not an internal fault.
+	var extra_root_candidate:Dictionary=sim._graph_binding_roots().duplicate(true)
+	extra_root_candidate["unexpected_projection_root"]={"private":"ignored"}
+	if sim.graph_kernel.graph_verify_roots(extra_root_candidate) or sim.graph_kernel.graph_faulted() or not sim.graph_consistent():
+		push_error("native graph accepted an extra projection root")
+		return false
 	# A rejected whole-root bind cannot replace the currently active
 	# graph, consume RNG, or affect the material transaction.
 	if sim.graph_kernel.graph_bind(root_candidate,sim.rng,sim.life.rng) or sim.graph_kernel.graph_checkpoint()!=private_before or not sim.graph_consistent() or balance.state()!=material_before:

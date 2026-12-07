@@ -17,7 +17,7 @@ static func apply(c:Dictionary,field:int,op:int,amount:float,floor:float,kernel=
 		# Never import a stale read view mid-transaction or retry native.
 		# The last mirrored values become the reference state on fallback.
 		kernel.vitals_clear()
-	var next:=before
+	var next:float=before
 	match op:
 		0: next=clampf(before+amount,0.0,100.0)
 		1: next=maxf(minf(before,floor),before-amount)

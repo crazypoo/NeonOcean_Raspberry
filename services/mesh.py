@@ -213,14 +213,44 @@ class Mesh:
         if not self.cache_root.is_dir() or self.cache_root.is_symlink():
             return 0
         total = 0
-        for path in self.cache_root.iterdir():
-            if path.is_file() and not path.is_symlink() and len(path.name) == 64:
-                total += path.stat().st_size
+        try:
+            paths = self.cache_root.iterdir()
+            for path in paths:
+                if path.is_file() and not path.is_symlink() and len(path.name) == 64:
+                    try:
+                        total += path.stat().st_size
+                    except OSError:
+                        continue
+        except OSError:
+            return total
         return total
 
     def _cache_entry(self, content_hash: str) -> bool:
         path = self._cache_path(content_hash)
-        return path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_CACHE_BYTES
+        try:
+            return path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_CACHE_BYTES
+        except OSError:
+            return False
+
+    def touch_cached(self, content_hash: str) -> bool:
+        """Record a bounded local access without changing signed metadata.
+
+        The directory's ``lastSeen`` value describes advertisement freshness,
+        not use.  A separate file timestamp lets cache pressure protect a
+        frequently served blob while keeping the signed content record
+        immutable and replay-safe.
+        """
+        content_hash = _hash(content_hash)
+        with self.cache_locked():
+            self._ensure_cache_root(create=False)
+            path = self._cache_path(content_hash)
+            if path.is_symlink() or not path.is_file():
+                return False
+            try:
+                os.utime(path, None)
+            except OSError:
+                return False
+            return True
 
     def _cache_matches(self, content_hash: str) -> bool:
         path = self._cache_path(content_hash)
@@ -234,6 +264,139 @@ class Mesh:
         except OSError:
             return False
         return digest.hexdigest() == content_hash
+
+    def _remove_cached_if_unadvertised(self, content_hash: str) -> bool:
+        """Remove one cache blob only after the metadata commit retired it.
+
+        The metadata journal is the authority.  Re-checking it while holding
+        the independent cache lock prevents a concurrent stage/advertise from
+        losing a freshly committed replacement during revocation cleanup.
+        """
+        content_hash = _hash(content_hash)
+        with self.cache_locked():
+            self._ensure_cache_root(create=False)
+            try:
+                state = self.read()
+            except (OSError, ValueError):
+                return False
+            if content_hash in state.get("content", {}):
+                return False
+            path = self._cache_path(content_hash)
+            if path.is_symlink() or not path.is_file():
+                return False
+            try:
+                path.unlink()
+            except OSError:
+                return False
+            return True
+
+    def _orphan_cache_hashes(self) -> list[str]:
+        """Return bounded, digest-shaped cache files not in the directory."""
+        self._ensure_cache_root(create=False)
+        if not self.cache_root.is_dir():
+            return []
+        try:
+            state = self.read()
+        except (OSError, ValueError):
+            return []
+        advertised = set(state.get("content", {}))
+        result = []
+        try:
+            for path in self.cache_root.iterdir():
+                if len(result) >= MAX_CONTENT:
+                    break
+                if path.is_symlink() or not path.is_file():
+                    continue
+                try:
+                    _hash(path.name)
+                except ValueError:
+                    continue
+                if path.name not in advertised:
+                    result.append(path.name)
+        except OSError:
+            return sorted(result)
+        return sorted(result)
+
+    def _cache_eviction_candidates(self, state: Mapping[str, Any], protected: set[str] | None = None) -> list[str]:
+        """Return oldest advertised cache entries that may be re-fetched.
+
+        Eviction removes only the local blob.  The signed directory metadata
+        remains, so a later peer can re-fetch the same content without making
+        a new advertisement or changing the ecology authority.
+        """
+        protected = set(protected or ())
+        rows = []
+        for content_hash, row in state.get("content", {}).items():
+            if content_hash in protected or not isinstance(row, Mapping):
+                continue
+            if not self._cache_entry(content_hash):
+                continue
+            try:
+                stamp = float(row.get("lastSeen", 0.0))
+            except (TypeError, ValueError):
+                stamp = 0.0
+            try:
+                # Use the newer of signed advertisement freshness and the
+                # local access timestamp.  Missing/racing files remain
+                # evictable and never block the bounded sweep.
+                stamp = max(stamp, float(self._cache_path(content_hash).stat().st_mtime))
+            except OSError:
+                pass
+            rows.append((stamp, content_hash))
+        rows.sort(key=lambda item: (item[0], item[1]))
+        return [content_hash for _stamp, content_hash in rows]
+
+    def _remove_cached_if_advertised(self, content_hash: str) -> bool:
+        """Evict one blob while retaining its signed directory metadata."""
+        content_hash = _hash(content_hash)
+        with self.cache_locked():
+            self._ensure_cache_root(create=False)
+            try:
+                state = self.read()
+            except (OSError, ValueError):
+                return False
+            if content_hash not in state.get("content", {}):
+                return False
+            path = self._cache_path(content_hash)
+            if path.is_symlink() or not path.is_file():
+                return False
+            try:
+                path.unlink()
+            except OSError:
+                return False
+            return True
+
+    def _evict_to_limit(self, required_bytes: int = 0, protected: set[str] | None = None) -> list[str]:
+        """Evict oldest re-fetchable blobs until a pending write fits."""
+        if type(required_bytes) is not int or required_bytes < 0:
+            return []
+        self._ensure_cache_root(create=False)
+        try:
+            state = self.read()
+        except (OSError, ValueError):
+            return []
+        limit = int(state.get("cacheLimitBytes", 0))
+        total = self._cached_bytes()
+        need = max(0, total + required_bytes - limit)
+        if need <= 0:
+            return []
+        removed: list[str] = []
+        freed = 0
+        for content_hash in self._cache_eviction_candidates(state, protected):
+            path = self._cache_path(content_hash)
+            try:
+                size = path.stat().st_size
+            except OSError:
+                continue
+            try:
+                path.unlink()
+            except OSError:
+                continue
+            removed.append(content_hash)
+            freed += size
+            if freed >= need:
+                break
+        return removed
 
     def projection(self) -> dict[str, Any]:
         if not self.enabled and not self.path.exists():
@@ -250,6 +413,7 @@ class Mesh:
                 "observedPeerCount": 0,
                 "contentCount": 0,
                 "cachedContentCount": 0,
+                "cachedBytes": 0,
                 "cacheLimitBytes": 0,
                 "transport": "none",
                 "hardwareDataUpload": False,
@@ -258,7 +422,7 @@ class Mesh:
         return self._projection_state(self.read())
 
     def sweep_expired(self) -> dict[str, Any]:
-        """Drop expired observation leases without touching content cache."""
+        """Drop expired leases and reclaim bounded orphan cache files."""
         if not self.enabled:
             projection = self.projection()
             return {**projection, "removed": 0, "revision": self.read().get("revision", 0) if self.path.exists() else 0}
@@ -272,7 +436,33 @@ class Mesh:
                 state["revision"] += 1
                 state["updatedAt"] = now
                 atomic_json(self.path, state)
-            return {**self._projection_state(state), "revision": state["revision"], "removed": removed}
+            result = {**self._projection_state(state), "revision": state["revision"], "removed": removed}
+        orphaned = self._orphan_cache_hashes()
+        for content_hash in orphaned:
+            self._remove_cached_if_unadvertised(content_hash)
+        result["cacheRemoved"] = sum(not self._cache_entry(content_hash) for content_hash in orphaned)
+        try:
+            state = self.read()
+            need = max(0, self._cached_bytes() - int(state.get("cacheLimitBytes", 0)))
+            eviction = []
+            freed = 0
+            if need > 0:
+                for content_hash in self._cache_eviction_candidates(state):
+                    try:
+                        size = self._cache_path(content_hash).stat().st_size
+                    except OSError:
+                        continue
+                    eviction.append(content_hash)
+                    freed += size
+                    if freed >= need:
+                        break
+        except (OSError, ValueError):
+            eviction = []
+        for content_hash in eviction:
+            self._remove_cached_if_advertised(content_hash)
+        result["cacheEvicted"] = sum(not self._cache_entry(content_hash) for content_hash in eviction)
+        result["cachedBytes"] = min(MAX_CACHE_BYTES, self._cached_bytes())
+        return result
 
     def _projection_state(self, state: dict[str, Any]) -> dict[str, Any]:
         if not self.enabled:
@@ -289,6 +479,7 @@ class Mesh:
                 "observedPeerCount": 0,
                 "contentCount": 0,
                 "cachedContentCount": 0,
+                "cachedBytes": 0,
                 "cacheLimitBytes": state["cacheLimitBytes"],
                 "transport": "none",
                 "hardwareDataUpload": False,
@@ -311,6 +502,7 @@ class Mesh:
             "observedPeerCount": len(state["peers"]),
             "contentCount": len(state["content"]),
             "cachedContentCount": sum(self._cache_entry(key) for key in state["content"]),
+            "cachedBytes": min(MAX_CACHE_BYTES, self._cached_bytes()),
             "cacheLimitBytes": state["cacheLimitBytes"],
             "transport": "none" if mode == "offline" else "lan_metadata_only" if mode == "lan" else "mesh_transport_pending",
             "hardwareDataUpload": False,
@@ -328,7 +520,10 @@ class Mesh:
             raise ValueError("mesh disabled")
         request_id = _request_id(command.get("requestId"))
         revision = command.get("revision")
-        digest = _digest({k: command[k] for k in sorted(command) if k != "revision"})
+        # Idempotency receipts are scoped to the authenticated owner as well
+        # as the request body. Reusing a UUID from a different control lane
+        # must never replay the first lane's result.
+        digest = _digest({"owner": owner, "command": {k: command[k] for k in sorted(command) if k != "revision"}})
         with self.locked():
             state = self.read()
             replay = state["requests"].get(request_id)
@@ -405,6 +600,75 @@ class Mesh:
                 raise ValueError("mesh peer unavailable")
             local = set(state["content"])
             return {"version": SCHEMA_VERSION, "peerId": peer_id, "localMissing": sorted(remote - local), "peerMissing": sorted(local - remote), "transferAllowed": False, "ecologyWrites": False}
+        if op == "mesh_content_revoke":
+            fields = {"op", "requestId", "revision", "contentHash"}
+            if set(command) != fields:
+                raise ValueError("mesh revoke fields")
+            content_hash = _hash(command["contentHash"])
+
+            def update(state):
+                content = dict(state["content"])
+                removed = content_hash in content
+                cache_present = self._cache_entry(content_hash)
+                content.pop(content_hash, None)
+                return {**state, "content": content}, {"contentHash": content_hash, "removed": removed, "cacheWasPresent": cache_present}
+
+            result = self._mutate(command, owner, update)
+            # The metadata mutation is the durable revocation point.  Cleanup
+            # is deliberately best-effort and rechecks metadata under the
+            # cache lock, so a concurrent replacement cannot be deleted.
+            self._remove_cached_if_unadvertised(content_hash)
+            # Derive the public flag from current cache state rather than the
+            # one-shot unlink return. Replaying the same request therefore
+            # returns the same receipt after the blob has already gone.
+            result["cachedRemoved"] = bool(result.pop("cacheWasPresent", False)) and not self._cache_entry(content_hash)
+            result["cached"] = False
+            return result
+        if op == "mesh_cache_sweep":
+            fields = {"op", "requestId", "revision"}
+            if set(command) != fields:
+                raise ValueError("mesh cache sweep fields")
+
+            def update(state):
+                # Cache files are not part of the JSON revision.  Only report
+                # bounded candidates here; deletion happens after the
+                # metadata request is durably recorded.  Advertised entries
+                # are selected only when the configured byte limit is already
+                # exceeded; their directory rows remain available for a later
+                # signed re-fetch.
+                orphaned = self._orphan_cache_hashes()
+                need = max(0, self._cached_bytes() - int(state["cacheLimitBytes"]))
+                selected = []
+                freed = 0
+                if need > 0:
+                    for content_hash in self._cache_eviction_candidates(state, set(orphaned)):
+                        try:
+                            size = self._cache_path(content_hash).stat().st_size
+                        except OSError:
+                            continue
+                        selected.append(content_hash)
+                        freed += size
+                        if freed >= need:
+                            break
+                return dict(state), {"orphaned": orphaned, "cacheEviction": selected}
+
+            result = self._mutate(command, owner, update)
+            orphaned = list(result.get("orphaned", []))[:MAX_CONTENT]
+            for content_hash in orphaned:
+                self._remove_cached_if_unadvertised(content_hash)
+            # Count the bounded set that is no longer present. This remains
+            # replay-stable even though the receipt was persisted before the
+            # best-effort filesystem cleanup.
+            removed = sum(not self._cache_entry(content_hash) for content_hash in orphaned)
+            result["removed"] = removed
+            result["orphaned"] = []
+            selected = list(result.get("cacheEviction", []))[:MAX_CONTENT]
+            for content_hash in selected:
+                self._remove_cached_if_advertised(content_hash)
+            result["evicted"] = sum(not self._cache_entry(content_hash) for content_hash in selected)
+            result["cacheEviction"] = []
+            result["cachedBytes"] = min(MAX_CACHE_BYTES, self._cached_bytes())
+            return result
         if op == "mesh_configure":
             fields = {"op", "requestId", "revision", "mode", "publicShare", "cacheLimitBytes"}
             if set(command) != fields or command["mode"] not in MODES or type(command["publicShare"]) is not bool or type(command["cacheLimitBytes"]) is not int or not 0 <= command["cacheLimitBytes"] <= MAX_CACHE_BYTES:
@@ -533,7 +797,13 @@ class Mesh:
                     existing_bytes = destination.stat().st_size
                 projected_bytes = self._cached_bytes() - existing_bytes + size
                 if projected_bytes > self.read()["cacheLimitBytes"]:
-                    raise ValueError("mesh cache capacity")
+                    # Free only older, still-advertised blobs.  Their signed
+                    # directory rows remain, so a later request can fetch
+                    # them again; the in-flight target is always protected.
+                    self._evict_to_limit(size - existing_bytes, {content_hash})
+                    projected_bytes = self._cached_bytes() - existing_bytes + size
+                    if projected_bytes > self.read()["cacheLimitBytes"]:
+                        raise ValueError("mesh cache capacity")
                 fd, temporary = tempfile.mkstemp(prefix=".mesh-content-", suffix=".pending", dir=self.cache_root)
                 os.close(fd)
                 temporary_path = Path(temporary)

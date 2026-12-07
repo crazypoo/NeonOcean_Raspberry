@@ -30,6 +30,7 @@
 #include <godot_cpp/variant/packed_vector3_array.hpp>
 #include <godot_cpp/variant/vector4.hpp>
 #include <limits>
+#include <utility>
 #include <cstdlib>
 using namespace godot;
 class NeonMotionKernel : public RefCounted {
@@ -40,6 +41,12 @@ class NeonMotionKernel : public RefCounted {
     bool shared_motion_enabled=false;
     std::vector<std::shared_ptr<const neon::MotionProfile>> motion_profiles;
     Dictionary graph_roots,graph_views,graph_read_cache;
+    // Compatibility handles are indexed once at graph bind.  The native
+    // graph remains authoritative, while script containers can still address
+    // their corresponding private container without a repeated recursive
+    // search.  The bounded fallback below keeps newly appended rows working.
+    std::vector<std::pair<Variant,Variant>> graph_handles;
+    static constexpr size_t graph_handle_limit=16384;
     std::array<int64_t,16> graph_read_stamps{};
     bool graph_fault=false;
     Ref<RandomNumberGenerator> world_rng,life_rng;
@@ -56,6 +63,13 @@ class NeonMotionKernel : public RefCounted {
     neon::NeighborIndex neighbor_index;
     bool indexed_neighbors=true;
     neon::FoodIndex food;
+    // The environment selects the launch default, but a restored world may
+    // carry a different signed SCALE profile. Keep that profile on the
+    // kernel instance so native admission cannot silently fall back to the
+    // process environment when the world moves between Pis.
+    int bound_runtime_limit=neon::runtime_limit();
+    static bool valid_runtime_limit(int limit){return neon::is_runtime_limit(limit);}
+    int active_runtime_limit()const{return bound_runtime_limit;}
 protected:
     static void _bind_methods(){
         ClassDB::bind_method(D_METHOD("prepare_food","positions","kinds","used"),&NeonMotionKernel::prepare_food);
@@ -119,6 +133,7 @@ protected:
         ClassDB::bind_method(D_METHOD("graph_verify"),&NeonMotionKernel::graph_verify);
         ClassDB::bind_method(D_METHOD("graph_verify_roots","roots"),&NeonMotionKernel::graph_verify_roots);
         ClassDB::bind_method(D_METHOD("graph_read","domain"),&NeonMotionKernel::graph_read);
+        ClassDB::bind_method(D_METHOD("graph_handle_profile"),&NeonMotionKernel::graph_handle_profile);
         ClassDB::bind_method(D_METHOD("hereditary_resident","id","species"),&NeonMotionKernel::hereditary_resident);
         ClassDB::bind_method(D_METHOD("hereditary_verify_roster","residents"),&NeonMotionKernel::hereditary_verify_roster);
         ClassDB::bind_method(D_METHOD("vent_initialize_commit","opening","enable","biome"),&NeonMotionKernel::vent_initialize_commit);
@@ -163,6 +178,7 @@ protected:
         ClassDB::bind_method(D_METHOD("resident_restore","schema","ids","rows","slots"),&NeonMotionKernel::resident_restore);
         ClassDB::bind_method(D_METHOD("resident_clear"),&NeonMotionKernel::resident_clear);
         ClassDB::bind_method(D_METHOD("scale_kernel_capacity"),&NeonMotionKernel::scale_kernel_capacity);
+        ClassDB::bind_method(D_METHOD("scale_bind_runtime_limit","limit"),&NeonMotionKernel::scale_bind_runtime_limit);
         ClassDB::bind_method(D_METHOD("scale_memory_profile"),&NeonMotionKernel::scale_memory_profile);
         ClassDB::bind_method(D_METHOD("scale_preallocate","residents","food"),&NeonMotionKernel::scale_preallocate);
         ClassDB::bind_method(D_METHOD("scale_atomic_predation"),&NeonMotionKernel::scale_atomic_predation);
@@ -176,14 +192,24 @@ protected:
 public:
     int api_version()const{return 3;}
     int scale_kernel_capacity()const{return neon::capacity;}
+    bool scale_bind_runtime_limit(int limit){
+        if(!valid_runtime_limit(limit))return false;
+        bound_runtime_limit=limit;
+        return true;
+    }
     bool scale_atomic_predation()const{return true;}
     bool scale_preallocate(int count,int food_count){
-        if(count<0||count>neon::capacity||food_count<0||food_count>neon::food_capacity_ceiling)return false;
+        // The compiled arrays retain a bounded 1000-row ABI, but admission is
+        // always the selected world profile. This prevents a direct native
+        // caller from preallocating an unrequested scale tier and undermining
+        // the same birth/restore ceiling enforced by Godot and Python.
+        if(count<0||count>active_runtime_limit()||food_count<0||food_count>neon::food_capacity_ceiling)return false;
         neighbor_index.order.reserve(neon::scale_bucket(count,neon::initial_capacity,neon::capacity));
         return world.ensure(count)&&food.ensure(food_count)&&residents.preallocate(count);
     }
     Dictionary scale_memory_profile()const{
         Dictionary out;
+        const int active_limit=active_runtime_limit();
         out["motionBytes"]=int64_t(world.allocated_bytes());
         out["foodBytes"]=int64_t(food.allocated_bytes());
         out["ageSlotBytes"]=int64_t(residents.allocated_bytes());
@@ -191,12 +217,18 @@ public:
         out["fixedScratchBytes"]=int64_t(neon::capacity*(sizeof(int)+sizeof(uint8_t)+sizeof(bool)));
         // Payload only; excludes allocator/map/string/Godot/render allocations.
         out["trackedPayloadBytes"]=int64_t(world.allocated_bytes()+food.allocated_bytes()+residents.allocated_bytes()+neighbor_index.order.capacity()*sizeof(int));
-        const size_t raw_budget=neon::capacity*(4*sizeof(float)+4*sizeof(int32_t)+sizeof(neon::ResidentState::Slot)+3*sizeof(int))+
-            neon::food_capacity_ceiling*(sizeof(neon::V)+2*sizeof(int)+sizeof(uint8_t));
+        const int resident_bucket=neon::scale_bucket(active_limit,neon::initial_capacity,neon::capacity);
+        const int food_target=std::min(neon::food_capacity_ceiling,std::max(neon::initial_food_capacity,active_limit*2));
+        const int food_bucket=neon::scale_bucket(food_target,neon::initial_food_capacity,neon::food_capacity_ceiling);
+        const size_t raw_budget=size_t(resident_bucket)*(4*sizeof(float)+4*sizeof(int32_t)+sizeof(neon::ResidentState::Slot)+3*sizeof(int))+
+            size_t(food_bucket)*(sizeof(neon::V)+2*sizeof(int)+sizeof(uint8_t));
         out["rawPayloadTargetBytes"]=int64_t(raw_budget);
         // Old and replacement raw buffers can coexist during reallocation.
         // Not a claim about map/string allocator, frame copies, or whole process RSS.
         out["rawGrowthBudgetBytes"]=int64_t(raw_budget*3);
+        out["runtimeLimit"]=active_limit;
+        out["residentBucket"]=resident_bucket;
+        out["foodBucket"]=food_bucket;
         out["residentSlots"]=int64_t(residents.slots.size());
         out["motionSlots"]=int64_t(world.x.size());
         out["foodSlots"]=int64_t(food.pos.size());
@@ -272,14 +304,14 @@ public:
     }
     PackedFloat64Array birth_funding_transaction(const PackedFloat64Array &rows,double mass)const{
         PackedFloat64Array out;
-        if(rows.size()%2||rows.size()/2>neon::capacity)return out;
+        if(rows.size()%2||rows.size()/2>active_runtime_limit())return out;
         out.resize(rows.size());
         if(!neon::birth_funding(rows.ptr(),rows.size()/2,mass,out.ptrw()))return PackedFloat64Array();
         return out;
     }
     PackedFloat64Array condition_batch(const PackedFloat64Array &rows)const{
         PackedFloat64Array out;
-        if(rows.size()%3||rows.size()/3>neon::capacity)return out;
+        if(rows.size()%3||rows.size()/3>active_runtime_limit())return out;
         for(int i=0;i<rows.size();i+=3){
             for(int j=0;j<3;++j)if(!std::isfinite(rows[i+j])||rows[i+j]<0)return out;
             if(rows[i]>100||rows[i+1]>100||rows[i+2]>127||rows[i+2]!=std::floor(rows[i+2]))return out;
@@ -301,7 +333,7 @@ public:
     }
     PackedFloat64Array remaining_batch(const PackedFloat64Array &rows,double seconds)const{
         PackedFloat64Array out;
-        if(rows.size()>neon::capacity||!std::isfinite(seconds)||seconds<0)return out;
+        if(rows.size()>active_runtime_limit()||!std::isfinite(seconds)||seconds<0)return out;
         for(int i=0;i<rows.size();++i)if(!std::isfinite(rows[i])||rows[i]<0)return out;
         out.resize(rows.size());auto *p=out.ptrw();
         for(int i=0;i<rows.size();++i)p[i]=neon::advance_remaining(rows[i],seconds);
@@ -309,7 +341,7 @@ public:
     }
     static std::string native_id(const String &id){auto utf8=id.utf8();return std::string(utf8.get_data(),utf8.length());}
     bool vitals_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
-        if(ids.size()>neon::capacity)return false;
+        if(ids.size()>active_runtime_limit())return false;
         const int width=ids.is_empty()?4:rows.size()/ids.size();
         if(rows.size()!=ids.size()*width||(width!=4&&width!=8&&width!=10&&width!=14))return false;
         std::vector<std::string> names(ids.size());
@@ -375,7 +407,7 @@ public:
     }
     void vitals_clear(){vitals.clear();}
     bool member_sync(const PackedStringArray &ids){
-        if(ids.size()>neon::capacity)return false;
+        if(ids.size()>active_runtime_limit())return false;
         std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         return identities.sync_members(names.data(),ids.size());
@@ -408,7 +440,7 @@ public:
     int64_t entity_reset(){return publication.clear();}
     PackedFloat64Array resident_numeric_checkpoint(const PackedStringArray &ids)const{
         PackedFloat64Array out;
-        if(ids.size()>neon::capacity)return out;
+        if(ids.size()>active_runtime_limit())return out;
         std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         out.resize(ids.size()*14);
@@ -416,7 +448,7 @@ public:
         return out;
     }
     Dictionary entity_publish_residents(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &ages){
-        if(ids.size()>neon::capacity||ages.size()!=ids.size()*2)return Dictionary();
+        if(ids.size()>active_runtime_limit()||ages.size()!=ids.size()*2)return Dictionary();
         std::vector<std::string> names(ids.size());
         std::vector<double> committed(size_t(ids.size())*8);
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
@@ -431,7 +463,7 @@ public:
     }
     Dictionary entity_publish(int64_t revision,const PackedStringArray &ids,const PackedFloat64Array &rows){
         Dictionary out;
-        if(ids.size()>neon::capacity||rows.size()!=ids.size()*neon::EntityPublication::width)return out;
+        if(ids.size()>active_runtime_limit()||rows.size()!=ids.size()*neon::EntityPublication::width)return out;
         std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
         neon::EntityPublication::Delta delta;
@@ -594,7 +626,7 @@ public:
             if((reserved_generation.get_type()!=Variant::INT&&reserved_generation.get_type()!=Variant::FLOAT)||(child_generation.get_type()!=Variant::INT&&child_generation.get_type()!=Variant::FLOAT))return PackedFloat64Array();
             const double rg=reserved_generation,cg=child_generation;
             if(!std::isfinite(rg)||!std::isfinite(cg)||rg<1||rg>1000000||std::floor(rg)!=rg||std::floor(cg)!=cg||rg!=cg)return PackedFloat64Array();
-            if(!std::isfinite(amount)||amount<1||amount>neon::release_residents||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents))return PackedFloat64Array();
+			if(!std::isfinite(amount)||amount<1||amount>active_runtime_limit()||std::floor(amount)!=amount||reservation.get("parents",Variant())!=Variant(parents))return PackedFloat64Array();
             if(reservation.has("geneticsVersion")){
                 if(!hereditary_sources(reservation,lineage)||!hereditary_genome(row.get("genome",Variant())))return PackedFloat64Array();
                 Dictionary spec=reservation["spec"];
@@ -634,6 +666,7 @@ public:
             if(count>0)reservation_view["count"]=count-1;
             graph_append(events_view,event);
         }
+        graph_handles.clear();
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,(event.is_empty()?1:3)|(count>0?8:0));
         return out;
     }
@@ -662,7 +695,7 @@ public:
         if(graph.has("capture")){
             if(pet||!graph_ready||Variant(graph["capture"]).get_type()!=Variant::ARRAY)return out;
             Array rows=graph["capture"];
-            if(rows.is_empty()||rows.size()>neon::release_residents)return out;
+			if(rows.is_empty()||rows.size()>active_runtime_limit())return out;
             std::vector<neon::CaptureDonor> donors;
             for(int i=0;i<rows.size();++i){
                 if(Variant(rows[i]).get_type()!=Variant::DICTIONARY)return out;
@@ -705,6 +738,7 @@ public:
         }
         lineage[id]=closed;graph_append(events,event);
         if(graph_ready){lineage_view[id]=closed.duplicate(true);graph_append(events_view,event);}
+        graph_handles.clear();
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,3|(receipt.retained>0?512:0));
         PackedFloat64Array counters,water_rows;
         counters.resize(17);std::copy(material.values.begin(),material.values.end(),counters.ptrw());
@@ -716,7 +750,7 @@ public:
     PackedFloat64Array birth_register_commit(const String &child,const PackedFloat64Array &child_row,const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
         neon::NativeWorldState::NumericFence mutation(state_owner);
         
-        PackedFloat64Array out;if((child_row.size()!=10&&child_row.size()!=14)||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
+        PackedFloat64Array out;if((child_row.size()!=10&&child_row.size()!=14)||ids.size()>active_runtime_limit()||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
         std::vector<std::string> names(ids.size());std::array<double,17> expected{};
         neon::VitalState::Row condition{},motion{};neon::VitalState::Physiology phys{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
@@ -741,7 +775,7 @@ public:
     PackedFloat64Array fund_birth_commit(const PackedStringArray &ids,const PackedFloat64Array &opening,const PackedFloat64Array &ledger,double mass){
         neon::NativeWorldState::NumericFence mutation(state_owner);
         
-        PackedFloat64Array out;if(ids.is_empty()||ids.size()>neon::capacity||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
+        PackedFloat64Array out;if(ids.is_empty()||ids.size()>active_runtime_limit()||opening.size()!=ids.size()*4||ledger.size()!=17)return out;
         std::vector<std::string> names(ids.size());std::array<double,17> expected{};
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         std::copy_n(ledger.ptr(),17,expected.begin());
@@ -869,6 +903,11 @@ public:
     bool graph_faulted()const{return graph_fault;}
     bool graph_verify(){
         if(!graph_ready)return true;
+        // The native-private graph and the detached script projection must
+        // have the same root set.  Checking only the private keys would allow
+        // an extra projection root to survive unnoticed and make subsequent
+        // handle resolution ambiguous.
+        if(graph_roots.size()!=graph_views.size()){graph_fault=true;return false;}
         Array keys=graph_roots.keys();
         for(int i=0;i<keys.size();++i){Variant k=keys[i];if(!graph_views.has(k)||graph_roots[k]!=graph_views[k]){graph_fault=true;return false;}}
         return !graph_fault;
@@ -976,13 +1015,23 @@ public:
         if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return false;
         // Native-private authoritative graph. The existing script containers
         // are detached compatibility projections, not authoritative aliases.
-        graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);graph_read_cache.clear();auxiliary_ready=false;
+        graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);graph_read_cache.clear();graph_handles.clear();
+        int visited=0;
+        Array keys=graph_views.keys();
+        for(int i=0;i<keys.size();++i){
+            Variant key=keys[i];
+            Variant view=graph_views[key],owner=graph_roots[key];
+            if((view.get_type()==Variant::DICTIONARY||view.get_type()==Variant::ARRAY)&&
+               (owner.get_type()==Variant::DICTIONARY||owner.get_type()==Variant::ARRAY))
+                graph_collect_handles(view,owner,0,visited);
+        }
+        auxiliary_ready=false;
         world_rng=world_random;life_rng=life_random;graph_ready=true;graph_fault=false;
         state_owner.journal.mark(neon::WorldJournal::Graph,0xffff);return true;
     }
     void graph_clear(){
         if(graph_ready)state_owner.journal.mark(neon::WorldJournal::Graph,0xffff);
-        graph_ready=false;graph_fault=false;graph_roots.clear();graph_views.clear();graph_read_cache.clear();auxiliary_ready=false;world_rng.unref();life_rng.unref();
+        graph_ready=false;graph_fault=false;graph_roots.clear();graph_views.clear();graph_read_cache.clear();graph_handles.clear();auxiliary_ready=false;world_rng.unref();life_rng.unref();
     }
     // Internal rule-layer commands address the bound graph or one of its
     // nested rows. The rule layer chooses values; this gateway writes them.
@@ -993,7 +1042,13 @@ public:
     }
     // Resolve the existing projection handle to the corresponding private
     // container. No periodic deep comparison of the entire graph.
-    static bool graph_target(const Variant &view,const Variant &owner,const Variant &target,Variant &result,int depth=0){
+    static bool graph_target(const Variant &view,const Variant &owner,const Variant &target,Variant &result,int depth=0,int *visited=nullptr){
+        int local_visited=0;
+        if(visited==nullptr)visited=&local_visited;
+        // A compatibility handle is expected to resolve within the bounded
+        // graph projection.  Fail closed before an adversarial/corrupt nested
+        // container can turn one write into an unbounded traversal.
+        if(++(*visited)>4096)return false;
         if(view.get_type()!=owner.get_type())return false;
         if(UtilityFunctions::is_same(view,target)){result=owner;return true;}
         if(depth>=3)return false;
@@ -1006,20 +1061,65 @@ public:
             Array keys=v.keys();
             for(int i=0;i<keys.size();++i){
                 Variant k=keys[i],child=v[k];
-                if(o.has(k)&&(child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_target(child,o[k],target,result,depth+1))return true;
+                if(o.has(k)&&(child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_target(child,o[k],target,result,depth+1,visited))return true;
             }
         }else if(view.get_type()==Variant::ARRAY){
             Array v=view,o=owner;if(v.size()!=o.size())return false;
-            for(int i=0;i<v.size();++i){Variant child=v[i];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_target(child,o[i],target,result,depth+1))return true;}
+            for(int i=0;i<v.size();++i){Variant child=v[i];if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&graph_target(child,o[i],target,result,depth+1,visited))return true;}
         }
         return false;
+    }
+    bool graph_collect_handles(const Variant &view,const Variant &owner,int depth,int &visited){
+        if(++visited>4096||graph_handles.size()>=graph_handle_limit||view.get_type()!=owner.get_type())return false;
+        if(view.get_type()!=Variant::DICTIONARY&&view.get_type()!=Variant::ARRAY)return true;
+        graph_handles.emplace_back(view,owner);
+        if(depth>=3)return true;
+        if(view.get_type()==Variant::DICTIONARY){
+            Dictionary v=view,o=owner;Array keys=v.keys();
+            for(int i=0;i<keys.size();++i){
+                Variant key=keys[i],child=v[key];
+                if(!o.has(key)||(child.get_type()!=Variant::DICTIONARY&&child.get_type()!=Variant::ARRAY))continue;
+                Variant owned=o[key];
+                if(owned.get_type()==Variant::DICTIONARY||owned.get_type()==Variant::ARRAY)
+                    graph_collect_handles(child,owned,depth+1,visited);
+            }
+        }else{
+            Array v=view,o=owner;
+            const int count=std::min(v.size(),o.size());
+            for(int i=0;i<count;++i){
+                Variant child=v[i],owned=o[i];
+                if((child.get_type()==Variant::DICTIONARY||child.get_type()==Variant::ARRAY)&&
+                   (owned.get_type()==Variant::DICTIONARY||owned.get_type()==Variant::ARRAY))
+                    graph_collect_handles(child,owned,depth+1,visited);
+            }
+        }
+        return true;
+    }
+    bool graph_resolve(const String &domain,const Variant &target,Variant &result){
+        for(const auto &handle:graph_handles)
+            if(UtilityFunctions::is_same(handle.first,target)){result=handle.second;return true;}
+        const Variant view=graph_views.get(domain,Variant()),owner=graph_roots.get(domain,Variant());
+        int visited=0;
+        if(!graph_target(view,owner,target,result,0,&visited))return false;
+        if(graph_handles.size()<graph_handle_limit)
+            graph_handles.emplace_back(target,result);
+        return true;
+    }
+    Dictionary graph_handle_profile()const{
+        Dictionary result;
+        result["bound"]=graph_ready;
+        result["count"]=static_cast<int64_t>(graph_handles.size());
+        result["limit"]=static_cast<int64_t>(graph_handle_limit);
+        result["maxDepth"]=3;
+        result["fallbackVisitedLimit"]=4096;
+        return result;
     }
     static int64_t reservation_count(const Variant &value){
         if(value.get_type()!=Variant::DICTIONARY)return -1;
         Dictionary row=value;Variant raw=row.get("count",Variant());
         if(raw.get_type()!=Variant::INT&&raw.get_type()!=Variant::FLOAT)return -1;
         const double n=raw;
-        if(!std::isfinite(n)||n<0||n>neon::release_residents||std::floor(n)!=n)return -1;
+		if(!std::isfinite(n)||n<0||n>active_runtime_limit()||std::floor(n)!=n)return -1;
         return int64_t(n);
     }
     static int64_t reservation_total(const Array &pairs,const Array &broods){
@@ -1027,15 +1127,15 @@ public:
         for(const Array *rows:{&pairs,&broods})for(int i=0;i<rows->size();++i){
             const auto count=reservation_count((*rows)[i]);
             if(count<0)return -1;
-            n+=count;
-            if(n>neon::release_residents)return -1;
+			n+=count;
+			if(n>active_runtime_limit())return -1;
         }
         return n;
     }
     bool reservation_fits(int64_t total,int new_members=0)const{
         if(!identities.members_ready||total<0)return false;
         Dictionary lineage=graph_roots["lineage"];
-        return neon::scale_admits(int64_t(identities.members.size()),total,int64_t(lineage.size()),new_members);
+		return neon::scale_admits(int64_t(identities.members.size()),total,int64_t(lineage.size()),new_members,active_runtime_limit());
     }
     static bool breeding_origin(const Variant &raw,const Variant &mother,const Variant &father){
         if(raw.get_type()!=Variant::DICTIONARY||mother.get_type()!=Variant::STRING||father.get_type()!=Variant::STRING||mother==father)return false;
@@ -1104,6 +1204,7 @@ public:
         if(index>=0){pairs.remove_at(index);pv.remove_at(index);}
         if(domain=="pairs"){pairs.append(owner);pv.append(view);}
         else{broods.append(owner);bv.append(view);}
+        graph_handles.clear();
         state_owner.journal.mark(neon::WorldJournal::Graph,domain=="pairs"?4u:(index>=0?12u:8u));
         return true;
     }
@@ -1253,8 +1354,15 @@ public:
         if(container.get_type()==Variant::DICTIONARY&&Dictionary(container).is_read_only())return false;
         if(container.get_type()==Variant::ARRAY&&Array(container).is_read_only())return false;
         if(graph_ready&&graph_roots.has("bed")&&domain=="ventReagents")return false;
-        if(!graph_ready||graph_fault||slot<0||!graph_roots.has(domain)||!graph_target(graph_views[domain],graph_roots[domain],container,canonical)){if(graph_ready)graph_fault=true;return false;}
+        if(!graph_ready||graph_fault||slot<0||!graph_roots.has(domain)||!graph_resolve(domain,container,canonical)){if(graph_ready)graph_fault=true;return false;}
         if(!hereditary_graph_write(domain,canonical,operation,key,value))return false;
+        // Any replacement/removal can invalidate a previously indexed nested
+        // handle (including a dictionary child held by an external caller).
+        // Appending preserves all existing handles; the new row is resolved
+        // through the bounded fallback and then indexed on first use.
+        const bool invalidate_handles=(operation==1||operation==3||operation==4||operation==5||operation==6||operation==7||
+            (operation==0&&canonical.get_type()==Variant::DICTIONARY&&Dictionary(canonical).has(key)));
+        if(invalidate_handles)graph_handles.clear();
         if(domain=="pairs"||domain=="broods"){
             Array pairs=graph_roots["pairs"],broods=graph_roots["broods"];
             const auto total=reservation_total(pairs,broods);
@@ -1354,6 +1462,7 @@ public:
         if(owner==candidate)return true;
         owner.merge(candidate.duplicate(true),true);
         view.merge(candidate.duplicate(true),true);
+        graph_handles.clear();
         state_owner.journal.mark(neon::WorldJournal::Graph,1u<<15);return true;
     }
     static bool vent_valid(const Dictionary &v){
@@ -1399,6 +1508,7 @@ public:
         auxiliary["vent_fuel_imported"]=v["imported"];auxiliary["vent_production"]=v["production"];
         Dictionary owner=graph_roots["ventReagents"],view=graph_views["ventReagents"],r=v["reagents"];
         owner.clear();view.clear();owner.merge(r.duplicate(true),true);view.merge(r.duplicate(true),true);
+        graph_handles.clear();
     }
     Dictionary vent_initialize_commit(const Dictionary &opening,bool enable,const String &biome){
         if(!vent_matches(opening))return Dictionary();
@@ -1498,7 +1608,7 @@ public:
     // One bounded native call at the lifecycle boundary. No genome copy,
     // per-frame traversal or new writable genotype store.
     bool hereditary_verify_roster(const Array &residents)const{
-        if(!graph_ready||graph_fault||residents.size()>neon::release_residents)return false;
+		if(!graph_ready||graph_fault||residents.size()>active_runtime_limit())return false;
         Dictionary lineage=graph_roots["lineage"];
         for(int i=0;i<residents.size();++i){
             Variant raw=residents[i];
@@ -1563,7 +1673,7 @@ public:
         if(!spatial_in.is_empty()&&spatial_in.size()!=water_in.size()/2*neon::WaterState::columns)return -1;
         PackedInt32Array layout=input.get("slots",PackedInt32Array());
         const int width=int(input.get("width",0));
-        if(ids.size()>neon::capacity||(width!=10&&width!=14)||vital.size()!=ids.size()*width||age.size()!=ids.size()*4||
+        if(ids.size()>active_runtime_limit()||(width!=10&&width!=14)||vital.size()!=ids.size()*width||age.size()!=ids.size()*4||
            (!layout.is_empty()&&layout.size()!=ids.size())||stocks_in.size()!=6||env.size()!=6||ledger.size()!=17||water_in.size()%2||water_in.size()>16)return -1;
         std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
@@ -1581,7 +1691,7 @@ public:
     }
     Dictionary world_checkpoint(const PackedStringArray &ids)const{
         Dictionary out;
-        if(ids.size()>neon::capacity||!residents.ready||residents.count!=ids.size()||!stocks.ready||!water.ready||!material.ready||!state_owner.environment.ready||!graph_ready)return out;
+        if(ids.size()>active_runtime_limit()||!residents.ready||residents.count!=ids.size()||!stocks.ready||!water.ready||!material.ready||!state_owner.environment.ready||!graph_ready)return out;
         std::vector<std::string> names(ids.size());
         PackedFloat64Array vital,ages,stock_rows,ledger,environment,water_rows;
         PackedInt32Array layout;
@@ -1676,7 +1786,7 @@ public:
         out.resize(neon::MaterialState::size);std::copy(material.values.begin(),material.values.end(),out.ptrw());return out;
     }
     int64_t resident_reconcile(int64_t revision,const PackedStringArray &ids,const PackedStringArray &edited,const PackedFloat64Array &rows){
-        if(ids.size()>neon::capacity||edited.size()>ids.size()||rows.size()!=edited.size()*4)return -1;
+        if(ids.size()>active_runtime_limit()||edited.size()>ids.size()||rows.size()!=edited.size()*4)return -1;
         std::vector<std::string> names(ids.size()),changes(edited.size());
         for(int i=0;i<ids.size();++i)names[i]=native_id(ids[i]);
         for(int i=0;i<edited.size();++i)changes[i]=native_id(edited[i]);
@@ -1685,7 +1795,7 @@ public:
         return updated;
     }
     int64_t resident_sync(const PackedStringArray &ids,const PackedFloat64Array &rows){
-        if(ids.size()>neon::capacity||rows.size()!=ids.size()*4){residents.invalidate();return -1;}
+        if(ids.size()>active_runtime_limit()||rows.size()!=ids.size()*4){residents.invalidate();return -1;}
         std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i){
             auto utf8=ids[i].utf8();
@@ -1739,7 +1849,7 @@ public:
         return out;
     }
     int64_t resident_restore(int schema,const PackedStringArray &ids,const PackedFloat64Array &rows,const PackedInt32Array &slots){
-        if(schema!=1||ids.size()>neon::capacity||rows.size()!=ids.size()*4||slots.size()!=ids.size())return -1;
+        if(schema!=1||ids.size()>active_runtime_limit()||rows.size()!=ids.size()*4||slots.size()!=ids.size())return -1;
         std::vector<std::string> names(ids.size());
         for(int i=0;i<ids.size();++i){auto utf8=ids[i].utf8();names[i]=std::string(utf8.get_data(),utf8.length());}
         const int64_t updated=residents.restore(names.data(),rows.ptr(),slots.ptr(),ids.size());
@@ -1749,7 +1859,7 @@ public:
     void resident_clear(){residents.clear();state_owner.journal.mark(neon::WorldJournal::Age,neon::WorldJournal::full[neon::WorldJournal::Age]);}
     PackedFloat64Array age_batch(const PackedFloat64Array &rows,double biological_seconds)const{
         PackedFloat64Array out;
-        if(rows.size()%4!=0||rows.size()/4>neon::capacity||!std::isfinite(biological_seconds)||biological_seconds<=0)return out;
+        if(rows.size()%4!=0||rows.size()/4>active_runtime_limit()||!std::isfinite(biological_seconds)||biological_seconds<=0)return out;
         const int n=rows.size()/4;
         for(int i=0;i<n;++i){
             const int k=i*4;
@@ -1770,7 +1880,7 @@ public:
     PackedVector2Array desired_batch(const PackedInt32Array &shapes,const PackedFloat64Array &speeds,const PackedFloat64Array &phases,const PackedFloat64Array &dirs,double now){
         PackedVector2Array out;
         int n=shapes.size();
-        if(n<0||n>neon::capacity||speeds.size()!=n||phases.size()!=n||dirs.size()!=n||!std::isfinite(now))return out;
+        if(n<0||n>active_runtime_limit()||speeds.size()!=n||phases.size()!=n||dirs.size()!=n||!std::isfinite(now))return out;
         for(int i=0;i<n;++i)if(shapes[i]<0||shapes[i]>25||!std::isfinite(speeds[i])||!std::isfinite(phases[i])||!std::isfinite(dirs[i]))return out;
         out.resize(n);
         auto *p=out.ptrw();
@@ -1791,7 +1901,7 @@ public:
         PackedVector3Array out;
         world.n=0;
         const int n=positions.size();
-        if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||flags.size()!=n||previous.size()!=n||offsets.size()!=n+1||entries.size()>n*n||offsets[0]!=0||offsets[n]!=entries.size())return out;
+        if(n<0||n>active_runtime_limit()||velocities.size()!=n||shapes.size()!=n||species.size()!=n||flags.size()!=n||previous.size()!=n||offsets.size()!=n+1||entries.size()>n*n||offsets[0]!=0||offsets[n]!=entries.size())return out;
         auto &s=world;
         if(!s.ensure(n))return out;
         for(int i=0;i<n;++i){
@@ -1820,7 +1930,7 @@ public:
         PackedVector3Array out;
         world.n=0; // rejected input cannot leave a stale/partially updated snapshot
         int n=positions.size();
-        if(n<0||n>neon::capacity||velocities.size()!=n||shapes.size()!=n||species.size()!=n||diets.size()!=n||flags.size()!=n||previous.size()!=n)return out;
+        if(n<0||n>active_runtime_limit()||velocities.size()!=n||shapes.size()!=n||species.size()!=n||diets.size()!=n||flags.size()!=n||previous.size()!=n)return out;
         auto &s=world;
         if(!s.ensure(n))return out;
         for(int i=0;i<n;++i){

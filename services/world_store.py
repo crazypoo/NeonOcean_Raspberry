@@ -112,13 +112,17 @@ def validate(data):
         if not isinstance(data.get(k),dict):
             raise ValueError("missing "+k)
     w,l,e,t,s=(data[k] for k in ("world","life","ecology","territory","social"))
-    for obj,key,limit,kind in ((w,"creatures",capacity.RELEASE_RESIDENTS,list),(w,"foods",capacity.RELEASE_FOOD,list),(l,"lineage",capacity.LINEAGE,dict),(l,"events",512,list),(l,"pairs",capacity.RELEASE_RESIDENTS,list),(l,"broods",capacity.RELEASE_RESIDENTS,list),(e,"detritus",96,list),(t,"sites",64,list),(s,"relations",768,dict)):
+    # A persisted world profile wins over this process environment. This is
+    # important when a save created at 200/300/etc. is opened on a Pi whose
+    # supervisor is still using the release-safe default.
+    resident_limit=capacity.world_limit(data)
+    for obj,key,limit,kind in ((w,"creatures",resident_limit,list),(w,"foods",capacity.RELEASE_FOOD,list),(l,"lineage",capacity.LINEAGE,dict),(l,"events",512,list),(l,"pairs",resident_limit,list),(l,"broods",resident_limit,list),(e,"detritus",96,list),(t,"sites",64,list),(s,"relations",768,dict)):
         value=obj.get(key)
         if not isinstance(value,kind) or len(value)>limit:
             raise ValueError("invalid "+key)
     validate_full_world(w,l,e,t)
     cognition_contract.validate(data.get("cognition"),w,e)
-    adaptation_contract.validate(data.get("adaptation"),w)
+    adaptation_contract.validate(data.get("adaptation"),w,resident_limit)
     evolution_contract.validate(w,l)
     regional=data.get("regionalEnvironment")
     if isinstance(regional,dict) and "sharedBoundaryBudget" in regional:
@@ -167,7 +171,7 @@ def validate(data):
             if not isinstance(fp.get("worldId"),str) or not numeric(fp.get("worldEpoch"),0,2147483646) or fp["worldEpoch"]!=int(fp["worldEpoch"]) or not isinstance(fp.get("ownerHash"),str) or len(fp["ownerHash"])!=64 or any(ch not in "0123456789abcdef" for ch in fp["ownerHash"]):
                 raise ValueError("population receipt scope")
     summaries=w.get("lifeSummaries",{})
-    if not isinstance(summaries,dict) or len(summaries)>capacity.RELEASE_RESIDENTS:
+    if not isinstance(summaries,dict) or len(summaries)>resident_limit:
         raise ValueError("life summary")
     for row in summaries.values(): validate_life_summary(row)
     if w.get("habitat_policy","strict") not in ("strict","free","fantasy"):
@@ -189,7 +193,7 @@ def validate(data):
     if any(not isinstance(x,dict) or type(x.get("count")) not in (int,float) or x["count"]<1 or x["count"]!=int(x["count"]) for x in l["pairs"]+l["broods"]):
         raise ValueError("invalid brood reservation")
     reserved=sum(x["count"] for x in l["pairs"]+l["broods"])
-    if reserved<0 or len(ids)+reserved>capacity.RELEASE_RESIDENTS or len(l["lineage"])+reserved>capacity.LINEAGE:
+    if reserved<0 or len(ids)+reserved>resident_limit or len(l["lineage"])+reserved>capacity.LINEAGE:
         raise ValueError("reserved capacity")
     candidates=data.get("archiveCandidates",[])
     if not isinstance(candidates,list) or len(candidates)>256 or any(not isinstance(uid,str) or uid in ids or uid not in l["lineage"] or (l["lineage"][uid].get("death_at") is None and l["lineage"][uid].get("removed_at") is None) for uid in candidates):
@@ -318,7 +322,7 @@ class WorldStore:
                 from .bootstrap import Bootstrap, config_valid
                 pending=Bootstrap(self.root).pending()
                 record=data.get("bootstrap")
-                if not pending or not isinstance(record,dict) or {k:v for k,v in record.items() if k not in ("seedSpecies","initialCount")}!=pending:
+                if not pending or not isinstance(record,dict) or {k:v for k,v in record.items() if k not in ("seedSpecies","initialCount","runtimeCapacity")}!=pending:
                     raise ValueError("initial world does not match request")
                 seed=config_valid(pending["config"])["seedPopulation"]
                 if not seed or ("initialCount" in record and (type(record["initialCount"]) is not int or record["initialCount"]!=sum(seed.values()))) or ("initialCount" in pending["config"] and record.get("initialCount")!=pending["config"]["initialCount"]):

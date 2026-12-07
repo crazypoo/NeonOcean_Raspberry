@@ -35,7 +35,9 @@ const Regions=preload("res://core/region_index.gd")
 const ScaleLOD=preload("res://core/scale_lod.gd")
 var region_index=Regions.new()
 var scale_lod=ScaleLOD.new()
-# Release capacity and scientific cadence gates remain unchanged until soak.
+# Release capacity remains 100 by default.  A bounded SCALE profile can opt in
+# through Capacity.runtime_limit(); the selected limit is captured per world
+# epoch so a live world cannot change capacity halfway through a transaction.
 ## Implemented development controls are enabled unless explicitly disabled.
 ## Supervisor still supplies "1"; direct supported launches now match it.
 var scale_lod_enabled:=OS.get_environment("NEONOCEAN_SCALE_SIM_LOD")!="0"
@@ -104,6 +106,7 @@ var membership_kernel=null
 var vitals_kernel=null
 var resident_motion_enabled:=false
 var native_backend: String="gdscript"
+var runtime_capacity_limit:int=Capacity.RELEASE_RESIDENTS
 var shape_codes:=PackedInt32Array()
 var species_codes:=PackedInt32Array()
 var diet_masks:=PackedInt32Array()
@@ -114,6 +117,13 @@ var native_positions:=PackedVector2Array()
 var native_velocities:=PackedVector2Array()
 var native_desired:=PackedVector2Array()
 var static_profiles: Dictionary={}
+## One immutable definition per species/resource version.  Resident rows keep
+## their own dynamic state; only the static catalog payload is shared.
+var species_spec_pool: Dictionary={}
+## Founder population is a world-local quota input, not part of the immutable
+## species definition. This keeps shared rows compact without changing the
+## reproduction ceiling established by a bundled or installed population.
+var founder_counts: Dictionary={}
 var species_numbers: Dictionary={}
 var next_species_number:=0
 var previous_flags:=PackedInt32Array()
@@ -150,10 +160,14 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	observe_decisions.clear()
 	scale_lod.enabled=scale_lod_enabled
 	world_ready=spawn_defaults
+	runtime_capacity_limit=Capacity.runtime_limit()
 	bootstrap_config.clear()
 	native_motion.start()
+	native_motion.bind_runtime_limit(runtime_capacity_limit)
 	native_backend=native_motion.backend
 	static_profiles.clear()
+	species_spec_pool.clear()
+	founder_counts.clear()
 	species_numbers.clear()
 	next_species_number=0
 	previous_flags.clear()
@@ -184,12 +198,14 @@ func setup(seed_value: int = 42,spawn_defaults: bool=true) -> bool:
 	consumed = 0
 	next_id = 1
 	current=Vector2.ZERO
-	# Share frozen nested definitions only in the opt-in multi-world path.
-	# Legacy callers retain mutable detached definitions for compatibility.
+	# All world instances use the process-shared frozen catalog.  Dynamic
+	# population counts are read before canonicalisation and never written back
+	# to the pooled definition, so worlds remain isolated while static payloads
+	# are retained once per resource version.
 	var shared:=BundledCatalog.load_shared()
 	if shared.is_empty():
 		return false
-	bundled_region_specs=shared.duplicate() if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else BundledCatalog.detached()
+	bundled_region_specs=shared
 	if spawn_defaults:
 		for spec in bundled_region_specs.values():
 			_spawn_species(spec)
@@ -327,7 +343,7 @@ func restore_native_world() -> bool:
 	if life.restored_age_layout.size()==life.native_age_ids.size():
 		for uid in life.native_age_ids:
 			var slot:Variant=life.restored_age_layout.get(uid,-1)
-			if not (slot is int or slot is float) or not is_finite(float(slot)) or slot<0 or slot>=MAX_VISIBLE_CREATURES or slot!=int(slot) or used.has(int(slot)):
+			if not (slot is int or slot is float) or not is_finite(float(slot)) or slot<0 or slot>=runtime_capacity_limit or slot!=int(slot) or used.has(int(slot)):
 				layout.clear()
 				break
 			layout.append(int(slot))
@@ -482,12 +498,18 @@ func commit_native_member(uid:String,add:bool) -> void:
 
 func _spawn_species(spec: Dictionary) -> void:
 	var count: int = mini(int(spec.count), life.available(self))
+	var shared_spec:Dictionary=canonical_species_spec(spec)
+	founder_counts[species_definition_key(shared_spec)]=maxi(2,int(spec.get("count",2)))
 	for i in range(count):
 		var pos := Vector2(rng.randf_range(100, SIZE.x - 100), rng.randf_range(float(spec.min_y), float(spec.max_y)))
 		var dir := -1.0 if rng.randf() < 0.5 else 1.0
-		_spawn_individual(spec,pos,dir)
+		_spawn_individual(shared_spec,pos,dir)
 
 func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Array = [], genome: Dictionary = {}, generation: int = 0,require_oxygen:bool=false,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
+	var authored_founder_count:int=int(spec.get("count",0)) if spec.has("count") else 0
+	spec=canonical_species_spec(spec)
+	if authored_founder_count>0:
+		founder_counts[species_definition_key(spec)]=maxi(authored_founder_count,int(founder_counts.get(species_definition_key(spec),0)))
 	if ecology.habitat.active():
 		var selected:=habitat_spawn_layer(spec,pos.y,false,require_oxygen or not parents.is_empty())
 		if selected.is_empty() and not require_oxygen and habitat_policy=="fantasy" and parents.is_empty() and Ecology.FoodWeb.DIET.has(spec.id):
@@ -500,6 +522,9 @@ func _spawn_individual(spec: Dictionary, pos: Vector2, dir: float, parents: Arra
 # Register only after a placement is validated; population_add preflights
 # the entire batch before this synchronous commit phase.
 func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[],genome:Dictionary={},generation:int=0,immigrant:bool=false,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
+	# Capture the founding request before canonicalisation. `count` is not
+	# resident/static data and must not be reintroduced into the shared row.
+	var authored_founder_count:int=int(spec.get("count",0)) if spec.has("count") else 0
 	if lifecycle_fault or (immigrant and not parents.is_empty()):
 		return {}
 	var shared_child: String=""
@@ -525,15 +550,28 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 			var row:Dictionary=life._lineage.get(parent,{})
 			if not row.is_empty() and (row.get("species_id")!=spec.get("id") or int(row.get("generation",-1))>=generation):
 				return {}
+	spec=canonical_species_spec(spec)
+	var definition_key:String=species_definition_key(spec)
+	var founder_count:int=authored_founder_count if authored_founder_count>0 else int(founder_counts.get(definition_key,0))
+	if founder_count<=0 and reservation.has("founder_count"):
+		founder_count=int(reservation.get("founder_count",0))
+	if founder_count<=0 and not parents.is_empty():
+		for parent in creatures:
+			if str(parent.get("uuid","")) in parents and int(parent.get("founder_count",0))>0:
+				founder_count=int(parent.get("founder_count",0))
+				break
+	if founder_count<=0:
+		founder_count=2
+	founder_counts[definition_key]=maxi(founder_count,int(founder_counts.get(definition_key,0)))
 	var credit:=0
 	if not reservation.is_empty():
 		if parents.is_empty() or not life.owns_reservation(reservation):
 			return {}
 		credit=1
-	if not Capacity.admits(creatures.size(),life.reserved_count(),life._lineage.size(),1,credit):
+	if not Capacity.admits(creatures.size(),life.reserved_count(),life._lineage.size(),1,credit,runtime_capacity_limit):
 		return {}
 	var old_world_rng:int=rng.state
-	var c := {"id": next_id, "spec": spec, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
+	var c := {"id": next_id, "spec": spec, "founder_count": founder_count, "pos": pos, "vel": Vector2.ZERO if Behavior.ANCHORED.has(spec.shape) else Vector2(dir * float(spec.speed), 0), "dir": dir, "phase": rng.randf_range(0, TAU), "satiety": 82.0, "last_expression": -10.0, "offscreen_dt": 0.0, "last_action": -100.0, "action": "cruise"}
 	if spec.get("id","")=="orca":
 		var founder_model:String=OS.get_environment("NEONOCEAN_ORCA_FOUNDER_MODEL")
 		# Keep legacy process-only comparison separate from explicit saved labels.
@@ -607,7 +645,7 @@ func _register_individual(spec:Dictionary,pos:Vector2,dir:float,parents:Array=[]
 
 func spawn_child(spec: Dictionary, origin: Vector2, parents: Array, genome: Dictionary, generation: int,birth_label:String="",reservation:Dictionary={}) -> Dictionary:
 	# Brood slot is reserved before conception; still enforce absolute limits.
-	if creatures.size()>=MAX_VISIBLE_CREATURES or life.lineage.size()>=Life.MAX_LINEAGE:
+	if creatures.size()>=runtime_capacity_limit or life.lineage.size()>=Life.MAX_LINEAGE:
 		return {}
 	var current:Dictionary=spec
 	if not bundled_region_specs.has(spec.id):
@@ -639,6 +677,43 @@ func apply_installed_species(specs: Dictionary) -> void:
 	# Residents keep their full saved spec. Future explicit adds use the
 	# active signed version; deactivation never rewrites existing bodies.
 	installed_specs = specs.duplicate(true)
+
+func _freeze_species_value(value:Variant) -> void:
+	if value is Dictionary:
+		for key in value:
+			_freeze_species_value(value[key])
+		value.make_read_only()
+	elif value is Array:
+		for child in value:
+			_freeze_species_value(child)
+		value.make_read_only()
+
+func canonical_species_spec(spec:Dictionary) -> Dictionary:
+	if spec.is_empty():
+		return spec
+	var canonical:Dictionary=BundledCatalog.canonical(spec)
+	var sid:String=str(canonical.get("id",""))
+	var version:String=str(canonical.get("resourceVersion","bundled"))
+	species_spec_pool[sid+"@"+version]=canonical
+	return canonical
+
+func species_definition_key(spec:Dictionary) -> String:
+	return str(spec.get("id",""))+"@"+str(spec.get("resourceVersion","bundled"))
+
+func canonicalize_runtime_species() -> void:
+	for c in creatures:
+		if c.get("spec") is Dictionary:
+			var legacy_count:int=int(c.spec.get("count",0))
+			c.spec=canonical_species_spec(c.spec)
+			if int(c.get("founder_count",0))<=0:
+				c.founder_count=maxi(2,legacy_count)
+			founder_counts[species_definition_key(c.spec)]=maxi(int(founder_counts.get(species_definition_key(c.spec),0)),int(c.get("founder_count",2)))
+	for brood in life.broods:
+		if brood.get("spec") is Dictionary:
+			var legacy_brood_count:int=int(brood.spec.get("count",0))
+			brood.spec=canonical_species_spec(brood.spec)
+			if not brood.has("founder_count"):
+				brood.founder_count=maxi(2,legacy_brood_count)
 
 func population_definitions() -> Dictionary:
 	# setup already loads the immutable bundled definitions. No disk/JSON
@@ -936,7 +1011,7 @@ func region_status() -> Dictionary:
 		var cell:int=Regions.cell(item.pos)
 		if cell>=0:
 			demand[cell].detritusMass+=float(item.amount)
-	result["globalCapacity"]={"residentLimit":MAX_VISIBLE_CREATURES,"available":life.available(self),"reservedBirths":life.reserved_count()}
+	result["globalCapacity"]={"residentLimit":runtime_capacity_limit,"available":life.available(self),"reservedBirths":life.reserved_count()}
 	result["populationCounts"]=Capacity.population_counts(creatures,Ecology.Balance.PROXY_STOCKS)
 	result["sharedResourcePools"]=ecology.balance.stocks.duplicate(true)
 	result["resourceScope"]="world"
@@ -952,12 +1027,12 @@ func region_status() -> Dictionary:
 	return result
 
 func capacity_status() -> Dictionary:
-	var native_ceiling:int=MAX_VISIBLE_CREATURES
+	var native_ceiling:int=runtime_capacity_limit
 	if native_motion.active() and native_motion.kernel.has_method("scale_kernel_capacity"):
 		native_ceiling=int(native_motion.kernel.scale_kernel_capacity())
 	var initial_count:int=int(bootstrap_config.get("initialCount",0))
 	# Zero means historical founder count unknown, not the survivor count.
-	var result:=Capacity.describe(creatures.size(),life.reserved_count(),life.lineage.size(),native_ceiling,visible_count(),initial_count)
+	var result:=Capacity.describe(creatures.size(),life.reserved_count(),life.lineage.size(),native_ceiling,visible_count(),initial_count,runtime_capacity_limit)
 	result.merge(Capacity.population_counts(creatures,Ecology.Balance.PROXY_STOCKS))
 	result.visitorPool=visitor_capacity.status()
 	if native_motion.active() and native_motion.kernel.has_method("scale_memory_profile"):
@@ -1225,9 +1300,14 @@ func drop_food(x: float, count: int = 8, kind: String = "flake") -> int:
 	return accepted
 
 func static_profile(spec: Dictionary) -> Dictionary:
+	# Static behaviour data is keyed by the immutable definition identity, not
+	# only the species id. A restored resident may legitimately carry an older
+	# signed resource version while the catalog exposes a newer one.
+	spec=canonical_species_spec(spec)
 	var sid: String=spec.id
+	var profile_key:String=sid+"@"+str(spec.get("resourceVersion","bundled"))
 	var shape: String=spec.shape
-	var cached: Dictionary=static_profiles.get(sid,{})
+	var cached: Dictionary=static_profiles.get(profile_key,{})
 	# Existing individuals may retain an older spec after restoring a world.
 	if not cached.is_empty() and is_same(cached.spec,spec):
 		return cached
@@ -1243,11 +1323,11 @@ func static_profile(spec: Dictionary) -> Dictionary:
 		if food_code>=0:
 			food_mask|=1<<food_code
 	cached={"food_mask":food_mask,"spec":spec,"shape":code,"species":species_numbers[sid],"diet":diet,"mask":mask,"anchored":Behavior.ANCHORED.has(shape),"migratory":Behavior.MIGRATORY.has(shape),"predator":not diet.is_empty() and not Ecology.filter_feeder(spec) and not Behavior.ANCHORED.has(shape),"producer":Ecology.PRODUCERS.has(shape),"school":bool(spec.get("school",false)),"breather":Behavior.BREATHERS.has(shape),"speed":float(spec.speed)}
-	static_profiles[sid]=cached
+	static_profiles[profile_key]=cached
 	return cached
 
 func configure_background_steering(interval:int) -> void:
-	var next:=clampi(interval,2,4) if interval>0 else 0
+	var next:int=clampi(interval,2,4) if interval>0 else 0
 	if next==background_steering_interval:
 		return
 	if next>0 and background_steering_interval==0:

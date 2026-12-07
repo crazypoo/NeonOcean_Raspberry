@@ -2,6 +2,7 @@
 import math
 import re
 from copy import deepcopy
+from .capacity_contract import runtime_limit, NATIVE_EXPLORATION_MAX
 PRESETS=("mixed_ocean","classic","coral_reef","open_ocean","deep_ocean","polar_ocean","seabed")
 CATEGORIES=("feeding","life","territory","eco","other")
 KINDS=("cave","shell","weed","rock","coral","wreck","chest","anemone")
@@ -40,7 +41,7 @@ def validate_microhabitat(value, decorations):
         number(row["slots"],1,8,True)
         seen.add(row["id"])
 
-def validate_scene(s):
+def validate_scene(s, limit=None):
     check(isinstance(s,dict) and type(s.get("schemaVersion")) is int and s["schemaVersion"] in (1,2),"scene schema")
     fields=("schemaVersion","id","name","visual","environment","rules","population","decorations")
     allowed=fields+("ecology",) if s["schemaVersion"]==2 else fields
@@ -75,9 +76,14 @@ def validate_scene(s):
     check(r["mode"] in ("view","pet","natural") and all(type(v) is bool for k,v in r.items() if k!="mode"),"rules")
     p=s["population"]
     check(isinstance(p,dict) and len(p)<=64 and all(ident(k) for k in p),"population")
+    # A scene is edited in the context of one world.  Callers that have a
+    # persisted world snapshot pass its resolved runtime limit; standalone
+    # catalog/OTA validation keeps the process profile as the safe default.
+    scene_limit=runtime_limit() if limit is None else limit
+    check(type(scene_limit) is int and 1<=scene_limit<=NATIVE_EXPLORATION_MAX, "population cap")
     for n in p.values():
-        number(n,0,100,True)
-    check(sum(p.values())<=100,"population cap")
+        number(n,0,scene_limit,True)
+    check(sum(p.values())<=scene_limit,"population cap")
     d=s["decorations"]
     check(isinstance(d,list) and len(d)<=32,"decorations")
     ids=set()
@@ -92,7 +98,7 @@ def validate_scene(s):
     if "microhabitat" in s:
         validate_microhabitat(s["microhabitat"],d)
     return deepcopy(s)
-def patch_scene(scene,patch):
+def patch_scene(scene,patch,limit=None):
     check(isinstance(patch,dict) and set(patch)<={"name","visual","environment","rules","population","decorations","schemaVersion","ecology","microhabitat"},"patch fields")
     s=deepcopy(scene)
     for k,v in patch.items():
@@ -104,4 +110,4 @@ def patch_scene(scene,patch):
     if s.get("schemaVersion")==1 and "schemaVersion" in patch and "ecology" not in patch:
         s.pop("ecology",None)
         s.pop("microhabitat",None)
-    return validate_scene(s)
+    return validate_scene(s,limit=limit)

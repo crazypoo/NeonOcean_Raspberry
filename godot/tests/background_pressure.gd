@@ -23,7 +23,7 @@ func _initialize() -> void:
 		if arg.begins_with("--science-days="): science_days=int(arg.trim_prefix("--science-days="))
 		if arg.begins_with("--steering="): steering=int(arg.trim_prefix("--steering="))
 		if arg=="--no-predation": predation=false
-	if steering not in [0,4] or (science_days>0 and (steering!=0 or not predation)) or science_days not in [0,7,30] or n not in [100,200] or count not in [2,3] or ticks<120 or ticks>108000 or Capacity.RELEASE_RESIDENTS!=n+20 or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty():
+	if steering not in [0,4] or (science_days>0 and (steering!=0 or not predation)) or science_days not in [0,7,30] or n not in [100,200] or count not in [2,3] or ticks<120 or ticks>108000 or Capacity.runtime_limit()!=n+20 or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty():
 		quit(1)
 		return
 	var scheduler=Scheduler.new()
@@ -78,7 +78,7 @@ func _initialize() -> void:
 				check(gate.passed and c.sim.graph_consistent(),"per-world six-pool and graph")
 				check(c.sim.creatures.size()==n+c.sim.life.births-c.sim.life.deaths,"population conservation")
 				check(c.completed==tick,"independent progress")
-				check(c.sim.creatures.size()+c.sim.life.reserved_count()<=Capacity.RELEASE_RESIDENTS,"capacity")
+				check(c.sim.creatures.size()+c.sim.life.reserved_count()<=c.sim.runtime_capacity_limit,"capacity")
 				if steering>0 and c.role=="background":
 					var audit:Dictionary=c.sim.background_steering_audit.get("clock",{})
 					check(audit.get("passed",false) and int(audit.get("checkedTicks",0))==tick,"candidate biological and ecology clocks")
@@ -129,7 +129,7 @@ func run_science(scheduler,n:int,days:int) -> void:
 			var pop:int=sim.creatures.size()
 			check(not sim.lifecycle_fault and sim.graph_consistent() and gate.passed,"science graph/six pools")
 			check(is_finite(float(five.residual)) and absf(float(five.residual))<=maxf(0.005,float(five.externalInput)*1e-8),"science five pools")
-			check(pop>0 and pop==n+sim.life.births-sim.life.deaths and pop+sim.life.reserved_count()<=Capacity.RELEASE_RESIDENTS,"science population and reservations")
+			check(pop>0 and pop==n+sim.life.births-sim.life.deaths and pop+sim.life.reserved_count()<=sim.runtime_capacity_limit,"science population and reservations")
 			check(is_finite(float(eco.oxygen)) and float(eco.oxygen)>=0.0 and float(eco.oxygen)<=100.0,"science oxygen")
 			check(is_finite(float(eco.quality)) and float(eco.quality)>=0.0 and float(eco.quality)<=100.0,"science quality")
 			reports.append({"id":c.world_id,"population":pop,"births":sim.life.births,"deaths":sim.life.deaths,"lifeClock":sim.life.clock,"oxygen":eco.oxygen,"quality":eco.quality,"sixResidual":gate.residual,"fiveResidual":five.residual,"backend":sim.native_backend})

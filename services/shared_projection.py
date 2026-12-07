@@ -3,7 +3,7 @@ import math
 import json
 import time
 from . import shared_contract as w, shared_topology as topo
-from .capacity_contract import RELEASE_RESIDENTS, PROXY_STOCKS
+from .capacity_contract import PROFILE_LIMITS, PROXY_STOCKS, runtime_limit, world_limit
 from .scale_roster import UUID, ID
 
 PER_PEER=8
@@ -27,12 +27,13 @@ def sample(data):
 
 def project(data,sid,activation,owner):
     return validate({"owner":owner,"activation":activation,"revision":sid,
-                     "capacity":RELEASE_RESIDENTS,"rows":sample(data)},owner,PER_PEER)
+                     "capacity":world_limit(data),"rows":sample(data)},owner,PER_PEER)
 
 def validate(frame,owner,limit):
     if not isinstance(frame,dict) or set(frame)!={"owner","activation","revision","capacity","rows"} or frame["owner"]!=owner or not w.hex64(owner) or not w.hex64(frame["activation"]):
         raise ValueError("shared projection identity")
-    if type(frame["revision"]) is not int or not 0<frame["revision"]<2**53 or type(frame["capacity"]) is not int or not 1<=frame["capacity"]<=1000:
+    if (type(frame["revision"]) is not int or not 0<frame["revision"]<2**53
+            or type(frame["capacity"]) is not int or frame["capacity"] not in PROFILE_LIMITS.values()):
         raise ValueError("shared projection revision")
     rows=frame["rows"]
     if not isinstance(rows,list) or len(rows)>min(PER_PEER,limit,frame["capacity"]): raise ValueError("shared projection capacity")

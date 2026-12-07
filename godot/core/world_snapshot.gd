@@ -354,8 +354,22 @@ static func prepare(sim,data:Dictionary,preserve_runtime:bool=false,diagnostic:D
 		diagnostic["reason"]="invalid_tree"
 		return null
 	var candidate=sim.get_script().new()
-	candidate.bundled_region_specs=sim.bundled_region_specs.duplicate() if OS.get_environment("NEONOCEAN_BACKGROUND_EXPERIMENT")=="1" else sim.bundled_region_specs.duplicate(true)
+	# Preserve the active world epoch's bounded capacity profile across the
+	# detached restore candidate; a snapshot must not silently fall back to 100
+	# while the running Pi is using an explicitly selected SCALE profile.
+	candidate.runtime_capacity_limit=sim.runtime_capacity_limit
+	# Bundled definitions are process-shared recursively read-only resources;
+	# restoring a world must retain those references instead of allocating a
+	# second full catalog.  Installed definitions remain copied by the restore
+	# path because they are world-local signed-resource projections.
+	candidate.bundled_region_specs=sim.bundled_region_specs
 	if not restore_in_place(candidate,data.duplicate(true),diagnostic):
+		return null
+	# A legacy API-3 extension without the profile binding method may only
+	# restore a world whose persisted tier equals its launch environment.  Do
+	# this compatibility check while the live world is still untouched.
+	if sim.native_motion.active() and not sim.native_motion.kernel.has_method("scale_bind_runtime_limit") and candidate.runtime_capacity_limit!=Capacity.runtime_limit():
+		diagnostic["reason"]="bootstrap_native_capacity"
 		return null
 	# Runtime preferences are controlled by scene/ecology policy files, not the snapshot.
 	for field in ["activity","breeding_rate","competition"]:
@@ -372,16 +386,23 @@ static func prepare(sim,data:Dictionary,preserve_runtime:bool=false,diagnostic:D
 		candidate.ecology.social.group_targets=sim.ecology.social.group_targets.duplicate(true)
 	return candidate
 
-static func adopt(sim,candidate) -> void:
+static func adopt(sim,candidate) -> bool:
+	# Validate/bind the detached world's native capacity before publishing any
+	# candidate fields. A stale extension must never leave a half-adopted world.
+	if not sim.native_motion.bind_runtime_limit(candidate.runtime_capacity_limit):
+		sim.lifecycle_fault=true
+		return false
 	for field in WORLD_FIELDS:
 		sim.set(field,candidate.get(field))
 	sim.life=candidate.life
 	sim.ecology=candidate.ecology
 	sim.cognition=candidate.cognition
+	sim.runtime_capacity_limit=candidate.runtime_capacity_limit
 	# Loose props are scene-local transient objects, never restored from a
 	# previous world or copied across an adoption boundary.
 	sim.micro_runtime.objects.configure(sim.micro_runtime.layout)
 	sim.rng.state=candidate.rng.state
+	sim.founder_counts=candidate.founder_counts.duplicate()
 	sim.population_managed=candidate.population_managed
 	sim.population_revision=candidate.population_revision
 	sim.population_receipts=candidate.population_receipts
@@ -424,13 +445,13 @@ static func adopt(sim,candidate) -> void:
 	if not column.rows.is_empty() and (column.native_kernel==null or not column.native_kernel.has_method("water_boundary_checkpoint")):
 		if not column.shared_boundary_budget.is_empty() or OS.get_environment("NEONOCEAN_SHARED_RESOURCE_FRAME")=="1":
 			column.reset_shared_boundary()
+	return true
 
 static func restore(sim,data: Dictionary,diagnostic:Dictionary={}) -> bool:
 	var candidate=prepare(sim,data,false,diagnostic)
 	if candidate==null:
 		return false
-	adopt(sim,candidate)
-	return true
+	return adopt(sim,candidate)
 
 static func finite_range(value:Variant,lo:float,hi:float) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)>=lo and float(value)<=hi
@@ -454,7 +475,7 @@ static func validate_life_extensions(row:Dictionary) -> bool:
 			return false
 	return true
 
-static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> bool:
+static func validate_runtime_fields(sim,w:Dictionary,l:Dictionary,e:Dictionary) -> bool:
 	if not l.mode in ["view","pet","natural"] or not w.foods is Array or w.foods.size()>Capacity.RELEASE_FOOD:
 		return false
 	for name in ["oxygen","quality","nutrients"]:
@@ -475,6 +496,9 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 		if not c is Dictionary or not c.get("spec") is Dictionary or not c.get("genome") is Dictionary or not c.get("personality") is Dictionary or not c.get("parents") is Array:
 			return false
 		if not validate_life_extensions(c):
+			return false
+		var founder_count:Variant=c.get("founder_count",2)
+		if not (founder_count is int or founder_count is float) or not is_finite(float(founder_count)) or founder_count!=int(founder_count) or founder_count<2 or founder_count>sim.runtime_capacity_limit:
 			return false
 		if not decode(c.get("pos")) is Vector2 or not decode(c.get("vel")) is Vector2:
 			return false
@@ -501,13 +525,16 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 			return false
 	var reserved:int=0
 	for pair in l.pairs:
-		if not pair is Dictionary or not pair.get("a") is String or not pair.get("b") is String or pair.a==pair.b or not l.lineage.has(pair.a) or not l.lineage.has(pair.b) or not finite_range(pair.get("count"),1.0,Capacity.RELEASE_RESIDENTS) or pair.count!=int(pair.count):
+		if not pair is Dictionary or not pair.get("a") is String or not pair.get("b") is String or pair.a==pair.b or not l.lineage.has(pair.a) or not l.lineage.has(pair.b) or not finite_range(pair.get("count"),1.0,float(sim.runtime_capacity_limit)) or pair.count!=int(pair.count):
 			return false
 		if pair.has("sharedBreedingOrigin") and not Life.Rendezvous.valid_origin(pair.sharedBreedingOrigin,pair.a,pair.b):
 			return false
 		reserved+=int(pair.count)
 	for brood in l.broods:
-		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,Capacity.RELEASE_RESIDENTS) or brood.count!=int(brood.count):
+		if not brood is Dictionary or not brood.get("parents") is Array or brood.parents.is_empty() or not brood.get("spec") is Dictionary or not decode(brood.get("pos")) is Vector2 or not finite_range(brood.get("count"),1.0,float(sim.runtime_capacity_limit)) or brood.count!=int(brood.count):
+			return false
+		var brood_founder_count:Variant=brood.get("founder_count",2)
+		if not (brood_founder_count is int or brood_founder_count is float) or not is_finite(float(brood_founder_count)) or brood_founder_count!=int(brood_founder_count) or brood_founder_count<2 or brood_founder_count>sim.runtime_capacity_limit:
 			return false
 		if brood.has("sharedBreedingOrigin") and (brood.parents.size()!=2 or brood.has("sharedGestation") or not Life.Rendezvous.valid_origin(brood.sharedBreedingOrigin,brood.parents[0],brood.parents[1])):
 			return false
@@ -533,7 +560,7 @@ static func validate_runtime_fields(w:Dictionary,l:Dictionary,e:Dictionary) -> b
 		if brood.has("geneticsVersion") and (brood.geneticsVersion!=Life.Genetics.VERSION or not Life.Genetics.valid_parent_sources(brood,l.lineage)):
 			return false
 		reserved+=int(brood.count)
-	return w.creatures.size()+reserved<=Capacity.RELEASE_RESIDENTS and l.lineage.size()+reserved<=Capacity.LINEAGE
+	return w.creatures.size()+reserved<=sim.runtime_capacity_limit and l.lineage.size()+reserved<=Capacity.LINEAGE
 
 static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> bool:
 	if data.get("schemaVersion")!=1:
@@ -554,6 +581,32 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 	if not bootstrap.is_empty() and (not bootstrap.get("config") is Dictionary or not bootstrap.get("requestId") is String or not bootstrap.has("modeRevision") or not bootstrap.has("lifetimeRevision")):
 		diagnostic["reason"]="bootstrap_5"
 		return false
+	# A snapshot carries the world profile selected at first generation.  Bind
+	# it before validating resident, lineage, pair, and brood capacities so a
+	# world created at 200/300/etc. is not accidentally restored with the
+	# process-default 100-resident ceiling (and vice versa).
+	var snapshot_limit:int=sim.runtime_capacity_limit
+	var bootstrap_config:Variant=bootstrap.get("config",{})
+	if bootstrap_config is Dictionary and bootstrap_config.has("worldCapacity"):
+		var requested_capacity:Variant=bootstrap_config.get("worldCapacity")
+		if not (requested_capacity is int or requested_capacity is float) or not is_finite(float(requested_capacity)) or requested_capacity!=int(requested_capacity) or not Capacity.is_supported_profile(int(requested_capacity)):
+			diagnostic["reason"]="bootstrap_capacity_profile"
+			return false
+		snapshot_limit=Capacity.runtime_limit(int(requested_capacity))
+	var recorded_capacity:Variant=bootstrap.get("runtimeCapacity",null)
+	if recorded_capacity!=null:
+		if not (recorded_capacity is int or recorded_capacity is float) or not is_finite(float(recorded_capacity)) or recorded_capacity!=int(recorded_capacity) or not Capacity.is_supported_profile(int(recorded_capacity)):
+			diagnostic["reason"]="bootstrap_runtime_capacity"
+			return false
+		if bootstrap_config is Dictionary and bootstrap_config.has("worldCapacity") and int(recorded_capacity)!=int(bootstrap_config.worldCapacity):
+			diagnostic["reason"]="bootstrap_capacity_mismatch"
+			return false
+		if not (bootstrap_config is Dictionary and bootstrap_config.has("worldCapacity")):
+			snapshot_limit=Capacity.runtime_limit(int(recorded_capacity))
+	sim.runtime_capacity_limit=snapshot_limit
+	if not sim.native_motion.bind_runtime_limit(snapshot_limit):
+		diagnostic["reason"]="bootstrap_native_capacity"
+		return false
 	var w: Dictionary=data.world
 	if w.has("regionLayout") and not Regions.valid_layout(w.regionLayout):
 		diagnostic["reason"]="region_layout_6"
@@ -564,7 +617,7 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 	if not has_fields(w,WORLD_FIELDS+["rng"]) or not has_fields(l,LIFE_FIELDS+["rng"]) or not has_fields(e,ECO_FIELDS) or not has_fields(t,TERRITORY_FIELDS) or not data.social.get("relations") is Dictionary:
 		diagnostic["reason"]="required_fields_7"
 		return false
-	if not w.creatures is Array or w.creatures.size()>Capacity.RELEASE_RESIDENTS or not l.lineage is Dictionary or l.lineage.size()>Capacity.LINEAGE:
+	if not w.creatures is Array or w.creatures.size()>sim.runtime_capacity_limit or not l.lineage is Dictionary or l.lineage.size()>Capacity.LINEAGE:
 		diagnostic["reason"]="capacity_8"
 		return false
 	if not w.rng is String or not l.rng is String or not w.rng.is_valid_int() or not l.rng.is_valid_int() or str(int(w.rng))!=w.rng or str(int(l.rng))!=l.rng:
@@ -600,7 +653,7 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		if brood.has("sharedGestation") and (not brood.sharedGestation is Dictionary or not Life.Genetics.restore_exact(brood.sharedGestation,"genome")):
 			diagnostic["reason"]="shared_remote_genome_f64"
 			return false
-	if not validate_runtime_fields(w,l,e):
+	if not validate_runtime_fields(sim,w,l,e):
 		diagnostic["reason"]="runtime_fields_11"
 		return false
 	var credit: Variant=l.get("age_credit",l.accumulator)
@@ -754,7 +807,7 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 	apply_fields(sim.life,l,LIFE_FIELDS)
 	# Derived hint only; canonical life rows are validated independently.
 	var native_layout: Variant=l.get("nativeAgeLayout",{})
-	sim.life.restored_age_layout=native_layout.duplicate() if native_layout is Dictionary and native_layout.size()<=sim.MAX_VISIBLE_CREATURES else {}
+	sim.life.restored_age_layout=native_layout.duplicate() if native_layout is Dictionary and native_layout.size()<=sim.runtime_capacity_limit else {}
 	# Legacy schema-1 events have no sequence. They are a retained prefix;
 	# once a sequence exists, every following event must increase strictly.
 	var sequence: Variant=l.get("event_sequence",0)
@@ -856,7 +909,7 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		return false
 	if bootstrap.has("initialCount"):
 		var initial:Variant=bootstrap.initialCount
-		if not finite_range(initial,1.0,100.0) or initial!=floor(float(initial)) or (bootstrap.get("config",{}).has("initialCount") and initial!=bootstrap.config.initialCount):
+		if not finite_range(initial,1.0,float(sim.runtime_capacity_limit)) or initial!=floor(float(initial)) or (bootstrap.get("config",{}).has("initialCount") and initial!=bootstrap.config.initialCount):
 			diagnostic["reason"]="bootstrap_53"
 			return false
 	sim.bootstrap_config=bootstrap.duplicate(true)
@@ -894,6 +947,10 @@ static func restore_in_place(sim,data: Dictionary,diagnostic:Dictionary={}) -> b
 		return false
 	if sim.life.mode!="natural" or not sim.ecology.environment_enabled:
 		sim.ecology.adaptation_experiment.clear()
+	# Collapse repeated immutable catalog payloads after all resident and brood
+	# fields have been adopted. Dynamic rows remain independent.
+	if sim.has_method("canonicalize_runtime_species"):
+		sim.canonicalize_runtime_species()
 	sim.world_ready=true
 	return true
 

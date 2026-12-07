@@ -95,7 +95,7 @@ static func apply(sim,additions:Dictionary) -> Dictionary:
 	var total:=0
 	for sid in additions:
 		total+=int(additions[sid])
-	if total>sim.life.available(sim) or sim.creatures.size()+sim.life.reserved_count()+total>Capacity.RELEASE_RESIDENTS-RESERVE:
+	if total>sim.life.available(sim) or sim.creatures.size()+sim.life.reserved_count()+total>sim.runtime_capacity_limit-RESERVE:
 		return {"ok":false,"error":"birth_reserve_required"}
 	var policy:Variant=JSON.parse_string(FileAccess.get_file_as_string("res://data/scale_founder_policy.json"))
 	if not policy is Dictionary:

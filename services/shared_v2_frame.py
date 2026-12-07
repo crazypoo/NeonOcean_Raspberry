@@ -119,7 +119,10 @@ def context(root,runtime,config):
     if Path(os.environ["NEONOCEAN_SHARED_V2_FRAME_CONFIG"]).resolve()!=config.resolve():
         raise ValueError("v2 frame config binding")
     cfg=read_config(config)
-    if str(root.resolve())!=cfg["worldRoot"]:
+    # macOS may spell a TemporaryDirectory path through the `/private` alias
+    # while the fixture/config retains `/var`; compare canonical paths so the
+    # world binding remains exact without rejecting an equivalent spelling.
+    if str(root.resolve())!=str(Path(cfg["worldRoot"]).resolve()):
         raise ValueError("v2 frame config world")
     key,owner,pub=keys.device(cfg["identityRoot"])
     trust=tls.Trust(certificates(cfg))

@@ -1,9 +1,26 @@
 #include "capacity_limits.h"
 #include <cassert>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 int main(){
     using namespace neon;
+    assert(is_runtime_limit(100));
+    assert(is_runtime_limit(220));
+    assert(is_runtime_limit(320));
+    assert(is_runtime_limit(520));
+    assert(is_runtime_limit(1000));
+    assert(!is_runtime_limit(200));
+    assert(!is_runtime_limit(240));
+    unsetenv("NEONOCEAN_SCALE_POPULATION");
+    assert(runtime_limit()==release_residents);
+    setenv("NEONOCEAN_SCALE_POPULATION","200",1);
+    assert(runtime_limit()==220);
+    setenv("NEONOCEAN_SCALE_POPULATION","500 ",1);
+    assert(runtime_limit()==520);
+    setenv("NEONOCEAN_SCALE_POPULATION","240",1);
+    assert(runtime_limit()==release_residents);
+    unsetenv("NEONOCEAN_SCALE_POPULATION");
     assert(scale_admits(99,1,99,0));
     assert(!scale_admits(99,1,99,1));
     assert(scale_admits(99,0,99,1));

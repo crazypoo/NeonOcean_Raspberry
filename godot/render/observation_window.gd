@@ -10,7 +10,10 @@ func configure(target:Vector2,factor:float) -> bool:
 	if not target.is_finite() or not is_finite(factor) or factor<1.0 or factor>4.0:
 		return false
 	var half:=SIZE/(factor*2.0)
-	var next:=target.clamp(half,SIZE-half)
+	# Vector2.clamp is reported as Variant by some Godot 4.3 parser builds;
+	# keep the render-only viewport state explicitly typed so the aquarium
+	# preflight cannot fail before the scene is created.
+	var next:Vector2=target.clamp(half,SIZE-half)
 	if next!=center or factor!=zoom:
 		center=next
 		zoom=factor

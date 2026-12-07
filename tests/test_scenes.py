@@ -140,6 +140,34 @@ class SceneTests(unittest.TestCase):
         self.cmd("save",scene=scene)
         self.assertEqual(self.scenes.command({"op":"get","id":"needs_resource"})["missingSpecies"],["unknown_fish"])
 
+    def test_scene_mutation_uses_persisted_world_capacity(self):
+        # The process default is intentionally smaller than the saved world's
+        # profile.  Editing must follow the world snapshot, not the launch env.
+        class Worlds:
+            def __init__(self, profile):
+                self.profile=profile
+            def context(self):
+                return {"worldId":"legacy","worldEpoch":0}
+            def snapshot(self, key):
+                return {"snapshotId":1,"data":{
+                    "bootstrap":{"config":{"worldCapacity":self.profile},
+                                  "runtimeCapacity":self.profile}}}
+            def require_context(self, cmd, session_world=None):
+                return None
+            def transitioning(self):
+                return False
+        large=dict(self.scenes.presets["classic"],id="large_scene",population={"neon_fish":150})
+        self.scenes.worlds=Worlds(200)
+        self.scenes.command({"op":"save","revision":0,"worldId":"legacy","worldEpoch":0,"scene":large})
+        self.assertEqual(self.scenes.state["custom"]["large_scene"]["population"]["neon_fish"],150)
+        listed=self.scenes.command({"op":"get","id":"large_scene"})
+        self.assertEqual(listed["scene"]["population"]["neon_fish"],150)
+
+        self.scenes=Scenes(self.root/"small-scenes",self.root/"ota",lambda:self.now)
+        self.scenes.worlds=Worlds(100)
+        with self.assertRaisesRegex(ValueError,"number out of range"):
+            self.scenes.command({"op":"save","revision":0,"worldId":"legacy","worldEpoch":0,"scene":large})
+
     def test_revision_preview_patch_schedule_restart(self):
         self.cmd("clone",id="classic",newId="my_scene",name="My Scene")
         self.cmd("patch",id="my_scene",patch={"visual":{"glow":1.4},"environment":{"currentX":12}})

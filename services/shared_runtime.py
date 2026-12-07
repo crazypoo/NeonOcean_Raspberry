@@ -9,6 +9,7 @@ from .worlds import Worlds
 from .world_store import WorldStore
 from .neonpack import ENGINE
 from . import shared_session as session, shared_projection as projection
+from .capacity_contract import world_limit
 
 CATALOGS=("ocean_catalog_v1.json","food_web_v1.json","creature_poses_v1.json")
 MAX_CATALOG=4*1024*1024
@@ -78,7 +79,12 @@ def active(master,repo,now=None,*,allow_v2=False,allow_settled=False):
         else: require_unreserved(store.db)
         snapshot=store.load()
         sid,value=project(snapshot,repo,now)
+        # The persisted world profile is the authority for both admission and
+        # the projection envelope. Do not let a peer process started with a
+        # different NEONOCEAN_SCALE_POPULATION advertise a different ceiling.
+        projection_capacity=world_limit(snapshot["data"])
         rows=projection.sample(snapshot['data'])
     finally: store.close()
     if worlds.transitioning() or worlds.context()!=before: raise ValueError("shared world changed")
-    return {"scope":before,"snapshotId":sid,"descriptor":value,"projectionRows":rows}
+    return {"scope":before,"snapshotId":sid,"descriptor":value,
+            "projectionCapacity":projection_capacity,"projectionRows":rows}

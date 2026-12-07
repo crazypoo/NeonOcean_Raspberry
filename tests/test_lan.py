@@ -146,6 +146,17 @@ class LANTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_request("scene-write",json.dumps(dict(envelope,command={"op":op})).encode())
 
+    def test_mesh_cache_mutations_are_scene_write_only(self):
+        import json
+        import uuid
+        revoke={"op":"mesh_content_revoke","requestId":str(uuid.uuid4()),"revision":0,"contentHash":"a"*64}
+        sweep={"op":"mesh_cache_sweep","requestId":str(uuid.uuid4()),"revision":0}
+        for command in (revoke,sweep):
+            envelope={"requestId":str(uuid.uuid4()),"command":command}
+            self.assertEqual(validate_request("scene-write",json.dumps(envelope).encode()),envelope)
+            with self.assertRaises(ValueError):
+                validate_request("scene",json.dumps(command).encode())
+
 
     def test_resource_chunk_wire_and_resume(self):
         import struct

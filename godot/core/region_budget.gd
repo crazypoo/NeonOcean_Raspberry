@@ -135,7 +135,7 @@ static func constraints(sim,rows:Array) -> Dictionary:
 			totals[key].demand+=d
 			totals[key].allowance+=a
 			totals[key].surplus+=float(row.surplus[key])
-		out.append({"region":row.region,"residentSlots":row.residentSlots,"reservedBirths":row.reservedBirths,"slotLimit":slot_limit(sim.MAX_VISIBLE_CREATURES),"slotRoom":slot_room(row,sim.MAX_VISIBLE_CREATURES),"resourceSurplus":row.surplus.duplicate(),"resourceDeficit":deficit})
+		out.append({"region":row.region,"residentSlots":row.residentSlots,"reservedBirths":row.reservedBirths,"slotLimit":slot_limit(sim.runtime_capacity_limit),"slotRoom":slot_room(row,sim.runtime_capacity_limit),"resourceSurplus":row.surplus.duplicate(),"resourceDeficit":deficit})
 	var valid: bool = reserved==sim.life.reserved_count()
 	for key in STOCK_KEYS:
 		var pool:Dictionary=totals[key]
@@ -155,7 +155,7 @@ static func room(sim,c:Dictionary,requested:int,previous:Dictionary={}) -> int:
 	# Provisional spatial density cap: half of the world contains the
 	# normal activity band; hidden cells remain eligible, with the
 	# global admission gate always authoritative.
-	var slots:=slot_room(row,sim.MAX_VISIBLE_CREATURES)
+	var slots:=slot_room(row,sim.runtime_capacity_limit)
 	var habitat=sim.ecology.habitat
 	var y:float=c.pos.y
 	var oxygen:float=habitat.oxygen_at(y,sim.ecology.oxygen)

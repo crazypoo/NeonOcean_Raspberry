@@ -1777,6 +1777,33 @@ class ScienceAuto:
         client = ScienceTransportClient(peer)
         manifest = client.manifest([content_hash] if content_hash else None)
         entries = [row for row in manifest.get("entries", []) if isinstance(row, Mapping)]
+        # Keep discovery state observable without treating a certificate pin
+        # learned from multicast discovery as application trust.  The Mesh
+        # record remains ``verified=false``; signed-pack and TLS checks are the
+        # only gates that can admit content below.
+        try:
+            from .mesh import Mesh
+            peer_id = str(peer.get("nodeId", ""))
+            identity = str(peer.get("certificateDigest", ""))
+            if peer_id and identity:
+                mesh = Mesh(self.root)
+                current = mesh.read()
+                hashes = sorted({str(row.get("hash")) for row in entries if isinstance(row.get("hash"), str)})
+                mesh.command({
+                    "op": "mesh_peer_observe",
+                    "requestId": str(uuid.uuid4()),
+                    "revision": current["revision"],
+                    "peerId": peer_id,
+                    "identityDigest": identity,
+                    "transport": "lan",
+                    "capabilities": ["mesh-v1", "science-auto-v1", "science-content-v1", "science-tls-v1"],
+                    "contentHashes": hashes[:512],
+                    "leaseSeconds": 300,
+                }, owner=owner)
+        except (OSError, ValueError, TypeError, sqlite3.Error):
+            # Observation is a status projection.  A stale revision or an
+            # invalid discovery row must never block signed content sync.
+            pass
         if content_hash:
             entries = [row for row in entries if row.get("hash") == content_hash]
         if not entries:

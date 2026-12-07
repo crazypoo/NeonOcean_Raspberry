@@ -26,7 +26,7 @@ func _initialize() -> void:
 		quit(1)
 		return
 	var sim=Sim.new()
-	if scale_population!=0 and (scenario!="normal" or scale_population not in [100,200,300,500,1000] or Sim.MAX_VISIBLE_CREATURES!=mini(1000,scale_population+20) or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty()):
+	if scale_population!=0 and (scenario!="normal" or scale_population not in [100,200,300,500,1000] or Capacity.runtime_limit()!=mini(1000,scale_population+20) or not OS.get_environment("NEONOCEAN_WORLD_ROOT").is_empty()):
 		quit(1)
 		return
 	if not sim.setup(seed_value,scenario!="few_predators" and scale_population==0):
@@ -110,7 +110,7 @@ func _initialize() -> void:
 		minimum_quality=minf(minimum_quality,float(eco.quality))
 		if hour>=release_hour and recovery_hour<0 and float(eco.oxygen)>=45.0 and float(eco.quality)>=50.0 and population>0:
 			recovery_hour=hour+1
-		check(population+sim.life.reserved_count()<=sim.MAX_VISIBLE_CREATURES,"visible capacity and reservations")
+		check(population+sim.life.reserved_count()<=sim.runtime_capacity_limit,"visible capacity and reservations")
 		if scale_population>0:
 			check(not sim.lifecycle_fault and sim.graph_consistent() and population==scale_population+sim.life.births-sim.life.deaths and population>0,"scaled identity and continuity")
 		check(sim.life.lineage.size()+sim.life.reserved_count()<=4096,"lineage capacity")

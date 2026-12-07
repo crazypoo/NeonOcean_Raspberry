@@ -1,4 +1,5 @@
 import hashlib
+import os
 import tempfile
 import unittest
 import uuid
@@ -45,6 +46,16 @@ class MeshTests(unittest.TestCase):
         self.assertEqual(advertised["contentCount"], 1)
         content = self.mesh.command({"op": "mesh_content_list"})
         self.assertEqual(content["content"][0]["hash"], content_hash)
+
+    def test_request_receipt_is_scoped_to_owner(self):
+        request = str(uuid.uuid4())
+        command = {
+            "op": "mesh_configure", "requestId": request, "revision": 0,
+            "mode": "lan", "publicShare": False, "cacheLimitBytes": 8 * 1024 * 1024,
+        }
+        self.mesh.command(command, owner="owner-a")
+        with self.assertRaisesRegex(ValueError, "request conflict"):
+            self.mesh.command(command, owner="owner-b")
 
     def test_public_share_requires_mesh_and_zero_is_non_mutating(self):
         with self.assertRaisesRegex(ValueError, "public mode"):
@@ -159,6 +170,138 @@ class MeshTests(unittest.TestCase):
             verifier=lambda _: True,
         )
         self.assertEqual(cached.read_bytes(), source.read_bytes())
+
+    def test_stage_evicts_old_signed_blob_before_failing_capacity(self):
+        first = self.root / "first.bin"
+        second = self.root / "second.bin"
+        first.write_bytes(b"12345678")
+        second.write_bytes(b"abcdefgh")
+        first_hash = hashlib.sha256(first.read_bytes()).hexdigest()
+        second_hash = hashlib.sha256(second.read_bytes()).hexdigest()
+        self.command({
+            "op": "mesh_configure", "requestId": str(uuid.uuid4()), "revision": 0,
+            "mode": "lan", "publicShare": False, "cacheLimitBytes": 12,
+        })
+        self.mesh.stage_content(first, first_hash, "software", "1.0.0", owner="operator", expected_revision=1, request_id=str(uuid.uuid4()), verifier=lambda _: True)
+        self.mesh.stage_content(second, second_hash, "software", "1.0.1", owner="operator", expected_revision=2, request_id=str(uuid.uuid4()), verifier=lambda _: True)
+        entries = {row["hash"]: row for row in self.mesh.command({"op": "mesh_content_list"})["content"]}
+        self.assertEqual(set(entries), {first_hash, second_hash})
+        self.assertFalse(entries[first_hash]["cached"])
+        self.assertTrue(entries[second_hash]["cached"])
+
+    def test_cache_sweep_evicts_over_limit_but_retains_signed_directory(self):
+        first = self.root / "first.bin"
+        second = self.root / "second.bin"
+        first.write_bytes(b"12345678")
+        second.write_bytes(b"abcdefgh")
+        first_hash = hashlib.sha256(first.read_bytes()).hexdigest()
+        second_hash = hashlib.sha256(second.read_bytes()).hexdigest()
+        self.command({
+            "op": "mesh_configure", "requestId": str(uuid.uuid4()), "revision": 0,
+            "mode": "lan", "publicShare": False, "cacheLimitBytes": 32,
+        })
+        self.mesh.stage_content(first, first_hash, "software", "1.0.0", owner="operator", expected_revision=1, request_id=str(uuid.uuid4()), verifier=lambda _: True)
+        self.mesh.stage_content(second, second_hash, "software", "1.0.1", owner="operator", expected_revision=2, request_id=str(uuid.uuid4()), verifier=lambda _: True)
+        self.command({
+            "op": "mesh_configure", "requestId": str(uuid.uuid4()), "revision": 3,
+            "mode": "lan", "publicShare": False, "cacheLimitBytes": 8,
+        })
+        command = {"op": "mesh_cache_sweep", "requestId": str(uuid.uuid4()), "revision": 4}
+        first_result = self.command(command)
+        replay = self.command(command)
+        self.assertEqual(first_result, replay)
+        self.assertEqual(first_result["evicted"], 1)
+        entries = {row["hash"]: row for row in self.mesh.command({"op": "mesh_content_list"})["content"]}
+        self.assertEqual(set(entries), {first_hash, second_hash})
+        self.assertEqual(sum(bool(row["cached"]) for row in entries.values()), 1)
+
+    def test_content_revoke_removes_metadata_and_cached_blob(self):
+        source = self.root / "revoked.bin"
+        source.write_bytes(b"content that must be revoked")
+        content_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+        self.mesh.stage_content(
+            source,
+            content_hash,
+            "software",
+            "1.0.0",
+            owner="operator",
+            expected_revision=0,
+            request_id=str(uuid.uuid4()),
+            verifier=lambda _: True,
+        )
+        command = {
+            "op": "mesh_content_revoke",
+            "requestId": str(uuid.uuid4()),
+            "revision": 1,
+            "contentHash": content_hash,
+        }
+        revoked = self.command(command)
+        replay = self.command(command)
+        self.assertTrue(revoked["removed"])
+        self.assertTrue(revoked["cachedRemoved"])
+        self.assertEqual(replay, revoked)
+        self.assertEqual(self.mesh.command({"op": "mesh_content_list"})["content"], [])
+        self.assertFalse((self.root / "mesh-content" / content_hash).exists())
+
+    def test_revoke_without_cached_blob_reports_no_cache_removal(self):
+        content_hash = hashlib.sha256(b"directory-only").hexdigest()
+        self.command({
+            "op": "mesh_content_advertise", "requestId": str(uuid.uuid4()), "revision": 0,
+            "contentHash": content_hash, "packType": "software", "bytes": 13,
+            "version": "1.0.0", "signed": True,
+        })
+        result = self.command({
+            "op": "mesh_content_revoke", "requestId": str(uuid.uuid4()), "revision": 1,
+            "contentHash": content_hash,
+        })
+        self.assertTrue(result["removed"])
+        self.assertFalse(result["cachedRemoved"])
+
+    def test_cache_sweep_removes_unadvertised_orphan(self):
+        self.mesh.cache_root.mkdir(mode=0o700)
+        orphan = self.mesh.cache_root / ("a" * 64)
+        orphan.write_bytes(b"orphan")
+        command = {
+            "op": "mesh_cache_sweep",
+            "requestId": str(uuid.uuid4()),
+            "revision": 0,
+        }
+        result = self.command(command)
+        replay = self.command(command)
+        self.assertEqual(result["removed"], 1)
+        self.assertEqual(replay, result)
+        self.assertFalse(orphan.exists())
+
+    def test_periodic_expiry_sweep_also_reclaims_orphan_cache(self):
+        self.mesh.cache_root.mkdir(mode=0o700)
+        orphan = self.mesh.cache_root / ("b" * 64)
+        orphan.write_bytes(b"orphan")
+        result = self.mesh.sweep_expired()
+        self.assertEqual(result["cacheRemoved"], 1)
+        self.assertFalse(orphan.exists())
+
+    def test_hot_cache_access_is_newer_than_advertisement_timestamp(self):
+        first = self.root / "first.bin"
+        second = self.root / "second.bin"
+        first.write_bytes(b"12345678")
+        second.write_bytes(b"abcdefgh")
+        first_hash = hashlib.sha256(first.read_bytes()).hexdigest()
+        second_hash = hashlib.sha256(second.read_bytes()).hexdigest()
+        self.command({
+            "op": "mesh_configure", "requestId": str(uuid.uuid4()), "revision": 0,
+            "mode": "lan", "publicShare": False, "cacheLimitBytes": 32,
+        })
+        self.mesh.clock=lambda: 100.0
+        self.mesh.stage_content(first, first_hash, "software", "1.0.0", owner="operator", expected_revision=1, request_id=str(uuid.uuid4()), verifier=lambda _: True)
+        self.mesh.stage_content(second, second_hash, "software", "1.0.1", owner="operator", expected_revision=2, request_id=str(uuid.uuid4()), verifier=lambda _: True)
+        first_path = self.mesh.cache_root / first_hash
+        second_path = self.mesh.cache_root / second_hash
+        os_times = (100.0, 110.0)
+        os.utime(first_path, (os_times[0], os_times[0]))
+        os.utime(second_path, (os_times[1], os_times[1]))
+        self.assertEqual(self.mesh._cache_eviction_candidates(self.mesh.read()), [first_hash, second_hash])
+        self.assertTrue(self.mesh.touch_cached(first_hash))
+        self.assertEqual(self.mesh._cache_eviction_candidates(self.mesh.read()), [second_hash, first_hash])
 
     def test_peer_sweep_removes_only_expired_observations(self):
         clock = [100.0]

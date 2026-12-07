@@ -374,8 +374,9 @@ def credit(snapshot,capsule,key,pins,world_scope,repo,now=None,*,returning=False
     from .shared_ownership_trail import original_destination
     if (returning or refund) and (not tombstone or tombstone.get("removed_at") is None or tombstone.get("death_at") is not None or tombstone.get("migration_to")!=(o["target"] if refund else original_destination(o)) or tombstone.get("children")):
         raise ValueError("v2 return tombstone")
-    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in l["pairs"]+l["broods"])
-    if not capacity.admits(len(w["creatures"]),reserved,len(l["lineage"])) or int(w["next_id"])>=2147483646 or int(w.get("population_revision",0))>=2147483646:
+    world_limit=capacity.world_limit(data)
+    reserved=sum(runtime.whole(p["count"],1,world_limit) for p in l["pairs"]+l["broods"])
+    if not capacity.admits(len(w["creatures"]),reserved,len(l["lineage"]),limit=world_limit) or int(w["next_id"])>=2147483646 or int(w.get("population_revision",0))>=2147483646:
         raise ValueError("v2 target capacity")
     from .shared_resident_clock import rebase,snapshot_clocks
     rebase(c,body["clocks"],snapshot_clocks(before))

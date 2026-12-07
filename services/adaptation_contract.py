@@ -1,15 +1,17 @@
 """Optional exact experimental adaptation save section; never authorizes activation."""
 from .cognition_contract import f64
-from .capacity_contract import RELEASE_RESIDENTS
+from .capacity_contract import runtime_limit
 
 PILOTS=frozenset(("clownfish","neon_fish","seahorse"))
 SCORES=frozenset(["saltCandidate","oxygenCandidate","pressureLoad","nutritionLoad","avoidanceCandidate","foragingCandidate","localDanger","localFood"])
-def validate(section,world):
+def validate(section,world,limit=None):
+    if limit is None:
+        limit=runtime_limit()
     if section is None:
         return
     if (not isinstance(section,dict) or set(section)!={"version","rows"}
             or type(section["version"]) not in (int,float) or section["version"] not in (1,2)
-            or not isinstance(section["rows"],dict) or len(section["rows"])>RELEASE_RESIDENTS):
+            or not isinstance(section["rows"],dict) or type(limit) is not int or len(section["rows"])>limit):
         raise ValueError("adaptation envelope")
     # Renderer additionally verifies the exact canonical bundled spec.
     live={}

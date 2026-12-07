@@ -95,7 +95,10 @@ func start(simulation,scene_engine,world_root:Variant=null,allow_offline:bool=tr
 			shared_v2_error="candidate_invalid "+str(diagnostic.get("reason","unknown"))
 			failed=true
 			return false
-	Snapshot.adopt(sim,candidate)
+	if not Snapshot.adopt(sim,candidate):
+		failed=true
+		shared_v2_error="native_capacity_adoption_failed"
+		return false
 	if strict_head and (not sim.world_ready or sim.lifecycle_fault or not sim.graph_consistent()):
 		failed=true
 		shared_v2_error="strict_head_adoption_failed"
@@ -336,7 +339,10 @@ func mutate_population(raw:Dictionary) -> Dictionary:
 		failed=true
 		sim.world_ready=false
 		return {"ok":false,"error":"save_uncertain"}
-	Snapshot.adopt(sim,candidate)
+	if not Snapshot.adopt(sim,candidate):
+		failed=true
+		sim.world_ready=false
+		return {"ok":false,"error":"native_capacity_adoption_failed"}
 	if strict_head: fenced_head=int(result.snapshotId)
 	durable_journal={}
 	last_saved=float(result.at)
@@ -430,7 +436,11 @@ func shared_v2_frame() -> bool:
 		sim.world_ready=false
 		return false
 	if changed:
-		Snapshot.adopt(sim,candidate)
+		if not Snapshot.adopt(sim,candidate):
+			failed=true
+			sim.world_ready=false
+			shared_v2_error="native_capacity_adoption_failed"
+			return false
 		shared_v2_revision+=1
 		fenced_head=int(receipt.snapshotId)
 		durable_journal={}

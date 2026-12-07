@@ -1,9 +1,11 @@
 import copy
 import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
-from services import shared_contract as wire, shared_projection as projection, shared_session as session, shared_status as status
+from unittest.mock import patch
+from services import shared_contract as wire, shared_projection as projection, shared_session as session, shared_status as status, shared_peer as peer
 
 LOCAL="a"*64
 REMOTE="b"*64
@@ -18,6 +20,29 @@ def frame(owner=REMOTE,revision=4):
             "rows":[{"uuid":UID,"species":"orca","position":[100.0,200.0]}]}
 
 class SharedProjectionTests(unittest.TestCase):
+    def test_legacy_peer_builder_keeps_runtime_capacity_alias(self):
+        # shared_peer.update_projection historically calls this module-level
+        # helper; capacity profile migration must not remove that API.
+        with patch.dict("os.environ", {"NEONOCEAN_SCALE_POPULATION": "100"}):
+            self.assertEqual(projection.runtime_limit(), 100)
+
+    def test_peer_projection_uses_persisted_capacity_and_rejects_drift(self):
+        # The autonomous manager supplies the world-persisted profile.  Keep
+        # the test at the peer boundary so a process environment change cannot
+        # silently replace that envelope capacity between heartbeats.
+        server=peer.Server.__new__(peer.Server)
+        server.projection_capacity=220
+        server.identity=(None,LOCAL,None)
+        server.activation=ACTIVATION
+        server.local_frame=None
+        server.local_deadline=0
+        server.stop=threading.Event()
+        server.lock=threading.Lock()
+        server.update_projection(1,[])
+        self.assertEqual(server.local_frame["capacity"],220)
+        with self.assertRaises(ValueError): server.update_projection(2,[],100)
+        with self.assertRaises(ValueError): server.update_projection(2,[],221)
+
     def test_negotiated_downgrade_and_signed_capability(self):
         extended=wire.offer(True)
         self.assertEqual(wire.negotiate(extended,wire.offer())["capabilities"],["observe_v1"])
@@ -37,6 +62,7 @@ class SharedProjectionTests(unittest.TestCase):
         for name,value in (("health",100),("position",[float("nan"),0]),("species","../orca")):
             invalid=frame(revision=5);invalid["rows"][0][name]=value
             with self.assertRaises(ValueError): projection.accept(row,invalid,REMOTE,2)
+        with self.assertRaises(ValueError): projection.accept(row,dict(frame(revision=5),capacity=221),REMOTE,2)
         projection.accept(row,frame(revision=5),REMOTE,3)
 
     def test_expiry_and_redaction(self):

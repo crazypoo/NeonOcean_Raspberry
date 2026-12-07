@@ -1,4 +1,5 @@
 import unittest
+import threading
 
 from services.runtime_coordinator import CommandEnvelope, DueScheduler, ErrorReporter, SingleFlight
 
@@ -54,6 +55,16 @@ class RuntimeCoordinatorTests(unittest.TestCase):
         self.assertFalse(flight.try_acquire("science"))
         self.assertTrue(flight.release("science"))
         self.assertFalse(flight.release("science"))
+
+    def test_diagnostics_snapshot_is_safe_during_worker_errors(self):
+        reporter = ErrorReporter(clock=lambda: 1.0)
+        worker = threading.Thread(target=lambda: [reporter.record("science", "retry", str(i)) for i in range(256)])
+        worker.start()
+        while worker.is_alive():
+            snapshot = reporter.snapshot()
+            self.assertLessEqual(len(snapshot["errors"]), 128)
+        worker.join()
+        self.assertEqual(reporter.snapshot()["total"], 256)
 
 
 if __name__ == "__main__":

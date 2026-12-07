@@ -2,6 +2,7 @@
 import struct
 import os
 import hashlib
+import sqlite3
 import time
 from pathlib import Path
 from copy import deepcopy
@@ -34,19 +35,50 @@ class Scenes:
         self.bootstrap=None
         self.worlds=None
         self.settings=None
+
+    def _world_scene_limit(self, context=None):
+        """Resolve the active world's persisted scene capacity.
+
+        Scene presets and OTA catalog entries are process-independent data and
+        remain validated at load time.  Mutating a scene, however, must use
+        the same capacity authority as the active world snapshot so a process
+        restarted with another ``NEONOCEAN_SCALE_POPULATION`` value cannot
+        change admission rules for an existing save.
+        """
+        if self.worlds is None or not context:
+            return None
+        try:
+            from .capacity_contract import world_limit
+            snapshot=self.worlds.snapshot(context["worldId"])
+            if not snapshot:
+                return None
+            # Worlds.snapshot() wraps the persisted data with SQLite head
+            # metadata.  Capacity belongs to the data payload, while a small
+            # test/embedding adapter may return that payload directly.
+            payload=snapshot.get("data",snapshot) if isinstance(snapshot,dict) else snapshot
+            return world_limit(payload)
+        except (OSError, sqlite3.Error, ValueError, KeyError, TypeError):
+            # A missing/unreadable world snapshot is handled by the existing
+            # world lifecycle fences; keep the scene API on its launch-safe
+            # profile instead of inventing a capacity.
+            return None
     def read(self):
         if not self.path.exists():
             return {"schemaVersion":1,"revision":0,"active":"mixed_ocean","custom":{},"schedule":[]}
         if self.path.stat().st_size>MAX_STORE:
             raise ValueError("scene store too large")
         return strict_json(self.path.read_bytes())
-    def catalog(self):
-        result=dict(self.presets)
+    def catalog(self, limit=None):
+        # Revalidate persisted/OTA specs against the active world's capacity
+        # when one is available.  Without this, a 200-tier world could fail
+        # while merely listing an OTA scene because the process default is
+        # still the release-safe 100 tier.
+        result={sid:validate_scene(spec,limit=limit) for sid,spec in self.presets.items()}
         if self.ota_root:
             for sid,item in Registry(self.ota_root).read().get("scenes",{}).items():
                 if item["active"] is not None:
-                    result[sid]=validate_scene(item["versions"][item["active"]]["spec"])
-        result.update(self.state["custom"])
+                    result[sid]=validate_scene(item["versions"][item["active"]]["spec"],limit=limit)
+        result.update({sid:validate_scene(spec,limit=limit) for sid,spec in self.state["custom"].items()})
         return result
     def missing_species(self,scene):
         available=set(BUILTINS)
@@ -83,7 +115,7 @@ class Scenes:
                   "science_auto_candidate_rollback"):
             from .science_auto import ScienceAuto
             return ScienceAuto(self.worlds.root if self.worlds is not None else self.root).command(cmd, owner=owner)
-        if op in ("mesh_status","mesh_announce","mesh_content_list","mesh_peers","mesh_content_reconcile","mesh_configure","mesh_content_advertise","mesh_peer_observe","mesh_peer_revoke","mesh_peer_sweep"):
+        if op in ("mesh_status","mesh_announce","mesh_content_list","mesh_peers","mesh_content_reconcile","mesh_content_revoke","mesh_cache_sweep","mesh_configure","mesh_content_advertise","mesh_peer_observe","mesh_peer_revoke","mesh_peer_sweep"):
             if self.worlds is None:
                 raise ValueError("mesh worlds unavailable")
             from .mesh import Mesh
@@ -290,11 +322,12 @@ class Scenes:
                 frame=bytes.fromhex(cmd["frame"])
                 if len(frame)!=length: raise ValueError("setting frame length")
             return dict(context,status=self.settings(kind,frame).hex())
-        catalog=self.catalog()
-        sid=cmd.get("id")
         context=self.worlds.context() if self.worlds is not None else {}
         if context and os.getenv("NEONOCEAN_WORLD_ID",context["worldId"])!=context["worldId"]:
             raise Conflict("world session changed")
+        scene_limit=self._world_scene_limit(context)
+        catalog=self.catalog(limit=scene_limit)
+        sid=cmd.get("id")
         if op=="list":
             return {**context,"revision":self.state["revision"],"active":self.state["active"],"microhabitatVersion":1,"scenes":[{"id":k,"name":v["name"]} for k,v in sorted(catalog.items())],"schedule":self.state["schedule"]}
         if op in ("get","export"):
@@ -309,14 +342,14 @@ class Scenes:
         state=deepcopy(self.state)
         if op in ("save","import","clone","patch","preview"):
             if op in ("patch","preview"):
-                scene=patch_scene(catalog[sid],cmd["patch"])
+                scene=patch_scene(catalog[sid],cmd["patch"],limit=scene_limit)
             elif op=="clone":
                 scene=deepcopy(catalog[sid])
                 scene["id"]=cmd["newId"]
                 scene["name"]=cmd.get("name",scene["name"])
             else:
                 scene=cmd["scene"]
-            scene=validate_scene(scene)
+            scene=validate_scene(scene,limit=scene_limit)
             if len(canonical(scene))>MAX_SCENE:
                 raise ValueError("scene size")
             if op=="preview":

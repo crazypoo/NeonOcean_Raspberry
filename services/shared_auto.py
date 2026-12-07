@@ -91,8 +91,9 @@ class Auto:
                        if receipt_scope is not None and self.receipt_runtime is not None and frame_config and config and epoch else None)
         self.server=peer.Server(self.root,trust,address,net,committed["descriptor"],policy["port"],ordered=True,projection_enabled=True,
                                 policy_guard=lambda:self.policy_matches(policy),roster_enabled=True,receipt_scope=receipt_scope,tile_revision=self.tile_revision,mesh_digest=mesh,membership_scope=(self.master,self.policy),
-                                membership_epoch=os.getenv("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH"),contact_scope=contact_scope)
-        self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
+                                membership_epoch=os.getenv("NEONOCEAN_SHARED_MEMBERSHIP_EPOCH"),contact_scope=contact_scope,
+                                projection_capacity=committed["projectionCapacity"])
+        self.server.update_projection(committed["snapshotId"],committed["projectionRows"],committed["projectionCapacity"])
         server=self.server
         self.listener=threading.Thread(target=server.serve,kwargs={"advertise":True},daemon=True)
         self.listener.start()
@@ -199,7 +200,7 @@ class Auto:
             if self.fence!=fence or self.listener is None or not self.listener.is_alive():
                 self.close();self.open(cfg,address,net,committed);self.fence=fence
             else:
-                self.server.update_projection(committed["snapshotId"],committed["projectionRows"])
+                self.server.update_projection(committed["snapshotId"],committed["projectionRows"],committed["projectionCapacity"])
             now=time.monotonic()
             self.reap_outbound()
             self.scan_tick(address,net,now)

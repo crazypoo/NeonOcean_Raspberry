@@ -51,6 +51,18 @@ class ScienceTransportTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(destination.read_bytes()).hexdigest(), content_hash)
         self.assertFalse(pending.exists())
 
+    def test_corrupt_resume_prefix_is_discarded_before_retry(self):
+        _pack, content_hash = self._stage()
+        server = ScienceTransportServer(self.root, bind_host="127.0.0.1", advertise=False, allow_loopback=True)
+        self.addCleanup(server.close)
+        client = ScienceTransportClient(server.peer(), allow_loopback=True)
+        destination = self.root / "corrupt.sciencepack"
+        pending = destination.with_name(destination.name + ".pending")
+        pending.write_bytes(b"corrupt-prefix")
+        with self.assertRaisesRegex(ScienceTransportError, "content digest"):
+            client.download(content_hash, destination)
+        self.assertFalse(pending.exists())
+
     def test_certificate_pin_and_content_allowlist_fail_closed(self):
         self._stage()
         server = ScienceTransportServer(self.root, bind_host="127.0.0.1", advertise=False, allow_loopback=True)
@@ -61,6 +73,22 @@ class ScienceTransportTests(unittest.TestCase):
             ScienceTransportClient(peer, allow_loopback=True).manifest()
         with self.assertRaisesRegex(ScienceTransportError, "token"):
             ScienceTransportClient(dict(server.peer(), token="bad"), allow_loopback=True)
+
+    def test_live_offline_mode_retires_transport(self):
+        server = ScienceTransportServer(self.root, bind_host="127.0.0.1", advertise=False, allow_loopback=True)
+        self.addCleanup(server.close)
+        mesh = Mesh(self.root)
+        mesh.command({
+            "op": "mesh_configure",
+            "requestId": str(uuid.uuid4()),
+            "revision": mesh.read()["revision"],
+            "mode": "offline",
+            "publicShare": False,
+            "cacheLimitBytes": 64 * 1024 * 1024,
+        }, owner="operator")
+        self.assertFalse(server.serving_enabled())
+        with self.assertRaisesRegex(ScienceTransportError, "offline"):
+            server.manifest([])
 
     def test_science_auto_sync_peer_runs_download_through_install_gates(self):
         source_root = self.root / "source-node"
@@ -86,6 +114,10 @@ class ScienceTransportTests(unittest.TestCase):
         self.assertEqual(result["state"], "installed")
         self.assertEqual(result["staged"]["installed"]["state"], "active")
         self.assertIn(content_hash, Mesh(receiver_root).read()["content"])
+        peers = Mesh(receiver_root).command({"op": "mesh_peers"})["peers"]
+        self.assertEqual(len(peers), 1)
+        self.assertFalse(peers[0]["verified"])
+        self.assertIn(content_hash, peers[0]["contentHashes"])
 
 
 if __name__ == "__main__":

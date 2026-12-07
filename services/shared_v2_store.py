@@ -555,8 +555,9 @@ def receiver_admission(store,auth,offer,repo,now=None):
             raise ValueError("v2 receiver admission return lineage")
     elif tombstone is not None or store.db.execute("SELECT 1 FROM lineage_archive WHERE uuid=? LIMIT 1",(uid,)).fetchone():
         raise ValueError("v2 receiver admission identity conflict")
-    reserved=sum(runtime.whole(p["count"],1,capacity.RELEASE_RESIDENTS) for p in life["pairs"]+life["broods"])
-    if not capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"])) or d["world"]["next_id"]>=2147483646 or d["world"].get("population_revision",0)>=2147483646:
+    world_limit=capacity.world_limit(current["data"])
+    reserved=sum(runtime.whole(p["count"],1,world_limit) for p in life["pairs"]+life["broods"])
+    if not capacity.admits(len(d["world"]["creatures"]),reserved,len(life["lineage"]),limit=world_limit) or d["world"]["next_id"]>=2147483646 or d["world"].get("population_revision",0)>=2147483646:
         raise ValueError("v2 receiver admission population capacity")
     if "breedingTarget" in offer:
         from .shared_boundary_encounter import breeding_receiver_ready

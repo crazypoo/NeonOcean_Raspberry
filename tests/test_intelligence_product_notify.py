@@ -51,7 +51,7 @@ class PiPlanVerticalSliceTests(unittest.TestCase):
         device = Device(self.root)
         device.worlds = self.worlds
         capabilities = device.query({"op": "info"})["capabilities"]
-        for capability in ("science_knowledge_v1", "mesh_peer_v1", "mesh_reconcile_v1", "notify_v1"):
+        for capability in ("science_knowledge_v1", "mesh_peer_v1", "mesh_reconcile_v1", "mesh_content_revoke_v1", "mesh_cache_sweep_v1", "notify_v1"):
             self.assertIn(capability, capabilities)
         self.assertEqual(device.query({"op": "science_knowledge"})["entries"], [])
 

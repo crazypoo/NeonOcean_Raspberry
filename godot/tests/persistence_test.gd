@@ -70,7 +70,7 @@ func _initialize() -> void:
 	check(Snapshot.restore(b,raw),"restore snapshot")
 	if raw.life.has("nativeAgeLayout"):
 		var rebuilt: Dictionary=Snapshot.capture(b,scenes)
-		check(same_native_layout(rebuilt.life.get("nativeAgeLayout",{}),raw.life.nativeAgeLayout,b.MAX_VISIBLE_CREATURES),"native UUID slot layout JSON round trip "+str({"opening":raw.life.nativeAgeLayout,"restored":rebuilt.life.get("nativeAgeLayout",{})}))
+		check(same_native_layout(rebuilt.life.get("nativeAgeLayout",{}),raw.life.nativeAgeLayout,b.runtime_capacity_limit),"native UUID slot layout JSON round trip "+str({"opening":raw.life.nativeAgeLayout,"restored":rebuilt.life.get("nativeAgeLayout",{})}))
 		var broken_layout: Dictionary=raw.duplicate(true)
 		for layout_uid in broken_layout.life.nativeAgeLayout:
 			broken_layout.life.nativeAgeLayout[layout_uid]=-1

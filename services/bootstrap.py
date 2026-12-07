@@ -39,7 +39,7 @@ def config_valid(config):
     if "worldCapacity" in config and "initialCount" not in config:
         raise ValueError("worldCapacity requires initialCount")
     if "initialCount" in config:
-        p=scale_founders.plan(b["seedPopulation"],config["initialCount"],config.get("worldCapacity",scale_founders.RELEASE_RESIDENTS))
+        p=scale_founders.plan(b["seedPopulation"],config["initialCount"],config.get("worldCapacity",scale_founders.active_profile()))
         b["scalePlan"]=p
         b["seedPopulation"]=p["population"]
         b["seedCapacity"]=p["plannedSlots"]

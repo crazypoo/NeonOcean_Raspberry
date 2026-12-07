@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 from . import shared_contract as w, shared_tls as tls, shared_discovery as dns, shared_session as session, shared_projection as projection
+from .capacity_contract import PROFILE_LIMITS
 
 class LockedAdmission:
     def __init__(self):
@@ -79,7 +80,7 @@ def exchange_mesh(sock,digest,limit,initiator):
 
 
 class Server:
-    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None,membership_scope=None,membership_epoch=None,contact_scope=None):
+    def __init__(self,root,trust,address,network,descriptor,port=0,ordered=False,projection_enabled=False,policy_guard=None,roster_enabled=False,receipt_scope=None,tile_revision=None,mesh_digest=None,membership_scope=None,membership_epoch=None,contact_scope=None,projection_capacity=None):
         self.policy_guard=policy_guard
         self.receipt_scope=receipt_scope
         self.membership_scope=membership_scope
@@ -90,6 +91,9 @@ class Server:
         self.tile_revision=tile_revision
         if mesh_digest is not None and (not roster_enabled or not w.hex64(mesh_digest)): raise ValueError("shared mesh generation")
         self.mesh_digest=mesh_digest
+        if projection_capacity is not None and (type(projection_capacity) is not int or projection_capacity not in PROFILE_LIMITS.values()):
+            raise ValueError("shared projection capacity")
+        self.projection_capacity=projection_capacity
         self.network=network;self.descriptor=session.descriptor(descriptor);self.ordered=ordered;self.projection_enabled=projection_enabled
         self.activation=secrets.token_hex(32);self.local_frame=None;self.local_deadline=0
         self.context,self.identity=tls.context(root,trust,True);self.trust=trust
@@ -116,9 +120,18 @@ class Server:
     def require_policy(self):
         if self.stop.is_set() or (self.policy_guard is not None and not self.policy_guard()):
             raise ValueError("shared trust policy changed")
-    def update_projection(self,sid,rows):
+    def update_projection(self,sid,rows,capacity=None):
+        # Standalone probes created before persisted world profiles existed
+        # retain the launch-safe runtime default. Managed autonomous sessions
+        # always install ``projection_capacity`` from the committed world.
+        effective=(self.projection_capacity if self.projection_capacity is not None
+                   else projection.runtime_limit()) if capacity is None else capacity
+        if type(effective) is not int or effective not in PROFILE_LIMITS.values():
+            raise ValueError("shared projection capacity")
+        if self.projection_capacity is not None and capacity is not None and capacity!=self.projection_capacity:
+            raise ValueError("shared projection capacity changed")
         frame=projection.validate({"owner":self.identity[1],"activation":self.activation,"revision":sid,
-            "capacity":projection.RELEASE_RESIDENTS,"rows":rows},self.identity[1],projection.PER_PEER)
+            "capacity":effective,"rows":rows},self.identity[1],projection.PER_PEER)
         with self.lock:
             if self.stop.is_set(): raise ValueError("shared stopped")
             old=self.local_frame

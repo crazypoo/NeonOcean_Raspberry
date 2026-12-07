@@ -70,6 +70,13 @@ func _initialize() -> void:
 	sim.apply_installed_species({"stress_fish":spec})
 	sim._spawn_species(spec) # explicit synthetic performance fixture, not installation
 	check(sim.creatures.size()==100,"capacity populated")
+	var shared_spec:Dictionary=sim.creatures[0].spec
+	check(shared_spec.is_read_only() and shared_spec.food.is_read_only(),"species definition recursively immutable")
+	for resident in sim.creatures:
+		check(is_same(resident.spec,shared_spec),"same species shares one immutable definition")
+	var second_world=Sim.new()
+	check(second_world.setup(19,false),"second world catalog setup")
+	check(is_same(sim.bundled_region_specs["neon_fish"],second_world.bundled_region_specs["neon_fish"]),"same resource version shared across worlds")
 	var definitions:Dictionary=sim.population_definitions()
 	check(definitions.size()==sim.bundled_region_specs.size()+1 and definitions.has("stress_fish"),"cached bundled and installed definitions")
 	definitions.erase("neon_fish")

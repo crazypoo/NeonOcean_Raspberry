@@ -1,5 +1,6 @@
 extends RefCounted
 ## Optional GDExtension. No descriptor is installed until a matching binary is built.
+const Capacity=preload("res://core/capacity_contract.gd")
 const SHAPES=["fish","shark","orca","whale","dolphin","seal","squid","shrimp","jelly","clownfish","seahorse","octopus","krill","crab","hermit","turtle","coral","anemone","starfish","snail","seaweed","phyto","zoo","humpback","pilot","sperm"]
 var kernel
 var backend: String="gdscript"
@@ -31,6 +32,20 @@ func exact_neighbors() -> bool:
 
 func active() -> bool:
 	return kernel!=null
+
+func bind_runtime_limit(limit: int) -> bool:
+	# The native kernel starts with the process environment default.  A world
+	# snapshot may carry a different, validated SCALE profile, so bind the
+	# effective runtime ceiling before any native admission or restore call.
+	if limit not in [100,220,320,520,1000]:
+		return false
+	if active():
+		# An older API-3 binary cannot prove a non-default world profile.  It is
+		# safe only when its launch environment already selects this exact tier.
+		if not kernel.has_method("scale_bind_runtime_limit"):
+			return limit==Capacity.runtime_limit()
+		return bool(kernel.scale_bind_runtime_limit(limit))
+	return true
 
 func extended() -> bool:
 	return active() and kernel.api_version()>=2 and OS.get_environment("NEONOCEAN_NATIVE_EXTENDED")!="0"

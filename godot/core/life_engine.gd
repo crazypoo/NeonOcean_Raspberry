@@ -752,7 +752,7 @@ func reserved_count() -> int:
 	return n
 
 func available(sim) -> int:
-	return Capacity.available(sim.creatures.size(),reserved_count(),_lineage.size(),sim.MAX_VISIBLE_CREATURES)
+	return Capacity.available(sim.creatures.size(),reserved_count(),_lineage.size(),sim.runtime_capacity_limit)
 
 func prepare_event(kind:String,c:Dictionary,label:String,extra:Dictionary={}) -> Dictionary:
 	var event := {"type":kind, "id":c.id, "uuid":c.uuid, "position":c.pos, "text":label, "life_time":clock}
@@ -1225,7 +1225,7 @@ func rebuild_native_age(sim) -> void:
 		var valid:=true
 		for uid in native_age_ids:
 			var slot: Variant=layout.get(uid,-1)
-			if not (slot is int or slot is float) or not is_finite(float(slot)) or slot<0 or slot>=sim.MAX_VISIBLE_CREATURES or slot!=int(slot) or used.has(int(slot)):
+			if not (slot is int or slot is float) or not is_finite(float(slot)) or slot<0 or slot>=sim.runtime_capacity_limit or slot!=int(slot) or used.has(int(slot)):
 				valid=false
 				break
 			slots.append(int(slot))
@@ -1500,7 +1500,7 @@ func step(sim, biological_seconds: float=1.0,reproductive_seconds:float=-1.0) ->
 			Graph.put(graph_kernel,"broods",brood,"pos",sim.ecology.habitat.nursery_target(nursery,brood.spec))
 		var delivered:=0
 		for i in range(int(brood.count)):
-			if sim.creatures.size()>=sim.MAX_VISIBLE_CREATURES or _lineage.size()>=MAX_LINEAGE:
+			if sim.creatures.size()>=sim.runtime_capacity_limit or _lineage.size()>=MAX_LINEAGE:
 				break
 			if mode=="natural" and not Genetics.valid_parent_sources(brood,_lineage):
 				break # preserve the reserved brood; no RNG or material debit
@@ -1643,7 +1643,10 @@ func species_quota_room(sim,c:Dictionary,population:int,previous:Dictionary={}) 
 		# Pair format remains backward-compatible with previous saves.
 		if _lineage.get(pair.a,{}).get("species_id","")==sid:
 			reserved+=int(pair.count)
-	var founder_count:=maxi(2,int(c.spec.get("count",2)))
+	# Founder population is dynamic world state. Static species definitions are
+	# shared/interned and intentionally no longer carry the scene-level count.
+	# Keep the legacy spec fallback for old snapshots that predate the split.
+	var founder_count:=maxi(2,int(c.get("founder_count",c.spec.get("count",2))))
 	var quota:=founder_count+maxi(2,ceili(float(founder_count)*0.25))
 	var room:=mini(available(sim)+credit,maxi(0,quota-population-reserved+credit))
 	if profile(c)[0]=="bud":
@@ -1699,7 +1702,7 @@ func start_brood(sim, a: Dictionary, b: Dictionary, count: int,previous:Dictiona
 	var carrier: Dictionary = b if kind=="male_brood" else a
 	var parents: Array = [a.uuid] if b.is_empty() else [a.uuid,b.uuid]
 	var generation: int = int(a.generation)+1 if b.is_empty() else maxi(int(a.generation),int(b.generation))+1
-	var row:Dictionary={"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)}
+	var row:Dictionary={"kind":kind,"carrier":carrier.uuid,"parents":parents,"generation":generation,"count":count,"founder_count":int(a.get("founder_count",a.spec.get("count",2))),"due":clock+float(p[3])*breeding_multiplier(),"pos":carrier.pos,"spec":a.spec.duplicate(true),"genome_a":a.genome.duplicate(true),"genome_b":a.genome.duplicate(true) if b.is_empty() else b.genome.duplicate(true)}
 	if mode=="natural":
 		if not Genetics.valid_parent_sources(row,_lineage):
 			return false

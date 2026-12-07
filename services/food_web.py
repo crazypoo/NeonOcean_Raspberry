@@ -106,7 +106,8 @@ def individual_scope(data, species):
     if biome!="legacy" and biome not in d["regions"]:
         return None
     residents=sorted({c["spec"]["id"] for c in data["world"]["creatures"] if c["spec"]["id"] in d["diet"]})
-    if species not in residents or len(residents)>100:
+    from .capacity_contract import world_limit
+    if species not in residents or len(residents)>world_limit(data):
         return None
     return {"schemaVersion":1,"revision":d["revision"],"sourceBlob":graph_blob(),
             "biomeId":biome,"speciesIds":residents}

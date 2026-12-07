@@ -33,3 +33,12 @@ class ScaleFoundersTest(unittest.TestCase):
         self.assertEqual(plan(seed,9)["maxFeasibleInitial"],9)
         for value in (True,0,1001,1.5):
             with self.assertRaises(ValueError): plan(seed,value)
+
+    def test_supported_scale_profile_is_explicit(self):
+        seed={"neon_fish":5,"clownfish":5}
+        result=plan(seed,20,200)
+        self.assertTrue(result["ready"])
+        self.assertEqual(result["runtimeLimit"],220)
+        self.assertEqual(result["maxInitial"],200)
+        self.assertEqual(sum(result["population"].values()),20)
+        self.assertEqual(plan(seed,20,240)["blockedReason"],"capacity_not_certified")
