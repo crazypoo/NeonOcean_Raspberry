@@ -26,7 +26,8 @@ class MeshTests(unittest.TestCase):
         self.assertFalse(status["publicShare"])
         self.assertFalse(status["hardwareDataUpload"])
         self.assertFalse(status["arbitraryProxy"])
-        self.assertEqual(status["transport"], "lan_metadata_only")
+        self.assertEqual(status["transport"], "lan_content_tls")
+        self.assertEqual(status["relay"], {"enabled": True, "maxHops": 3, "requiresPinnedTLS": True})
 
     def test_configure_content_advertise_and_idempotent_replay(self):
         request = str(uuid.uuid4())
@@ -125,6 +126,7 @@ class MeshTests(unittest.TestCase):
         self.assertTrue(peers[0]["active"])
         reconcile = self.mesh.command({"op": "mesh_content_reconcile", "peerId": peer_id, "contentHashes": [content_hash]})
         self.assertEqual(reconcile["localMissing"], [content_hash])
+        self.assertEqual(reconcile["relay"], {"eligible": True, "maxHops": 3, "requiresPinnedTLS": True, "contentHashes": [content_hash]})
         self.assertFalse(reconcile["transferAllowed"])
         revoked = self.command({
             "op": "mesh_peer_revoke", "requestId": str(uuid.uuid4()),

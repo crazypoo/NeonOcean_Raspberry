@@ -937,6 +937,15 @@ public:
         }
         return -1;
     }
+    static bool graph_shape_bounded(const Dictionary &roots){
+        int visited=0;
+        Array keys=roots.keys();
+        for(int i=0;i<keys.size();++i){
+            Variant key=keys[i];
+            if(!graph_equal_bounded(roots[key],roots[key],0,&visited))return false;
+        }
+        return true;
+    }
     bool graph_verify(){
         if(!graph_ready)return true;
         // The native-private graph and the detached script projection must
@@ -1058,12 +1067,7 @@ public:
         // Validate the complete projection shape before taking the deep
         // native copy. This is deliberately separate from the schema checks:
         // it bounds depth/visited containers even for future graph fields.
-        int shape_visited=0;
-        Array root_keys=roots.keys();
-        for(int i=0;i<root_keys.size();++i){
-            Variant key=root_keys[i];
-            if(!graph_equal_bounded(roots[key],roots[key],0,&shape_visited))return false;
-        }
+        if(!graph_shape_bounded(roots))return false;
         // Native-private authoritative graph. The existing script containers
         // are detached compatibility projections, not authoritative aliases.
         graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);graph_read_cache.clear();graph_handles.clear();
@@ -1722,6 +1726,10 @@ public:
     int64_t world_restore(const Dictionary &input,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
         Dictionary roots=input.get("graph",Dictionary());
         if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return -1;
+        // Complete graph shape validation must happen before numeric state is
+        // adopted.  The numeric restore is transactional, but a later graph
+        // rejection must not leave a new world paired with an old graph.
+        if(!graph_shape_bounded(roots))return -1;
         PackedStringArray ids=input.get("ids",PackedStringArray());
         PackedFloat64Array vital=input.get("vitals",PackedFloat64Array()),age=input.get("ages",PackedFloat64Array()),
             stocks_in=input.get("stocks",PackedFloat64Array()),env=input.get("environment",PackedFloat64Array()),
@@ -1745,7 +1753,10 @@ public:
             in.boundary_budget=boundary_in.ptr()+1;
         }
         if(!neon::restore_numeric_world(state_owner,in))return -1;
-        graph_bind(roots,world_random,life_random);
+        if(!graph_bind(roots,world_random,life_random)){
+            graph_fault=true;
+            return -1;
+        }
         return residents.revision;
     }
     Dictionary world_checkpoint(const PackedStringArray &ids)const{

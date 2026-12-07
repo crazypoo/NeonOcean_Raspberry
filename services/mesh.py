@@ -30,6 +30,7 @@ MAX_CONTENT = 512
 MAX_REQUESTS = 256
 MAX_CACHE_BYTES = 512 * 1024 * 1024
 MAX_PEER_CONTENT = 512
+MAX_RELAY_HOPS = 3
 MIN_PEER_LEASE = 5.0
 MAX_PEER_LEASE = 24 * 60 * 60.0
 MODES = frozenset(("offline", "lan", "mesh"))
@@ -416,6 +417,7 @@ class Mesh:
                 "cachedBytes": 0,
                 "cacheLimitBytes": 0,
                 "transport": "none",
+                "relay": {"enabled": False, "maxHops": 0, "requiresPinnedTLS": True},
                 "hardwareDataUpload": False,
                 "arbitraryProxy": False,
             }
@@ -482,6 +484,7 @@ class Mesh:
                 "cachedBytes": 0,
                 "cacheLimitBytes": state["cacheLimitBytes"],
                 "transport": "none",
+                "relay": {"enabled": False, "maxHops": 0, "requiresPinnedTLS": True},
                 "hardwareDataUpload": False,
                 "arbitraryProxy": False,
             }
@@ -489,6 +492,7 @@ class Mesh:
         status = "offline" if mode == "offline" else "lan_ready" if mode == "lan" else "mesh_ready"
         now = float(self.clock())
         active_peers = sum(row["expiresAt"] > now for row in state["peers"].values())
+        relay_enabled = mode != "offline"
         return {
             "version": SCHEMA_VERSION,
             "state": status,
@@ -504,7 +508,8 @@ class Mesh:
             "cachedContentCount": sum(self._cache_entry(key) for key in state["content"]),
             "cachedBytes": min(MAX_CACHE_BYTES, self._cached_bytes()),
             "cacheLimitBytes": state["cacheLimitBytes"],
-            "transport": "none" if mode == "offline" else "lan_metadata_only" if mode == "lan" else "mesh_transport_pending",
+            "transport": "none" if mode == "offline" else "lan_content_tls" if mode == "lan" else "mesh_content_tls",
+            "relay": {"enabled": relay_enabled, "maxHops": MAX_RELAY_HOPS if relay_enabled else 0, "requiresPinnedTLS": True},
             "hardwareDataUpload": False,
             "arbitraryProxy": False,
         }
@@ -561,8 +566,8 @@ class Mesh:
                 raise ValueError("mesh query fields")
             result = self.projection()
             if op == "mesh_announce":
-                result = {k: result[k] for k in ("version", "state", "nodeId", "mode", "publicShare", "transport", "hardwareDataUpload", "arbitraryProxy")}
-                result["protocols"] = ["mesh-v1", "science-content-v1", "science-auto-v1", "science-tls-v1"]
+                result = {k: result[k] for k in ("version", "state", "nodeId", "mode", "publicShare", "transport", "relay", "hardwareDataUpload", "arbitraryProxy")}
+                result["protocols"] = ["mesh-v1", "mesh-relay-v1", "science-content-v1", "science-auto-v1", "science-tls-v1"]
             return result
         if op == "mesh_content_list":
             if set(command) != {"op"}:
@@ -593,13 +598,50 @@ class Mesh:
             peer_id = _peer_id(command["peerId"])
             remote = set(_peer_content(command["contentHashes"]))
             if not self.enabled:
-                return {"version": SCHEMA_VERSION, "state": "disabled", "peerId": peer_id, "localMissing": [], "peerMissing": [], "transferAllowed": False, "ecologyWrites": False}
+                return {
+                    "version": SCHEMA_VERSION,
+                    "state": "disabled",
+                    "peerId": peer_id,
+                    "localMissing": [],
+                    "peerMissing": [],
+                    "relay": {"eligible": False, "maxHops": 0, "requiresPinnedTLS": True, "contentHashes": []},
+                    "transferAllowed": False,
+                    "ecologyWrites": False,
+                }
             state = self.read()
             record = state["peers"].get(peer_id)
             if record is None:
                 raise ValueError("mesh peer unavailable")
             local = set(state["content"])
-            return {"version": SCHEMA_VERSION, "peerId": peer_id, "localMissing": sorted(remote - local), "peerMissing": sorted(local - remote), "transferAllowed": False, "ecologyWrites": False}
+            local_missing = sorted(remote - local)
+            peer_missing = sorted(local - remote)
+            now = float(self.clock())
+            active = record["expiresAt"] > now
+            capabilities = set(record["capabilities"])
+            relay_capable = (
+                active
+                and state["mode"] != "offline"
+                and "mesh-v1" in capabilities
+                and bool(capabilities & {"science-content-v1", "neonpack-content-v1", "software-content-v1"})
+            )
+            return {
+                "version": SCHEMA_VERSION,
+                "peerId": peer_id,
+                "localMissing": local_missing,
+                "peerMissing": peer_missing,
+                # A peer observation is never itself a transfer grant.  The
+                # route is only eligible; pinned TLS and signed-content gates
+                # still decide whether a concrete manifest/chunk request may
+                # proceed.
+                "relay": {
+                    "eligible": relay_capable and bool(local_missing),
+                    "maxHops": MAX_RELAY_HOPS if relay_capable else 0,
+                    "requiresPinnedTLS": True,
+                    "contentHashes": local_missing[:MAX_PEER_CONTENT],
+                },
+                "transferAllowed": False,
+                "ecologyWrites": False,
+            }
         if op == "mesh_content_revoke":
             fields = {"op", "requestId", "revision", "contentHash"}
             if set(command) != fields:

@@ -1556,7 +1556,18 @@ class ScienceAuto:
         try:
             rows = db.execute("SELECT content_digest,sequence,pack_version,rights_digest,state,source,last_seen,error_code FROM science_auto_sync ORDER BY sequence DESC LIMIT 32").fetchall()
             sequence = max((int(row["sequence"]) for row in rows), default=0)
-            return {"version": VERSION, "state": "lan_metadata_only" if projection.get("mode") == "lan" else projection.get("state"), "transport": projection.get("transport"), "content": [dict(row) for row in rows], "packSequence": sequence, "publicShare": projection.get("publicShare", False), "hardwareDataUpload": False, "arbitraryProxy": False, "ecologyWrites": False}
+            return {
+                "version": VERSION,
+                "state": projection.get("state"),
+                "transport": projection.get("transport"),
+                "relay": projection.get("relay", {"enabled": False, "maxHops": 0, "requiresPinnedTLS": True}),
+                "content": [dict(row) for row in rows],
+                "packSequence": sequence,
+                "publicShare": projection.get("publicShare", False),
+                "hardwareDataUpload": False,
+                "arbitraryProxy": False,
+                "ecologyWrites": False,
+            }
         finally:
             db.close()
 

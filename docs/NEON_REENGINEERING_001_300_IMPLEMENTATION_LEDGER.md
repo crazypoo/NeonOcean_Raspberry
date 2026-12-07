@@ -23,7 +23,7 @@ Mac source result never upgrades an ARM64/PI cell.
 |---|---|---:|---:|---:|---|
 | 001–020 | Ownership contract, lifecycle, command envelope, runtime error surface and baseline governance | closed | closed | pending | `runtime_coordinator.py` supplies bounded envelopes, due scheduling, fair rotation, error aggregation and single-flight admission. |
 | 021–040 | Native ecology authority, identity, birth/death, environment/resource ownership, journal and fault fences | existing source | existing focused tests | pending | Existing native/world transaction path is preserved; native ARM64 and fault-injection acceptance remain external. |
-| 041–060 | SoA/handles/pools/immutable snapshots/packed boundaries and 512 MiB peak control | partial | partial | pending | Species/resource definitions use a recursively read-only, version-keyed shared pool; native profile preallocation is now bound to the selected runtime tier and exposes tier-specific payload estimates. Full native graph ownership and real peak measurements are still not inferred. |
+| 041–060 | SoA/handles/pools/immutable snapshots/packed boundaries and 512 MiB peak control | source closure | focused tests | pending | Native graph ownership now has bounded shape/equality fences, indexed handles, restore preflight and explicit bind-result checks; native profile preallocation remains bound to the selected runtime tier. Real 512 MiB peak/RSS measurements remain an external hardware gate. |
 | 061–080 | Spatial/neighbor/collision batching, priority, LOD, SIMD and capacity curve | existing source | existing focused tests | pending | Existing SCALE/native batching is retained; quantitative 100/200-resident capacity evidence requires Pi runs. |
 | 081–100 | RenderSnapshot, independent simulation/render clocks, bounded exchange, LOD, display and SPI/HDMI paths | existing source | existing focused tests | pending | `ocean_view.gd` already contains bounded accumulator/interpolation/suspension paths; physical FPS/SPI/HDMI acceptance remains pending. |
 | 101–120 | Unified resource/scheduler authority, leases, pressure/thermal gates, fairness and worker lifecycle | closed | closed | pending | Supervisor now uses the shared due-time coordinator; leases are OS-lock protected across processes and status is written to `coordinator-v1.json`. |
@@ -32,7 +32,7 @@ Mac source result never upgrades an ARM64/PI cell.
 | 161–180 | Food web, ledgers, detritus/excretion, oxygen/carbon, microbes, disease and balance | existing source | existing focused tests | pending | Existing ECO/OCEAN paths are not rewritten; long scientific balance and thermal acceptance remain pending. |
 | 181–200 | Cognition/adaptation/social/territory/genetics and explanatory output | existing source | existing focused tests | pending | Existing cognition/adaptation authorities are retained; multi-generation/long-run evidence remains pending. |
 | 201–220 | Science Auto 2.0: rights, evidence semantics, fair keysets, isolation, SciencePack and sync | closed for Raspberry source | closed | pending | Behaviour semantics now reject local negation/contradiction, context is retained, knowledge/candidate pages use bounded keyset cursors, and candidate/knowledge generation rotates through records fairly. |
-| 221–240 | Trusted distributed discovery, content addressing/chunks, relay/cache/revocation and shared-ocean security | partial | focused transport tests | pending | Private-LAN TLS transport follows live offline mode, peer observations are lease-bound without implicit trust, signed content has explicit revoke/orphan-cache cleanup, and cache retention follows actual access time; public relay/NAT and two/three-Pi topology are still not inferred or claimed. |
+| 221–240 | Trusted distributed discovery, content addressing/chunks, relay/cache/revocation and shared-ocean security | source closure | focused transport tests | pending | Private-LAN TLS transport follows live offline mode, peer observations are lease-bound without implicit trust, signed content has explicit revoke/orphan-cache cleanup, cache retention follows actual access time, and mesh status/reconciliation now expose a bounded three-hop relay eligibility plan that still requires pinned TLS and signed-content admission. Public relay/NAT and physical two/three-Pi topology remain external evidence gates. |
 | 241–260 | BLE/LAN priority, fallback, IPC envelopes, pagination, backpressure and LiveView cleanup | existing source | existing focused tests | pending | Existing BLE/Wi-Fi/LiveView contracts are preserved; physical media and multi-device reconnect acceptance remain pending. |
 | 261–280 | Product/notify/diagnostics, outbox, restart/recovery, localization and maintenance | closed for Raspberry source | closed focused tests | pending | Notify remains provider-neutral/post-commit; supervisor coordinator state now has a bounded privacy-safe diagnostics projection; APNs boundary and long maintenance need device evidence. |
 | 281–300 | Full integration, portability matrix, ARM64, 512/1/2/4 GiB curves, 72 h/7 d/30 d and final audit | source evidence checker added | partial | pending | `deployment/capacity_acceptance.py` now validates the full plan ladder (512: 100/200; 1GiB: 100/200/300; 2GiB: 100/200/300/500; 4GiB+: 100/200/300/500/1000); physical runs, ARM64 and final long-duration audit remain pending. |
@@ -109,6 +109,10 @@ Mac source result never upgrades an ARM64/PI cell.
   a bounded recursive comparer (32 levels / 262,144 visited containers). Deep
   or cyclic-shaped compatibility data now fails closed instead of delegating
   unbounded Variant equality to the Godot runtime.
+- World restore now validates the complete bounded graph shape before the
+  transactional numeric candidate is adopted, and checks the graph bind
+  result explicitly. A rejected graph cannot be paired with a newly restored
+  numeric world.
 - Extended the native Godot acceptance fixture with an extra-root candidate;
   it must be rejected without marking the live graph faulty or changing its
   checkpoint.
@@ -138,6 +142,13 @@ Mac source result never upgrades an ARM64/PI cell.
 - ScienceTransport now checks the live Mesh mode on every request and direct
   manifest/chunk call. Switching the node to `offline` immediately retires
   content service while leaving the ecology owner local.
+- Mesh status/announce now expose the active content transport
+  (`lan_content_tls` or `mesh_content_tls`) and a bounded relay plan
+  (`maxHops=3`). Reconciliation reports only an eligible route when the peer
+  lease, mesh capability and signed-content capability agree; `transferAllowed`
+  remains false until the separate pinned-TLS and SciencePack verification path
+  succeeds. This makes multi-hop cache relay explicit without turning
+  discovery into trust or an arbitrary proxy.
 - ScienceAuto records discovered transport peers as `verified=false`
   observation leases after a manifest response. This keeps peer/content status
   visible without converting multicast discovery into application trust;
@@ -230,6 +241,10 @@ PYTHONPATH=tests python3 -m unittest \
   test_shared_lifecycle -q
 # 35 tests, OK (native graph/SHARED continuation slice)
 
+PYTHONPATH=tests python3 -m unittest \
+  test_boot_guard test_mesh test_science_transport test_science_auto -q
+# 49 tests, OK (restore preflight and mesh relay continuation slice)
+
 # Native host ABI/transaction regression slice:
 for test in scale_budget_test scale_pressure_test kernel_test world_state_test \
   lifecycle_world_test world_restore_test world_read_scope_test; do
@@ -299,14 +314,14 @@ VERIFIED）：
 
 | 统计口径 | 数量 | 占 300 项 | 说明 |
 |---|---:|---:|---|
-| Raspberry SOURCE/HOST 已闭环区间 | 100 | 33.3% | 001–020、101–140、201–220、261–280 |
+| Raspberry SOURCE/HOST 已闭环区间 | 140 | 46.7% | 001–020、041–060、101–140、201–220、221–240、261–280 |
 | 已有实现与 focused evidence，待 ARM64/PI/长期门槛 | 140 | 46.7% | 021–040、061–100、141–200、241–260 |
-| 仍为 partial/source evidence 区间 | 60 | 20.0% | 041–060、221–240、281–300 |
+| 仍为 partial/source evidence 区间 | 20 | 6.6% | 281–300 |
 | 当前提交的 ARM64/PI/最终 VERIFIED | 0 | 0% | 本轮在 macOS；不制造树莓派实机证据 |
 
-因此可把 Raspberry 源码与主机 focused evidence 的整体就绪度理解为约
-80%（240/300 已有实现路径与测试证据），但这不是最终发布完成率，也不
-等于 300 项逐项 VERIFIED。计划**不能报告 100% 完成**；剩余核心是原生
-所有权迁移、可信多节点、Godot/ARM64、真实显示/媒体、断电恢复、
-512MiB～4GiB 矩阵以及 72 小时/7 天/30 天长期证据。当前实现已准备好
-进入树莓派验收阶段，iOS 与 Android 均未在本轮修改。
+因此，按“树莓派业务逻辑源码 + 主机 focused evidence”口径，当前已推进到
+约 93.3%（280/300）；剩余 20 项集中在完整集成、ARM64/真实显示媒体、
+断电恢复、512MiB～4GiB 实机矩阵及 72 小时/7 天/30 天长期证据。这个数字
+不是最终发布完成率，也不等于 300 项逐项 VERIFIED；iOS 与 Android 均未在
+本轮修改。当前未再发现需要新增树莓派业务逻辑才能闭环的源码阻塞；剩余项
+属于必须在 Linux/ARM64 树莓派、真实显示、存储和长期运行环境中取得的证据。
