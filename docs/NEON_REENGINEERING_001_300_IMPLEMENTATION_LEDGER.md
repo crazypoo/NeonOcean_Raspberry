@@ -1,6 +1,6 @@
 # NEON-REENGINEERING-001…300 · Raspberry Implementation Ledger
 
-Updated: 2026-12-06 (continuation pass 4)
+Updated: 2026-12-07 (continuation pass 5)
 
 Scope: `NeonOcean_Raspberry` only. `NeonOcean_iOS` is intentionally not
 modified in this pass. Android, `NEON-INSTALL` and `NEON-RELEASE` are outside
@@ -105,6 +105,10 @@ Mac source result never upgrades an ARM64/PI cell.
   lifecycle/vent/bed mutations invalidate the index, preventing a stale
   external container from reaching a removed private node. `graph_handle_profile`
   exposes only bounded counts/limits for diagnostics.
+- Replaced native graph consistency fences and projection equality checks with
+  a bounded recursive comparer (32 levels / 262,144 visited containers). Deep
+  or cyclic-shaped compatibility data now fails closed instead of delegating
+  unbounded Variant equality to the Godot runtime.
 - Extended the native Godot acceptance fixture with an extra-root candidate;
   it must be rejected without marking the live graph faulty or changing its
   checkpoint.
@@ -205,7 +209,7 @@ PYTHONPATH=tests python3 -m unittest \
 # focused slice passes
 
 PYTHONPATH=tests python3 -m unittest test_boot_guard -q
-# 8 tests, OK
+# 9 tests, OK
 
 PYTHONPATH=tests python3 -m unittest \
   test_science_transport test_science_auto test_science_pack test_science \
@@ -218,8 +222,13 @@ PYTHONPATH=tests python3 -m unittest \
   test_universe test_intelligence_product_notify test_mesh \
   test_science_transport test_science_pack test_science \
   test_lan test_boot_guard test_capacity_contract test_scale_founders \
-  test_scenes test_shared_projection -q
-# 158 tests, OK (latest combined focused slice)
+  test_scenes test_shared_projection test_shared_runtime test_shared_lifecycle -q
+# 178 tests, OK (latest combined focused slice)
+
+PYTHONPATH=tests python3 -m unittest \
+  test_boot_guard test_shared_projection test_shared_runtime \
+  test_shared_lifecycle -q
+# 35 tests, OK (native graph/SHARED continuation slice)
 
 # Native host ABI/transaction regression slice:
 for test in scale_budget_test scale_pressure_test kernel_test world_state_test \
@@ -244,8 +253,9 @@ that refusal.
 
 The current focused run is the evidence used for this pass. It covers runtime
 fairness/envelopes, cross-process leases, science negation/context and keyset
-pagination, science rights/candidate/pack/transport integration, and SQLite
-restore/transaction behavior.
+pagination, science rights/candidate/pack/transport integration, SQLite
+restore/transaction behavior, and the bounded native graph consistency fences
+added in continuation pass 5.
 
 The repository-wide suite still contains pre-existing macOS/environment
 dependent failures recorded by the earlier baseline (temporary-path spelling,

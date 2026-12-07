@@ -901,6 +901,42 @@ public:
     }
     bool graph_active()const{return graph_ready;}
     bool graph_faulted()const{return graph_fault;}
+    // Godot's Variant equality recursively walks dictionaries and arrays.
+    // Graph roots are native-owned, but their compatibility projections can
+    // still be replaced by a script extension. Keep every consistency fence
+    // fail-closed and bounded so a malformed/deep projection cannot turn a
+    // lifecycle boundary into unbounded recursion or CPU work.
+    static bool graph_equal_bounded(const Variant &left,const Variant &right,int depth=0,int *visited=nullptr){
+        int local_visited=0;
+        if(visited==nullptr)visited=&local_visited;
+        if(++(*visited)>262144||depth>32)return false;
+        if(left.get_type()!=right.get_type())return false;
+        if(left.get_type()==Variant::DICTIONARY){
+            Dictionary a=left,b=right;
+            if(a.size()!=b.size())return false;
+            Array keys=a.keys();
+            for(int i=0;i<keys.size();++i){
+                Variant key=keys[i];
+                if(!b.has(key)||!graph_equal_bounded(a[key],b[key],depth+1,visited))return false;
+            }
+            return true;
+        }
+        if(left.get_type()==Variant::ARRAY){
+            Array a=left,b=right;
+            if(a.size()!=b.size())return false;
+            for(int i=0;i<a.size();++i)
+                if(!graph_equal_bounded(a[i],b[i],depth+1,visited))return false;
+            return true;
+        }
+        return left==right;
+    }
+    static int graph_array_find_bounded(const Array &array,const Variant &target){
+        for(int i=0;i<array.size();++i){
+            if(UtilityFunctions::is_same(array[i],target))return i;
+            if(graph_equal_bounded(array[i],target))return i;
+        }
+        return -1;
+    }
     bool graph_verify(){
         if(!graph_ready)return true;
         // The native-private graph and the detached script projection must
@@ -909,7 +945,13 @@ public:
         // handle resolution ambiguous.
         if(graph_roots.size()!=graph_views.size()){graph_fault=true;return false;}
         Array keys=graph_roots.keys();
-        for(int i=0;i<keys.size();++i){Variant k=keys[i];if(!graph_views.has(k)||graph_roots[k]!=graph_views[k]){graph_fault=true;return false;}}
+        int visited=0;
+        for(int i=0;i<keys.size();++i){
+            Variant k=keys[i];
+            if(!graph_views.has(k)||!graph_equal_bounded(graph_roots[k],graph_views[k],0,&visited)){
+                graph_fault=true;return false;
+            }
+        }
         return !graph_fault;
     }
     bool graph_verify_roots(const Dictionary &roots){
@@ -1013,6 +1055,15 @@ public:
     }
     bool graph_bind(const Dictionary &roots,const Ref<RandomNumberGenerator> &world_random,const Ref<RandomNumberGenerator> &life_random){
         if(world_random.is_null()||life_random.is_null()||!graph_roots_valid(roots))return false;
+        // Validate the complete projection shape before taking the deep
+        // native copy. This is deliberately separate from the schema checks:
+        // it bounds depth/visited containers even for future graph fields.
+        int shape_visited=0;
+        Array root_keys=roots.keys();
+        for(int i=0;i<root_keys.size();++i){
+            Variant key=root_keys[i];
+            if(!graph_equal_bounded(roots[key],roots[key],0,&shape_visited))return false;
+        }
         // Native-private authoritative graph. The existing script containers
         // are detached compatibility projections, not authoritative aliases.
         graph_roots=roots.duplicate(true);graph_views=roots.duplicate(false);graph_read_cache.clear();graph_handles.clear();
@@ -1388,25 +1439,32 @@ public:
         if(container.get_type()==Variant::DICTIONARY&&canonical.get_type()==Variant::DICTIONARY){
             Dictionary v=container,o=canonical;
             if(operation==0||operation==1){
-                if(v.has(key)!=o.has(key)||(v.has(key)&&v[key]!=o[key])){graph_fault=true;return false;}
-                if(operation==0){if(o.has(key)&&o[key]==value)return true;o[key]=detached(value);v[key]=detached(value);}
+                int visited=0;
+                if(v.has(key)!=o.has(key)||(v.has(key)&&!graph_equal_bounded(v[key],o[key],0,&visited))){graph_fault=true;return false;}
+                if(operation==0){
+                    if(o.has(key)&&graph_equal_bounded(o[key],value))return true;
+                    o[key]=detached(value);v[key]=detached(value);
+                }
                 else {if(!o.has(key))return true;o.erase(key);v.erase(key);}
             }else if(operation==6){
-                if(value.get_type()!=Variant::DICTIONARY||v!=o){graph_fault=true;return false;}
+                if(value.get_type()!=Variant::DICTIONARY||!graph_equal_bounded(v,o)){graph_fault=true;return false;}
                 Dictionary changes=value,owned=changes.duplicate(true);o.merge(owned,true);v.merge(changes.duplicate(true),true);
             }else if(operation==7){
-                if(v!=o){graph_fault=true;return false;}if(o.is_empty())return true;o.clear();v.clear();
+                if(!graph_equal_bounded(v,o)){graph_fault=true;return false;}if(o.is_empty())return true;o.clear();v.clear();
             }else {graph_fault=true;return false;}
         }else if(container.get_type()==Variant::ARRAY&&canonical.get_type()==Variant::ARRAY){
             Array v=container,o=canonical;
-            if(v!=o){graph_fault=true;return false;}
+            if(!graph_equal_bounded(v,o)){graph_fault=true;return false;}
             if(operation==2){o.append(detached(value));v.append(detached(value));}
-            else if(operation==3){o.erase(value);v.erase(value);}
+            else if(operation==3){
+                const int index=graph_array_find_bounded(o,value);
+                if(index>=0){o.remove_at(index);v.remove_at(index);}
+            }
             else if(operation==4){int64_t i=key;if(i<0||i>=o.size()){graph_fault=true;return false;}o.remove_at(i);v.remove_at(i);}
             else if(operation==7){if(o.is_empty())return true;o.clear();v.clear();}
             else if(operation==5){
                 if(value.get_type()!=Variant::ARRAY){graph_fault=true;return false;}
-                Array source=value;if(o==source)return true;
+                Array source=value;if(graph_equal_bounded(o,source))return true;
                 Array projected=source.duplicate(false),owned=source.duplicate(true);
                 for(int i=0;i<projected.size();++i){
                     Variant item=projected[i];bool internal=false;
@@ -1457,9 +1515,9 @@ public:
     bool bed_commit(const Dictionary &projection,const Dictionary &candidate){
         if(!graph_ready||graph_fault||!graph_roots.has("bed"))return false;
         Dictionary owner=graph_roots["bed"],view=graph_views["bed"];
-        if(!UtilityFunctions::is_same(view,projection)||owner!=view){graph_fault=true;return false;}
+        if(!UtilityFunctions::is_same(view,projection)||!graph_equal_bounded(owner,view)){graph_fault=true;return false;}
         if(!bed_valid(candidate))return false;
-        if(owner==candidate)return true;
+        if(graph_equal_bounded(owner,candidate))return true;
         owner.merge(candidate.duplicate(true),true);
         view.merge(candidate.duplicate(true),true);
         graph_handles.clear();
@@ -1498,7 +1556,8 @@ public:
         if(auxiliary["vent_enabled"]!=v["enabled"]||auxiliary["vent_fuel"]!=v["fuel"]||
            auxiliary["vent_fuel_used"]!=v["used"]||auxiliary["vent_fuel_imported"]!=v["imported"]||
            auxiliary["vent_production"]!=v["production"]||
-           graph_roots["ventReagents"]!=v["reagents"]||graph_views["ventReagents"]!=v["reagents"]){
+           !graph_equal_bounded(graph_roots["ventReagents"],v["reagents"])||
+           !graph_equal_bounded(graph_views["ventReagents"],v["reagents"])){
             graph_fault=true;return false;
         }
         return true;
@@ -1524,7 +1583,7 @@ public:
         }
         next["reagents"]=r;
         if(!vent_state_valid(next))return Dictionary();
-        if(next!=opening){publish_vent(next);state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<14));}
+        if(!graph_equal_bounded(next,opening)){publish_vent(next);state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<14));}
         return next;
     }
     Dictionary vent_recharge_commit(const Dictionary &opening,double dt){
@@ -1538,7 +1597,7 @@ public:
             r[k]=prev+amount;r[import_key]=double(r[import_key])+amount;
         }
         if(!vent_valid(next))return Dictionary();
-        if(next!=opening){publish_vent(next);state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<14));}
+        if(!graph_equal_bounded(next,opening)){publish_vent(next);state_owner.journal.mark(neon::WorldJournal::Graph,(1u<<12)|(1u<<14));}
         return next;
     }
     Dictionary vent_react_commit(const String &id,const Dictionary &opening,const PackedFloat64Array &phys,
@@ -1554,7 +1613,7 @@ public:
            !number_at(req,"overflowLayer",overflow_n)||layer_n>=water.count||overflow_n>=water.count||
            std::floor(layer_n)!=layer_n||std::floor(overflow_n)!=overflow_n)return out;
         Dictionary flow=graph_roots["oxygenFlow"],flow_view=graph_views["oxygenFlow"];
-        if(!flow.has("respiration")||flow!=flow_view||double(flow["respiration"])!=respiration||
+        if(!flow.has("respiration")||!graph_equal_bounded(flow,flow_view)||double(flow["respiration"])!=respiration||
            state_owner.environment.values[0]!=oxygen){graph_fault=true;return out;}
         auto uid=native_id(id);
         neon::VitalState::Physiology before{},after{};

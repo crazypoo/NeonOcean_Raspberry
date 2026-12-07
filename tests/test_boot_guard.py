@@ -85,3 +85,12 @@ class BootGuardTests(unittest.TestCase):
         self.assertIn('"fallbackVisitedLimit"',source)
         self.assertIn("graph_handles.clear();",source)
         self.assertIn("!graph_resolve(domain,container,canonical)",source)
+
+    def test_native_graph_consistency_comparison_is_bounded(self):
+        source=(Path(__file__).resolve().parents[1]/"native/neon_motion.cpp").read_text(encoding="utf-8")
+        self.assertIn("graph_equal_bounded",source)
+        self.assertIn(">262144||depth>32",source)
+        self.assertIn("!graph_equal_bounded(graph_roots[k],graph_views[k]",source)
+        self.assertIn("shape_visited",source)
+        self.assertIn("graph_array_find_bounded",source)
+        self.assertNotIn("graph_roots[k]!=graph_views[k]",source)
